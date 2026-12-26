@@ -93,6 +93,11 @@ let
       ]
     else if short == "native" then
       e ? native
+    # A lab-wide app setting's own (apps.<name>.mail, .signups, .timeZone,
+    # .firstAdmin, and their fields): only for an entry taking it
+    # (labSettings: lib/catalog/app-settings.nix).
+    else if lib.elem (lib.head (lib.splitString "." short)) cat.appSettings.settings then
+      (e.labSettings or { }) ? ${lib.head (lib.splitString "." short)}
     else
       true;
   # This entry's own value for a common setting whose declared default

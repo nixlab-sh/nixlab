@@ -155,8 +155,11 @@ in
           .spec.resources.requests.storage == "1Gi"
       ) "its data: the volume data, /var/lib/vaultwarden natively and /data in its image, 1Gi")
       (is (
-        !(entries.vaultwarden.native.nixos { host = "v.example.com"; })
+        # (Its sign-ups are the lab-wide signups, "closed" by default, as
+        # its entry maps them: labSettings.)
+        !(entries.vaultwarden.labSettings.signups.native { signups = "closed"; })
         .services.vaultwarden.config.SIGNUPS_ALLOWED
+        && !(master labs.catalog).services.vaultwarden.config.SIGNUPS_ALLOWED
         && (master (
           mkTestLab (
             lib.recursiveUpdate variants.catalog {
@@ -197,18 +200,17 @@ in
                   inherit lib;
                   inherit (nixlabDeps) handover interfaces;
                 }).catalog.nixosOf
-                  "vaultwarden"
-                  {
-                    host = "v.example.com";
-                    runtime = "native";
-                  }
+                "vaultwarden"
+                {
+                  host = "v.example.com";
+                  runtime = "native";
+                }
               )
             ];
             services.vaultwarden.enable = lib.mkForce false;
             boot.isContainer = true;
             system.stateVersion = "24.05";
-          }).config.systemd.services
-            ? vaultwarden
+          }).config.systemd.services ? vaultwarden
         )
         "with its service turned off, no vaultwarden unit is left behind (its directory and data move are the service's)"
       )
@@ -320,7 +322,11 @@ in
           && lib.hasInfix "HOST=127.0.0.1 UPTIME_KUMA_HOST=127.0.0.1 node server/server.js &" (
             lib.last init.command
           )
-          && lib.hasInfix ''.emit("setup", "admin", password'' (lib.last init.command)
+          # (The account's name: the lab's first admin, "admin" by default.)
+          && lib.hasInfix "ADMIN_NAME=${lib.escapeShellArg "admin"} ADMIN_PASSWORD_FILE=" (
+            lib.last init.command
+          )
+          && lib.hasInfix ''.emit("setup", name, password'' (lib.last init.command)
           && lib.last (map (c: c.name) pod.initContainers) == "admin"
         )
         "on Kubernetes its admin account is made by an init container (after the handover's): Uptime Kuma on localhost only, the account \"admin\" with the generated password from its Secret"

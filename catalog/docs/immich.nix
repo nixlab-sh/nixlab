@@ -5,7 +5,7 @@
 {
   firstSteps = [
     "`apps.immich.enable = true;` brings it up at `https://immich.<domain>`."
-    "Sign in as `nixlab` (email `admin@immich.local`): get its password with `nixlab secrets get immich_admin_account_password`. With single sign-on, use its OIDC login instead."
+    "Sign in as its first admin (the lab's `firstAdmin`: `nixlab`, email `admin@immich.local`, by default; it signs in by the email): get its password with `nixlab secrets get immich_admin_account_password`. With single sign-on, use its OIDC login instead."
     "Add your photos and videos from its own apps, or upload them through its web client: nixlab doesn't import a library itself, only runs it."
   ];
   notes = [

@@ -134,6 +134,9 @@ let
           }
           // lib.optionalAttrs ((value.generate or null) != null) { inherit (value) generate; }
           // lib.optionalAttrs ((value.database or null) != null) { inherit (value) database; }
+          # Where a value of yours comes from, in its app's own words (e.g.
+          # the lab-wide mail's password: lib/catalog/app-settings.nix).
+          // lib.optionalAttrs ((value.external or null) != null) { inherit (value) external; }
       ) a.keys
     ) config.nixlab.appSecrets
   );
@@ -212,6 +215,8 @@ let
         length = e.generate;
       }
       // lib.optionalAttrs (e ? database) { inherit (e) database; }
+    else if !(sources ? ${e.sopsSecretName}) && e ? external then
+      { inherit (e) external; }
     else
       sources.${e.sopsSecretName} or (
         let

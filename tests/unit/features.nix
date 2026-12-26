@@ -77,7 +77,7 @@
       ) "a node with system = aarch64-linux is built for ARM")
       (is (
         labs.default.nixosConfigurations.tmaster.config.time.timeZone == "UTC"
-      ) "the default timezone is UTC")
+      ) "the default time zone is UTC")
       (is (
         !hasApp labs.default.nixidyEnv "nextcloud"
         &&

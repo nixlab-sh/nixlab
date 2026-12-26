@@ -185,7 +185,7 @@ in
       (
         let
           t = typedVars {
-            timezone = "Moscow";
+            timeZone = "Moscow";
             profile = "duo";
             wireguardUsers.alice.ssoUser = "Alice Smith";
             nas = {
@@ -200,7 +200,7 @@ in
         in
         t.vars._nixlab.derived.errors == [
           "profile = \"duo\": expected one of \"cluster\", \"single\""
-          "timezone = \"Moscow\": expected time zone (Region/City like \"Europe/Berlin\", or UTC: timedatectl list-timezones lists them)"
+          "timeZone = \"Moscow\": expected time zone (Region/City like \"Europe/Berlin\", or UTC: timedatectl list-timezones lists them)"
           "wireguardUsers.alice.ssoUser = \"Alice Smith\": expected login name (lowercase letters, digits, '.', '_' and '-', starting with a letter or digit)"
           "nas.node must be the node with the NAS disks: one of \"tmaster\", \"tworker\""
         ]

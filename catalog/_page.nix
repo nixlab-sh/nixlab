@@ -33,6 +33,25 @@ let
   builtInByCategory = builtins.groupBy (e: e.category) builtIn;
   builtInRow =
     e: "| [${mdCell e.title}](${e.homepage}) | ${mdCell e.description} | ${mdCell e.choice} |";
+  # The lab-wide settings an entry takes (its labSettings: lib/catalog/
+  # app-settings.nix), in the contract's order: its sign-up modes, and its
+  # first admin's own default name.
+  labCell =
+    n:
+    let
+      m = catalog.${n}.labSettings or { };
+      detail =
+        s:
+        if s == "signups" then
+          " (${lib.concatStringsSep ", " (m.signups.can or [ cat.appSettings.defaults.signups ])})"
+        else if s == "firstAdmin" && (m.firstAdmin.defaults.name or null) != null then
+          " (`${m.firstAdmin.defaults.name}`)"
+        else
+          "";
+    in
+    lib.concatMapStringsSep ", " (s: "`${s}`${detail s}") (
+      lib.filter (s: m ? ${s}) cat.appSettings.settings
+    );
   # Each row's "App" cell links to the app's own page (docs/apps/<name>.md,
   # catalog/_apps-page.nix), and keeps the anchor old "#app-<name>" links
   # targeted (docs/catalog.md used to have the section itself; lychee
@@ -52,7 +71,7 @@ let
         else
           r
       ) (cat.runtimesOf catalog.${n})
-    } | ${m.exposure or "lan"} | ${m.tier} | ${if m ? sso then "yes" else ""} | ${
+    } | ${m.exposure or "lan"} | ${m.tier} | ${if m ? sso then "yes" else ""} | ${labCell n} | ${
       lib.concatStringsSep "<br>" (
         lib.mapAttrsToList (
           s: o:
@@ -177,6 +196,7 @@ in
   | `apps.<name>.exposure` | Who can reach it: `"public"` (anyone), `"lan"` (your LAN and the VPN), `"vpn"` (only VPN users, through the VPN: needs `vpn.enable`) or `"none"` (no route). Default: the app's own (the "Reached by" column below), or `"public"` for a host under one of `edge.domains`. See [Who can reach an app](./adding-charts.md#who-can-reach-an-app-exposure). |
   | `apps.<name>.vpnGroups` | With `exposure = "vpn"`: only these VPN groups' users (`[ "family" ]`); default every VPN user. |
   | `apps.<name>.auth` | `true`: a login page in front ([vars.nix `auth`](./adding-charts.md#requiring-a-login)), on Kubernetes. For apps without a login of their own, reached only from a browser. |
+  | `apps.<name>.mail`, `.signups`, `.timeZone`, `.firstAdmin` | Its own, over the lab-wide [settings for every app](./configuration.md#settings-for-every-app) (`mail`, `signups`, `timeZone`, `firstAdmin`): for the apps taking them (the Lab-wide column: `signups` with the modes it has, `firstAdmin` with its own default name). A lab-wide one an app doesn't take is warned about at build time; one of its own is refused. |
   | `apps.<name>.sso` | For the apps with "yes" in the SSO column: with [single sign-on](./sso.md) (`sso.enable`), on Kubernetes, the app signs VPN users in through the selected provider, set up by nixlab (its client registered, its secret generated). On by default there; `false` turns it off. |
 
   ### Changing anything else
@@ -190,11 +210,13 @@ in
   apps.vaultwarden = {
     enable = true;
     # Natively (its NixOS module):
-    native.services.vaultwarden.config = { SMTP_HOST = "smtp.example.com"; SMTP_FROM = "vault@example.com"; };
+    native.services.vaultwarden.config.SHOW_PASSWORD_HINT = true;
     # On Kubernetes (its image's environment):
-    kubernetes.env = { SMTP_HOST = "smtp.example.com"; SMTP_FROM = "vault@example.com"; };
+    kubernetes.env.SHOW_PASSWORD_HINT = true;
   };
   ```
+
+  What every app has in common (its email, its sign-ups, its time zone, its first admin) isn't one of these: it's a [setting for every app](./configuration.md#settings-for-every-app), the same on both runtimes, e.g. `mail = { host = "smtp.example.com"; from = "lab@example.com"; };` once for the lab.
 
   An override for the side an app doesn't run on is kept (it applies once you switch) and warned about at build time. The NixOS options are the app's module's (search them at [search.nixos.org/options](https://search.nixos.org/options)). For anything beyond settings: natively, a NixOS module of your own in `flake.nix` (`extraNixosModules`); for the Kubernetes objects, an app module of your own in `apps/` (it can set `applications.<name>`).
 
@@ -221,8 +243,8 @@ in
 
       ## ${cat}
 
-      | App | What it is | Runs | Reached by | Tier | SSO | nixlab's settings for it |
-      |---|---|---|---|---|---|---|
+      | App | What it is | Runs | Reached by | Tier | SSO | Lab-wide | nixlab's settings for it |
+      |---|---|---|---|---|---|---|---|
       ${lib.concatMapStringsSep "\n" row names}
     '') byCategory
   )}

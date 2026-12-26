@@ -39,8 +39,8 @@ in
       !r.success
     ) "a wrong type is refused")
     (is (refused { nodes.tmaster.disk = "sda"; }) "a disk without /dev/ is refused")
-    (is (refused { timezone = "Moscow"; }) "a city alone isn't a time zone")
-    (is (lib.all (timezone: !refused { inherit timezone; }) [
+    (is (refused { timeZone = "Moscow"; }) "a city alone isn't a time zone")
+    (is (lib.all (timeZone: !refused { inherit timeZone; }) [
       "America/Argentina/Buenos_Aires"
       "UTC"
       "Etc/GMT+5"

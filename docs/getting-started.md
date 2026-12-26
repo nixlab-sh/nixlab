@@ -172,7 +172,7 @@ Replace the remaining placeholders in [`vars.nix`](./glossary.md#varsnix). For o
 # vars.nix
 {
   username = "youruser";
-  timezone = "Europe/Berlin"; # timedatectl list-timezones
+  timeZone = "Europe/Berlin"; # timedatectl list-timezones
 
   nodes = {
     master = {

@@ -106,6 +106,8 @@ let
   # Single sign-on: made through Immich's own API (it has no config
   # setting that doesn't also freeze every other system setting to a
   # file), the same account and the same provider on both sides.
+  # Its admin account: the lab's first admin (app.firstAdmin), these by
+  # default. Immich signs in by its email.
   adminEmail = "admin@immich.local";
   adminName = "nixlab";
   oauthOf = sso: {
@@ -120,13 +122,16 @@ let
   # same REST call nixlab drives on both sides, as catalog/jellyfin.nix
   # drives Jellyfin's own wizard.
   adminScript =
-    { passwordFile }:
+    { admin, passwordFile }:
+    let
+      email = lib.escapeShellArg admin.email;
+    in
     ''
       code=$(curl -s -o /tmp/immich-admin.json -w '%{http_code}' -X POST "$base/api/auth/admin-sign-up" \
         -H 'Content-Type: application/json' \
-        -d "$(jq -n --arg e ${lib.escapeShellArg adminEmail} --arg n ${lib.escapeShellArg adminName} --arg p "$(cat ${passwordFile})" '{email:$e,name:$n,password:$p}')")
+        -d "$(jq -n --arg e ${email} --arg n ${lib.escapeShellArg admin.name} --arg p "$(cat ${passwordFile})" '{email:$e,name:$n,password:$p}')")
       if [ "$code" = 201 ]; then
-        echo "immich admin: made the account ${adminEmail}"
+        echo "immich admin: made the account "${email}
       # Immich 4 (server/src/services/base.service.ts, requireSetupAvailable,
       # gated in front of the route itself now: server/src/middleware/
       # auth.guard.ts's `setup: true`) renamed this message; v3's was "The
@@ -145,11 +150,18 @@ let
   # (Immich's API takes it whole, not one section at a time: GET, change,
   # PUT). Never failing the rest: Immich works without it.
   ssoScript =
-    { passwordFile, sso }:
+    {
+      admin,
+      passwordFile,
+      sso,
+    }:
+    let
+      email = lib.escapeShellArg admin.email;
+    in
     ''
       token=$(curl -sf -X POST "$base/api/auth/login" -H 'Content-Type: application/json' \
-        -d "$(jq -n --arg e ${lib.escapeShellArg adminEmail} --arg p "$(cat ${passwordFile})" '{email:$e,password:$p}')" \
-        | jq -r .accessToken) || { echo "immich sso: couldn't log in as ${adminEmail}" >&2; exit 0; }
+        -d "$(jq -n --arg e ${email} --arg p "$(cat ${passwordFile})" '{email:$e,password:$p}')" \
+        | jq -r .accessToken) || { echo "immich sso: couldn't log in as "${email} >&2; exit 0; }
       secret=$(cat ${sso.secretFile})
       curl -sf -H "Authorization: Bearer $token" "$base/api/system-config" \
         | jq --argjson oauth ${lib.escapeShellArg (builtins.toJSON (oauthOf sso))} --arg secret "$secret" \
@@ -170,7 +182,7 @@ in
     category = "Media";
     title = "Immich";
     icon = "immich";
-    description = "Back up and browse your photos and videos, with face recognition and search. The account \"${adminName}\" (email ${adminEmail}) is made at its first start: its password is `nixlab secrets get immich_admin_account_password`.";
+    description = "Back up and browse your photos and videos, with face recognition and search. Its account (the lab's firstAdmin: \"${adminName}\", email ${adminEmail}, by default) is made at its first start: its password is `nixlab secrets get immich_admin_account_password`.";
     homepage = "https://immich.app";
     health = "/api/server/ping";
     exposure = "lan";
@@ -192,9 +204,23 @@ in
     # here, the switch itself).
     kubernetesOptIn = true;
   };
-  # The admin account's password: generated (the Secret
-  # immich-admin-account, the value immich_admin_account_password).
-  secrets.admin-account.password.generate = 24;
+  # The lab-wide settings it takes (docs/configuration.md, "Settings for
+  # every app"): sign-ups closed (it has none: its admin makes accounts,
+  # or single sign-on does), its time zone (TZ, on both sides), and its
+  # first admin (adminScript above), whose password is generated (the
+  # Secret immich-admin-account, the value immich_admin_account_password:
+  # the contract's, lib/catalog/app-settings.nix).
+  labSettings = {
+    signups.can = [ "closed" ];
+    timeZone = {
+      native = app: { services.immich.environment.TZ = app.timeZone; };
+      kubernetes = app: { values.controllers.main.containers.main.env.TZ = app.timeZone; };
+    };
+    firstAdmin.defaults = {
+      name = adminName;
+      email = adminEmail;
+    };
+  };
   # tests/generate/catalog.nix's own generic VM test packs entries by what
   # they declare needing (tests.resources), never by their volumes
   # (librarySize below, ~100Gi, is disk, not memory): PostgreSQL, Redis,
@@ -313,7 +339,7 @@ in
           ];
           serviceConfig = {
             Type = "oneshot";
-            LoadCredential = "admin-password:${app.secretFiles.admin-account.password}";
+            LoadCredential = "admin-password:${app.firstAdmin.passwordFile}";
             # Its first start also runs its database's migrations.
             TimeoutStartSec = "15min";
           };
@@ -324,8 +350,12 @@ in
               curl -fsS "$base/api/server/ping" >/dev/null 2>&1 && break
               sleep 2
             done
-            ${adminScript { passwordFile = ''"$CREDENTIALS_DIRECTORY/admin-password"''; }}
+            ${adminScript {
+              admin = app.firstAdmin;
+              passwordFile = ''"$CREDENTIALS_DIRECTORY/admin-password"'';
+            }}
             ${lib.optionalString (sso != null) (ssoScript {
+              admin = app.firstAdmin;
               passwordFile = ''"$CREDENTIALS_DIRECTORY/admin-password"'';
               inherit sso;
             })}
@@ -364,8 +394,12 @@ in
         base=http://127.0.0.1:${toString port}
         while true; do
           if curl -fsS "$base/api/server/ping" >/dev/null 2>&1; then
-            ${adminScript { passwordFile = "${secretDir "admin-account"}/password"; }}
+            ${adminScript {
+              admin = app.firstAdmin;
+              passwordFile = "${secretDir "admin-account"}/password";
+            }}
             ${lib.optionalString (sso != null) (ssoScript {
+              admin = app.firstAdmin;
               passwordFile = "${secretDir "admin-account"}/password";
               inherit sso;
             })}

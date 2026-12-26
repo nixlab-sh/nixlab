@@ -10,7 +10,7 @@ in
 {
   environment.defaultPackages = [ ];
 
-  time.timeZone = vars.timezone;
+  time.timeZone = vars.timeZone;
 
   environment.sessionVariables = {
     EDITOR = "vim";

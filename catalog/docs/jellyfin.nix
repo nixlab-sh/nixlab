@@ -5,6 +5,7 @@
 {
   firstSteps = [
     "`apps.jellyfin.enable = true;` brings it up at `https://jellyfin.<domain>`."
-    "Add your libraries from its own setup wizard on first visit: nixlab doesn't configure Jellyfin itself, only runs it."
+    "Sign in as its first admin (the lab's `firstAdmin.name`, `admin` by default), made at its first start: get its password with `nixlab secrets get jellyfin_admin_account_password`."
+    "Add your libraries from its settings: nixlab doesn't configure Jellyfin itself, only runs it (its time zone is the lab's `timeZone`)."
   ];
 }

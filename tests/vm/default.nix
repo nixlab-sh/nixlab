@@ -219,6 +219,10 @@ in
   # The catalog's Forgejo the same way, from its chart on Kubernetes
   # (tests/vm/catalog-forgejo.nix).
   vm-catalog-forgejo = callTest ./catalog-forgejo.nix { };
+  # The settings for every app (mail, signups, timeZone, firstAdmin) set
+  # once for the lab: a native app and two on Kubernetes get them
+  # (tests/vm/app-settings.nix).
+  vm-app-settings = callTest ./app-settings.nix { };
   # The catalog's Nextcloud from its chart on Kubernetes, opt-in
   # (apps.nextcloud.kubernetesSide = "chart"): up through the gateway, the
   # admin account, a restart. A fresh install, no runtime switch

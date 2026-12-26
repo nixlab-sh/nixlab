@@ -101,12 +101,25 @@ let
   nativeCaCert = "/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt";
   nodeAddresses = lib.unique (lib.catAttrs "address" (lib.attrValues userVars.nodes));
 
+  # The lab-wide app settings (mail, signups, timeZone, firstAdmin:
+  # lib/catalog/app-settings.nix), as vars.nix has them.
+  labSettings = lib.genAttrs cat.appSettings.settings (s: userVars.${s});
+  # An app's Secrets: its entry's, and what its lab-wide settings bring
+  # (its mail's password), given its settings (settingsOf's).
+  secretsOf = cat.secrets.withLabOf;
+
   # (Settings left null mean the default; the entry's own are typed, with
   # their defaults: cat.withSettings.)
   settingsOf =
     name: a:
     let
       rt = runtimeOf name a;
+      # The lab-wide settings its entry takes, yours for it over the lab's.
+      lab = cat.labOf name {
+        runtime = rt;
+        lab = labSettings;
+        inherit a;
+      };
     in
     cat.withSettings name (
       {
@@ -129,15 +142,20 @@ let
             [ vars.gateway.podCidr ];
       }
       // lib.filterAttrs (_: v: v != null) (
-        removeAttrs a [
-          "enable"
-          "runtime"
-          "sso"
-          "nixosImage"
-          "fresh"
-          "keepOldData"
-        ]
+        removeAttrs a (
+          [
+            "enable"
+            "runtime"
+            "sso"
+            "nixosImage"
+            "fresh"
+            "keepOldData"
+          ]
+          # (Resolved below: lab.)
+          ++ cat.appSettings.settings
+        )
       )
+      // lab
       # What the entry's NixOS module configures its OIDC login with: the
       # client secret is a file, for LoadCredential - on Kubernetes the
       # Secret mounted in its pod, natively sops-nix's copy on its node
@@ -167,9 +185,10 @@ let
           secretKey = "client-secret";
         };
       }
-      # Its own Secrets' files, where it runs (lib/catalog.nix secrets).
-      // lib.optionalAttrs (cat.secrets.of name != { }) {
-        secretFiles = cat.secrets.filesOf name rt;
+      # Its own Secrets' files, where it runs (lib/catalog.nix secrets),
+      # its lab-wide settings' among them.
+      // lib.optionalAttrs (secretsOf name lab != { }) {
+        secretFiles = cat.secrets.filesFrom name rt (secretsOf name lab);
       }
     );
 
@@ -315,7 +334,7 @@ let
           namespace = name;
           keys = cat.secrets.keysOf name secret keys;
         }
-      ) (cat.secrets.of name);
+      ) (secretsOf name app);
       # Its OIDC client: Dex sends the browser back to the app's host.
       nixlab.sso.clients = lib.optionalAttrs sso {
         ${name} = {
@@ -405,9 +424,9 @@ let
   # mounted at secrets.dir <secret>, where app.secretFiles says, root's
   # only (systemd's LoadCredential reads them).
   secretsPod =
-    name:
+    name: app:
     let
-      own = lib.attrNames (cat.secrets.of name);
+      own = lib.attrNames (secretsOf name app);
     in
     lib.optionalAttrs (own != [ ]) {
       extraVolumes = map (secret: {
@@ -499,7 +518,8 @@ let
     }:
     let
       e = catalog.${name};
-      k = e.kubernetes app;
+      # The entry's, with its lab-wide settings' fragments (cat.kubernetesOf).
+      k = cat.kubernetesOf name app;
       values = app.kubernetes or { };
       kind = cat.kindOf name app;
       vols = cat.volumesOf name app;
@@ -540,7 +560,7 @@ let
               // k
             ) values)
             (ssoPod name app)
-            (secretsPod name)
+            (secretsPod name app)
           ]
           // contractOf name app
           // {
@@ -685,7 +705,7 @@ let
                           inherit key;
                         }
                       ) keys
-                    ) (cat.secrets.of name)
+                    ) (secretsOf name app)
                     // lib.optionalAttrs (app ? sso) {
                       ${cat.secrets.sopsName name "sso" "client-secret"} = {
                         secret = vars.sso.secretName name;
@@ -815,7 +835,7 @@ let
         ];
       }
       (ssoPod name app)
-      (secretsPod name)
+      (secretsPod name app)
     ];
   # apps.<name>.sso = true where single sign-on can't be: not enabled (or
   # enabled with a provider that has nowhere to run), or this app's own
@@ -847,6 +867,16 @@ let
     ++
       lib.optional (ssoOn name a && lib.elem name (map (c: c.id or null) vars.sso.clients))
         "sso.clients: \"${name}\" is the catalog app ${name}'s own client: pick another id (or set apps.${name}.sso = false)";
+  # The lab-wide app settings an app doesn't take, or can't
+  # (lib/catalog/app-settings.nix problemsOf): your own for it refused, the
+  # lab's warned about.
+  labProblemsOf =
+    name: a:
+    cat.appSettings.problemsOf {
+      inherit name a;
+      entry = catalog.${name};
+      lab = labSettings;
+    };
   # An entry that can't carry its data between runtimes (move.enable =
   # false) asked to run on the side it doesn't by default: the build can't
   # know it ran elsewhere before, so it's refused unless you say it starts
@@ -1085,7 +1115,8 @@ in
   unknown = lib.filter (n: !(catalog ? ${n})) (lib.attrNames userVars.apps);
   # Overrides for the side an app doesn't run on: kept (a runtime switch
   # takes them), but they don't apply. nixosImage for an entry with a
-  # Kubernetes side of its own: ignored (that side is used).
+  # Kubernetes side of its own: ignored (that side is used). A lab-wide
+  # app setting you set that the app doesn't take (labProblemsOf).
   warnings = lib.concatLists (
     lib.mapAttrsToList (
       name: a:
@@ -1094,10 +1125,12 @@ in
         rt = runtimeOf name a;
         side = rt == "kubernetes" && cat.hasKube name settings.${name};
       in
-      lib.optional ((a.native or { }) != { } && side)
-        "apps.${name}.native is set, but ${name} runs on Kubernetes (its ${
-          cat.kindOf name settings.${name}
-        }): it won't apply (apps.${name}.kubernetes does)"
+      (labProblemsOf name a).warnings
+      ++
+        lib.optional ((a.native or { }) != { } && side)
+          "apps.${name}.native is set, but ${name} runs on Kubernetes (its ${
+            cat.kindOf name settings.${name}
+          }): it won't apply (apps.${name}.kubernetes does)"
       ++
         lib.optional ((a.kubernetes or { }) != { } && !side && !(e ? module))
           "apps.${name}.kubernetes is set, but ${name} ${
@@ -1136,6 +1169,8 @@ in
       ++ cat.importErrors name
       ++ formErrorsOf name a
       ++ ssoErrorsOf name a
+      ++ cat.appSettings.entryErrors name catalog.${name}
+      ++ (labProblemsOf name a).errors
       ++ moveErrorsOf name a
       ++ kubernetesSideErrorsOf name a
     ) enabled
