@@ -64,7 +64,8 @@ let
     };
     # What nixlab grow makes of it: profile = "cluster" (MetalLB on by its
     # default: not in the layers turned off), Kubernetes on, and tworker.
-    # The app on Kubernetes (its default there).
+    # The app on Kubernetes: no runtime of its own, it follows kubernetes.enable
+    # (lab-wide, as for every such app).
     cluster = mkVmLab {
       extraCatalog = ../catalog;
       overrides =
