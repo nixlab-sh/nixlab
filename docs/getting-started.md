@@ -248,6 +248,14 @@ Your lab's repo (from `nix flake init -t` / `nixlab start` / `sh nixlab.sh new`)
 
 For an agent working on nixlab itself, or answering questions about it: <https://nixlab.sh/llms.txt> is this documentation as one file of links (<https://nixlab.sh/llms-full.txt>: every page, concatenated); every docs page is also plain markdown at its own address (e.g. `https://nixlab.sh/docs/getting-started.md`).
 
+### The nixlab skill
+
+nixlab ships an [Agent Skill](https://github.com/nixlab-sh/nixlab/tree/main/skills/nixlab) with recipes for the everyday tasks: adding a catalog app, writing your own, switching an app's runtime with its data, importing data from Docker or another platform, debugging a failing app, restoring a backup, adding a node. Copy `skills/nixlab` into your agent's skills directory (for Claude Code, `~/.claude/skills/nixlab` or `.claude/skills/nixlab` in your lab repo), or just point it at the folder. In your own lab's repo, it also reads the `AGENTS.md` this page's [guided way](#the-guided-way-nixlab-start) writes for you, for the repo's own layout and workflow.
+
+> "Set up nixlab on my mini PC at 192.168.1.20 with Jellyfin and Vaultwarden."
+
+It still asks before anything destructive - installing a node, restoring a backup, rekeying, touching secrets - the same as a human working through this page would.
+
 ## What's next
 
 - **[Day to Day](./everyday.md):** checking on the lab, deploying changes, the common tasks.
