@@ -19,7 +19,7 @@
   <a href="#how-it-compares">How It Compares</a>
 </p>
 
-**Start with one box, no Kubernetes needed. Grow into a cluster later: your apps and their data come along.**
+**Start with one box, no Kubernetes needed. Grow into a cluster later; your apps and data come along.**
 
 Your machines and apps live in one file. nixlab installs them, gives every app HTTPS, DNS and backups, and keeps it all updated: a VPN, storage, monitoring and a NAS come with it. Your repo holds only that configuration; nixlab, built on NixOS, is a dependency you upgrade by changing its version.
 
@@ -47,7 +47,7 @@ Your machines and apps live in one file. nixlab installs them, gives every app H
 }
 ```
 
-Outgrew one box? Move to `profile = "cluster"`, add a node, and turn on `kubernetes.enable = true;`: every app moves onto Kubernetes with its data, once [per-app backups to S3](https://nixlab.sh/docs/backups.html#per-app-backups) are on (`backups.apps.enable`). [How switching works](https://nixlab.sh/docs/catalog-entries.html#switching-an-app-between-kubernetes-and-native).
+Outgrew one box? Add machines and turn Kubernetes on: with per-app backups on, every app moves over with its data. [How growing works](https://nixlab.sh/docs/catalog-entries.html#switching-an-app-between-kubernetes-and-native).
 
 ## Two ways to run, one app file
 

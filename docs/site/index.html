@@ -35,11 +35,10 @@ try {
 	</div>
 </header>
 
-<p class="setup">But I just declared it…</p>
 <h1>Here's your homelab, running</h1>
 
-<p class="lead"><b>Start with one box</b>, no Kubernetes needed. <b>Grow into a cluster</b> later: your apps and their data come along.
-Your machines and apps live in <b>one file</b>; nixlab gives every app <b>HTTPS</b>, <b><a href="docs/choices.html#dns-provider-pi-hole-blocky-adguard-home-or-technitium-dns-server">DNS</a></b> and <b>backups</b>, and keeps it all <b>updated</b>.</p>
+<p class="lead">Start with one box, no Kubernetes needed. Grow into a cluster later; your apps and data come along.</p>
+<p>Your machines and apps in one file: nixlab gives every app HTTPS, DNS and backups, and keeps it all updated.</p>
 
 <pre><code><span class="c"># vars.nix</span><span class="c">: your whole homelab</span>
 {
@@ -63,7 +62,7 @@ Your machines and apps live in <b>one file</b>; nixlab gives every app <b>HTTPS<
   };
 }</code></pre>
 
-<p class="note">Outgrew one box? Move to <code>profile = "cluster"</code>, add a node, and turn on <code>kubernetes.enable = true;</code>: every app moves onto Kubernetes with its data, once <a href="docs/backups.html#per-app-backups">per-app backups to S3</a> are on (<code>backups.apps.enable</code>). <a href="docs/catalog-entries.html#switching-an-app-between-kubernetes-and-native">How switching works</a>.</p>
+<p class="note">Outgrew one box? Add machines and turn Kubernetes on: with per-app backups on, every app moves over with its data. <a href="docs/catalog-entries.html#switching-an-app-between-kubernetes-and-native">How growing works</a>.</p>
 
 <div class="actions">
 	<a class="start" href="docs/getting-started.html">Get started</a>
@@ -74,7 +73,7 @@ Your machines and apps live in <b>one file</b>; nixlab gives every app <b>HTTPS<
 <p>Every app is one file, and the same file runs either way: no rewrite when you grow, and switching carries the app's data along.</p>
 <!-- DEMO GIF: an app switching runtime with its data (native -> Kubernetes) goes here, once the recording exists.
      e.g. <img src="docs/images/<name>.gif" alt="..."> -- don't link it before the file is in the repo. -->
-<div class="cards">
+<div class="cards ways">
 	<a class="card" href="docs/without-kubernetes.html">
 		<h3>One box, no Kubernetes</h3>
 		<p>A mini PC, an old laptop or a Raspberry Pi 4/5. Apps run directly, as NixOS services or Podman containers behind Caddy: like one <code>docker compose</code> host, with fewer moving parts.</p>
@@ -87,7 +86,7 @@ Your machines and apps live in <b>one file</b>; nixlab gives every app <b>HTTPS<
 <p><a href="docs/choices.html#kubernetes-or-not">Every difference</a>, checked against the code.</p>
 
 <h2>What you get</h2>
-<div class="cards">
+<div class="cards features">
 	<a class="card" href="docs/how-it-works.html#every-boot-starts-clean">
 		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
 		<h3>Nothing drifts</h3>
@@ -102,11 +101,6 @@ Your machines and apps live in <b>one file</b>; nixlab gives every app <b>HTTPS<
 		<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></svg>
 		<h3>Updates, tested one by one</h3>
 		<p>Each is tested alone. Chart fixes merge by themselves; new image digests and versions wait for your review.</p>
-	</a>
-	<a class="card" href="docs/adding-nodes.html#replacing-a-node-with-another-machine">
-		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
-		<h3>Lose a machine, lose nothing</h3>
-		<p>One command puts a new machine in a dead one's place. On Kubernetes, its data was already on several machines; natively, it restores from backup.</p>
 	</a>
 	<a class="card" href="docs/backups.html#restoring-one-app">
 		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>

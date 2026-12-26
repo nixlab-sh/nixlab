@@ -90,6 +90,8 @@ h1 {
 }
 h1.page { color: var(--fg); margin: 2.5rem 0 1rem; }
 .lead { font-size: 1.2rem; line-height: 1.5; }
+/* The hero's headline, without the small line above it. */
+header + h1 { margin-top: 3rem; }
 h2 { font-size: 1.4rem; margin: 2.5rem 0 .5rem; }
 .code { position: relative; margin: 1em 0; }
 .code pre { margin: 0; }
@@ -164,6 +166,19 @@ b { color: var(--link); }
 a.card { display: block; text-decoration: none; transition: border-color .15s, background .15s; }
 a.card:hover { border-color: var(--hover); }
 a.card:hover h3 { color: var(--hover); }
+/* The landing's two ways to run: boxed, each with its own color along the
+   top (the accent for one box, the link color for a cluster). */
+.ways .card { border-top: 4px solid var(--accent); }
+.ways .card + .card { border-top-color: var(--link); }
+.ways .card h3 { color: var(--fg); font-size: 1.15rem; margin-top: 0; }
+/* What you get: not boxes, a list of features, each icon on a round chip. */
+.features .card { background: none; border: 0; padding: 0; }
+.features .card svg {
+	width: 2.5rem; height: 2.5rem; padding: .55rem; border-radius: 50%;
+	background: var(--pill);
+}
+.features .card h3 { color: var(--fg); }
+.features a.card:hover h3 { color: var(--hover); }
 footer .disclaimer { margin: .5rem 0 0; font-size: 12px; }
 footer {
 	margin: 3rem 0 2rem; padding-top: 1rem; border-top: 1px solid var(--line);
