@@ -1,0 +1,30 @@
+/* How It Compares (docs/comparison.md): each table cell's rating, by color
+   and by a mark (never color alone). The cell's text keeps the page's own
+   color for contrast; the rating tints its background and its left edge.
+   The written label ("Good: ", ...) is for screen readers and the plain
+   markdown copy (llms.txt), hidden on screen, where the mark stands in. */
+.light, .rust {
+    --cmp-good: #2d7d1e; --cmp-ok: #a0620a; --cmp-weak: #b00b30;
+}
+.navy, .coal, .ayu {
+    --cmp-good: #a6e3a1; --cmp-ok: #f9e2af; --cmp-weak: #f38ba8;
+}
+.cmp {
+    display: block;
+    padding: .15em .4em .15em .5em;
+    border-left: 3px solid var(--cmp);
+    background: color-mix(in srgb, var(--cmp) 14%, transparent);
+    border-radius: 3px;
+}
+.cmp::before {
+    color: var(--cmp); font-weight: bold; margin-right: .35em;
+    content: var(--cmp-mark);
+    content: var(--cmp-mark) / "";
+}
+.cmp.good { --cmp: var(--cmp-good); --cmp-mark: "✓"; }
+.cmp.ok { --cmp: var(--cmp-ok); --cmp-mark: "~"; border-left-style: dashed; }
+.cmp.weak { --cmp: var(--cmp-weak); --cmp-mark: "✗"; border-left-style: dotted; }
+.cmp-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+}
