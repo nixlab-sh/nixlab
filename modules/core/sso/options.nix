@@ -31,10 +31,15 @@
               description = "Run single sign-on.";
             };
             provider = mkOption {
-              # core/sso/'s providers.
+              # core/sso's providers.
               type = types.enum (lib.attrNames nixlab.core.sso.providers);
               default = "authelia";
-              description = "Which identity provider: Authelia (the default: your own password and a second factor, MFA and passkeys; Kubernetes or native) or Dex (automatic login over the VPN, no password, Kubernetes only). Switching is config only (docs/choices.md, Login). See modules/core/sso/.";
+              description = "Which identity provider: Authelia (the default: your own password and a second factor, MFA and passkeys; Kubernetes or native), Dex (automatic login over the VPN, no password, Kubernetes only) or Kanidm (the same as Authelia's, with passkeys as a credential of their own, every OIDC client public). Switching is config only (docs/choices.md, Login). See modules/core/sso/.";
+            };
+            requireMfa = mkOption {
+              type = types.bool;
+              default = true;
+              description = "Kanidm only (sso.provider = \"kanidm\"): require a second factor (passkey or TOTP), not a password alone, to sign in (its own credential_type_minimum = \"mfa\"). false relaxes it to a password alone (\"any\") - the test lab's own relaxation; leave it on for a real lab.";
             };
             clients = mkOption {
               type = types.listOf (types.attrsOf types.anything);

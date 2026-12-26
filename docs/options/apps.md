@@ -112,8 +112,11 @@ Single sign-on (OIDC) at https://auth.&lt;domain&gt; (docs: SSO). More in the [g
 - **`sso.enable`**: Run single sign-on.
   <br>*boolean*, default `false`
 <a id="sso.provider"></a>
-- **`sso.provider`**: Which identity provider: Authelia (the default: your own password and a second factor, MFA and passkeys; Kubernetes or native) or Dex (automatic login over the VPN, no password, Kubernetes only). Switching is config only (docs/choices.md, Login). See modules/core/sso/.
-  <br>*one of "authelia", "dex"*, default `"authelia"`
+- **`sso.provider`**: Which identity provider: Authelia (the default: your own password and a second factor, MFA and passkeys; Kubernetes or native), Dex (automatic login over the VPN, no password, Kubernetes only) or Kanidm (the same as Authelia's, with passkeys as a credential of their own, every OIDC client public). Switching is config only (docs/choices.md, Login). See modules/core/sso/.
+  <br>*one of "authelia", "dex", "kanidm"*, default `"authelia"`
+<a id="sso.requireMfa"></a>
+- **`sso.requireMfa`**: Kanidm only (sso.provider = "kanidm"): require a second factor (passkey or TOTP), not a password alone, to sign in (its own credential_type_minimum = "mfa"). false relaxes it to a password alone ("any") - the test lab's own relaxation; leave it on for a real lab.
+  <br>*boolean*, default `true`
 
 
 <a id="statusPage"></a>

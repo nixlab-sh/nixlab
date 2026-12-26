@@ -12,6 +12,15 @@
 #               automatic login over the VPN (its authproxy connector
 #               vouches for a VPN user by address); no runtime of its own
 #               outside Kubernetes, no admin UI, no MFA or passkeys
+#     kanidm    Kanidm (providers/kanidm/): the same VPN users, with a
+#               generated password and an optional passkey or TOTP of
+#               their own; standalone, on Kubernetes or natively
+#               (nixpkgs' services.kanidm). Its own issuer is per client
+#               (https://<host>/oauth2/openid/<client_id>), unlike
+#               Authelia's and Dex's single one; it never accepts a secret
+#               nixlab generates (no admin-set password or client secret,
+#               by its own design), so every client here is public (PKCE,
+#               no secret, docs/sso.md)
 # Every provider is a folder here (providers/<provider>/), its contract.nix
 # the interface below, its native.nix (if it has one) and a standalone
 # one's kubernetes.nix this file's own topLevelModules (modules of nixlab's
@@ -31,7 +40,10 @@
 #                 below, true or false (native: a non-Kubernetes
 #                 deployment exists; mfa, passkeys: its own; adminUi: a
 #                 web UI to manage it)
-#   issuer        derived -> its OIDC issuer URL
+#   issuer        derived -> clientId -> its OIDC issuer URL for that
+#                 client: the same URL for every client (Dex's, Authelia's,
+#                 ignoring clientId) or one per client (Kanidm's own issuer
+#                 is https://<host>/oauth2/openid/<client_id>)
 #   forwardAuth   derived -> net (nixlab.net, its caller's own: this
 #                 contract loads before nixlab is built) -> its
 #                 forward-auth endpoint for apps.<name>.auth (modules/k8s/
@@ -65,6 +77,19 @@
 #                 behind its certificate (vpn, certManager); Authelia
 #                 needs neither (its users are data, its own TLS - the
 #                 native gateway's, or optional on Kubernetes)
+#   nativeProvisioningUnit
+#                 derived -> its native.nix's own provisioning systemd
+#                 unit, or null: the generic native oauth2-proxy
+#                 (modules/core/gateway/caddy, apps.<name>.auth without a
+#                 forward-auth endpoint of its own) waits on it before its
+#                 own first start, when it isn't null. Only a provider
+#                 whose OIDC discovery depends on a client already
+#                 existing there needs one (Kanidm's per-client issuer,
+#                 unlike Dex's and Authelia's single one: discovering
+#                 /oauth2/openid/<client_id>/.well-known/openid-
+#                 configuration 404s until that client is provisioned) -
+#                 null for Dex and Authelia, whose issuer never depends on
+#                 a client's own existence.
 #
 # OIDC clients (who an app is, to the provider) are never a provider's own
 # business: every catalog entry with `meta.sso` and the platform's own web
@@ -126,6 +151,7 @@ rec {
     "kubernetesModule"
     "nativeModule"
     "requires"
+    "nativeProvisioningUnit"
   ];
   # Every provider declares every one of these (a test checks it).
   capabilities = [
@@ -136,15 +162,15 @@ rec {
   ];
 
   docs = {
-    summary = "Single sign-on (OIDC) at https://auth.<domain>: Authelia (a password and a second factor of your own, on Kubernetes or natively) or Dex (zero-click, over the VPN).";
+    summary = "Single sign-on (OIDC) at https://auth.<domain>: Authelia (the default, a password and a second factor of your own, on Kubernetes or natively), Dex (zero-click, over the VPN) or Kanidm (the same as Authelia's, with passkeys as a credential of their own).";
     switch = {
       kind = "downtime";
-      how = "turning kubernetes.enable off disables Dex (it's Kubernetes only); Authelia moves to its node at the next deploy. Sign in to protected apps another way first (apps.<name>.auth, a public identity provider) before you do.";
+      how = "turning kubernetes.enable off disables Dex (it's Kubernetes only); Authelia and Kanidm move to their node at the next deploy. Sign in to protected apps another way first (apps.<name>.auth, a public identity provider) before you do.";
       test = null;
     };
     provider = {
       setting = "sso.provider";
-      summary = "Which identity provider runs single sign-on: Authelia (the default, its own login, MFA and passkeys, also native) or Dex (zero-click over the VPN; docs/sso.md).";
+      summary = "Which identity provider runs single sign-on: Authelia (the default, its own login, MFA and passkeys, also native), Dex (zero-click over the VPN) or Kanidm (the same as Authelia's, passkeys as a credential of their own; docs/sso.md).";
       switch = {
         kind = "config-only";
         how = "change sso.provider and deploy: the new provider takes over auth.<domain>, with the same OIDC clients; nothing is moved (each keeps its own users and sessions).";
