@@ -4,6 +4,324 @@ Every nixlab release, newest first. Each one ends with **Upgrading**: what to do
 
 Releases before 0.31.1 were numbered 1.x; they were renumbered to 0.x on the same commits.
 
+## v0.42.0: Grow into a cluster, Authelia by default, age-key recovery
+
+*Released 2026-12-26.*
+
+### Upgrading
+- **`sso.provider`'s default is now `"authelia"`, not `"dex"`.** If your
+`vars.nix` has `sso.enable = true` and no `sso.provider` of its own, your
+lab moves from Dex to Authelia at your next deploy:
+  - **Before:** Dex - zero-click login over the VPN. Connect to the VPN
+  and you're signed in automatically, by your VPN address; no password,
+  no second factor.
+  - **After:** Authelia - your own password, plus a second factor you
+  register yourself (TOTP, or a WebAuthn security key or passkey). Runs
+  on Kubernetes or natively; its own forward-auth protects
+  `apps.<name>.auth` apps directly, no public identity provider needed.
+
+**Nothing to do by hand**: Authelia needs its own secrets - a password
+per `wireguardUsers` entry, its session, storage-encryption, OIDC HMAC
+and reset-password-JWT secrets, its OIDC signing key, and its own copy
+of every confidential client's secret (`apps.<name>.sso`, `sso.clients`,
+the platform web UIs' login) - and every one of them is generated the
+same way nixlab already generates Dex's (`nixlab secrets sync`, or the
+next push through the render workflow): never a value you type in.
+After that, fetch your password with `kubectl -n authelia get secret
+authelia -o jsonpath='{.data.password-<identity>}' | base64 -d`
+(natively, it's decrypted to disk like any other secret, under
+`/run/secrets`), sign in at `https://auth.<domain>`, and optionally
+register a second factor from Authelia's own portal - not required to
+sign in. See `docs/sso.md#authelia`.
+
+**To keep Dex:** set `sso.provider = "dex";` in `vars.nix` and deploy -
+nothing else changes; Dex stays fully supported (standard tier).
+- **Container image digest updates now wait for your review** (the
+Renovate preset, `renovate/default.json5`), until nixlab verifies
+image signatures (cosign: "Checked updates" in `docs/roadmap.md`). A
+new digest is pinned by its hash already, which stops a tag from
+silently changing under you, but nixlab doesn't check who built it
+yet: a compromised upstream publishing a bad image under the same tag
+would have merged itself once CI passed. Unchanged: Helm chart
+patches and minor versions still merge by themselves, and so do
+GitHub Actions pinned by digest (SHA-verified by GitHub itself, not a
+container image). Labs extending the preset will see their own image
+digests as pull requests now, labelled `image-digest`, instead of
+merged automatically:
+  - To let your own image digests merge by themselves again, add to
+  your `renovate.json5`'s `packageRules`:
+  `{ matchDatasources: ["docker"], matchUpdateTypes: ["digest", "pinDigest"], automerge: true }`.
+
+### New
+- **Grow one machine into a cluster, without reinstalling it:**
+`nixlab grow <name> root@<IP>` (with `--dry-run` for the plan). Your
+machine becomes the cluster's first master in place, keeping its disk
+and its data, the new machine joins it, and each app that moves onto
+Kubernetes takes its data along through its per-app backups. VM-tested
+(`vm-grow`): an app's data written on one machine without Kubernetes,
+then that machine a master with a second one joined, and the app on
+Kubernetes with the same data. Also:
+  - it sets `profile = "cluster"` and `kubernetes.enable = true` in
+    `vars.nix`, commits and pushes that, then adds the new machine with
+    `nixlab add-node`; at its next upgrade k3s founds the cluster with
+    etcd, and MetalLB and Longhorn come on by the cluster's defaults;
+  - it refuses, changing nothing, when an app would move without
+    per-app backups to S3 (naming it), can't carry its data, or a
+    service (the gateway, DNS, the VPN) has no address of its own yet;
+  - without Kubernetes, a catalog app that could run on it now says
+    where its data lives (its handover marker), as it already did with
+    Kubernetes on: what lets its data come along when the lab grows.
+- **Works with a coding agent.** A new lab repo (`nixlab start`,
+`nix flake init -t`, `sh nixlab.sh new`) now carries an `AGENTS.md`
+(and a `CLAUDE.md` pointing to it): the lab's layout, its
+edit → render/check → commit → push workflow, and a "never without
+asking" list for the commands that wipe a disk or a machine, delete
+data, or touch secrets, derived from the CLI's own command list so it
+can't drift. The website also publishes:
+  - **`llms.txt`** and **`llms-full.txt`** (<https://llmstxt.org>),
+  generated at site build from `docs/SUMMARY.md`, no hand-kept list
+  of pages.
+  - **Every docs page as plain markdown too**
+  (`https://nixlab.sh/docs/<page>.md`), so llms.txt's links (and an
+  agent reading one directly) land on markdown, not HTML.
+  - A new "Using a coding agent" section in Getting Started.
+- **Works with your coding agent, task by task.** A new `skills/nixlab/`
+Agent Skill (`SKILL.md`, one recipe file per task, loaded on demand)
+covers the everyday jobs in a lab repo: adding a catalog app, writing
+your own app (`nixlab.webApp`, `nixlab.app`, `composeApp` or `chartApp`,
+and when to use which), switching an app's runtime with its data,
+importing data from Docker or another platform (`nixlab import data`),
+debugging a failing app (`status`, `logs`, `doctor`), restoring a backup
+(`nixlab restore`) and adding a node (`nixlab add-node`). Every recipe
+ends with the same "never without asking" rule as `AGENTS.md`'s: the
+commands that wipe a disk or a machine, delete or replace data, rekey,
+touch secrets, or carry a `--force` flag. A unit test
+(`tests/unit/skill.nix`) keeps every `nixlab <command>` the skill names
+real and every docs link it gives resolving. README.md and Getting
+Started each get a short "Set up nixlab with your coding agent" block:
+how to install the skill, and an example prompt.
+- **Moving a native app between nodes carries its data** (docs/catalog-
+entries-switching.md, "Moving a native app between nodes"): change
+`apps.<name>.node` (or your `nixlab.app`'s `node`) and push, and the
+same handover (modules/apps/handover) that moves an app's data between
+native and Kubernetes now moves it between two native nodes too, with
+no Kubernetes needed at all - the node it leaves retires its data (a
+final snapshot, the marker) once the app has stopped there, and the
+node it reaches takes it over before starting the app, with the same
+marker and conflict rules, and the same `nixlab status` visibility. If
+the old node is down, the new one refuses to start empty (it waits,
+then holds) rather than take over with no data: bring the old node
+back, or restore the app's latest backup yourself
+(docs/backups.md#restoring-one-app). Works with no Kubernetes in the
+lab at all (docs/without-kubernetes.md, "Moving an app between
+machines"); generic for every catalog entry with native volumes and
+per-app backups, no app-specific cases.
+- **Core provider tiers**, the same idea as a catalog entry's `meta.tier`
+(`docs/catalog-entries.md`, "Catalog tiers"), now for the lab's own core
+services behind one interface: DNS (`dns.provider`), single sign-on
+(`sso.provider`), the gateway (`gateway.implementation`), GitOps
+(`gitops.engine`) and the pod network (`network.stack`). Each provider's
+own data (`tier` in its `contract.nix` or `meta.nix`) says `"core"` (the
+layer's default; exactly one, checked by a test) or `"standard"` (every
+other provider, just as supported):
+  - Pi-hole (DNS), Authelia (single sign-on), Traefik and Caddy (the
+  gateway's Kubernetes and native sides), Argo CD (GitOps) and flannel
+  (the pod network) are core.
+  - Blocky, AdGuard Home and Technitium DNS Server, Dex, Cilium's gateway,
+  Flux and Cilium (the pod network) are standard.
+  - A new provider defaults to `"standard"` (`docs/catalog-entries.md`,
+  "Core provider tiers").
+
+The website's [Apps page](https://nixlab.sh/apps.html) shows it on every
+"Built in" card (a new Tier filter value, next to apps' own "popular"
+and "standard"), and `docs/choices.md`'s provider tables lead with each
+layer's core provider.
+- **Recovering from a lost age key** (`docs/secrets.md`: "Don't lose your
+key"), since losing it loses `secrets.yaml` and the backups whose
+passwords live in it, for good:
+  - `nixlab secrets add-recipient <age public key or age-plugin-yubikey
+    recipient>` gives a second identity (another key, or a YubiKey via
+    `age-plugin-yubikey`) the same access yours has, added to every rule
+    in `.sops.yaml` and rekeyed into every secret, so either one decrypts;
+    `remove-recipient` takes one back out. Neither touches a node or the
+    cluster's own key.
+  - `nixlab secrets backup-key` prints the age key as text and a QR code,
+    to the terminal only (never a file or a log), and asks you to confirm
+    you stored it offline before recording that you did (never the key
+    itself). `nixlab start` offers this right after making a new key.
+  - `nixlab doctor` warns when `.sops.yaml` has only one recipient and no
+    confirmed backup either, and names the fix.
+- **`nixlab doctor --report`**: one paste-able bundle for a bug report --
+your version (nixlab and the pinned nixpkgs), `vars.nix` with every
+secret-ish value redacted, `nixlab status`, `nixlab doctor`, and each
+node's platform (CPU, VM or bare metal, NixOS version) and recent
+failing logs, over the same SSH relay `nixlab status` and `nixlab logs`
+already use:
+  - Natively, the last ~100 lines of each failing systemd unit, per node.
+  - On Kubernetes, the last ~100 lines of each failing or crash-looping
+  pod, from the first master that answers.
+  - Works when some nodes are unreachable; it says so, rather than
+  hiding it.
+  - An app's own logs, credential-shaped (a URL with a password in it,
+  `password=`/`token=`/..., an Authorization or X-Api-Key header, an
+  AWS, GitHub or JSON Web Token): redacted too, everywhere in the
+  bundle, keeping the field name so the log stays useful. A sops
+  `ENC[...]` value is ciphertext, left as it is.
+  - Refuses to print the report, with which lines (never their content),
+  if anything in it still looks like a secret to the leak guard.
+`--out <file>` saves it instead of printing it. See
+`docs/troubleshooting.md`'s "Reporting a bug".
+
+### Breaking
+- **`sso.provider`'s default changes from `"dex"` to `"authelia"`**, on
+both runtimes (`modules/core/sso/options.nix`). Authelia is now single
+sign-on's core provider (see "Core provider tiers" above); Dex stays
+fully supported, standard tier. A lab with `sso.enable = true` and no
+`sso.provider` set gets Authelia instead of Dex at its next deploy -
+see the Upgrading note for exactly what that changes and how to keep
+Dex. Everything that assumed Dex as the default is updated: the setup
+wizard (`nixlab start`'s generated `vars.nix`, which already worked for
+Authelia - its secrets, including each VPN user's password, are
+generated the same way for any provider), the template, the docs
+(`docs/sso.md`, `docs/choices.md`), and the tests that specifically
+exercise Dex now set `sso.provider = "dex";` explicitly, so it stays
+tested as a supported standard provider.
+
+### Docs
+- **The landing page's `vars.nix` example is rewritten to land the "wait,
+that's all?" moment**: apps first, each with a short, true-by-default
+payoff comment (no claim of SSO or backups, since neither is on without
+more setup), the node's required settings after, and a new browser mock
+next to the code showing the three resulting `https://` URLs with
+padlocks. A footnote shows the one line that moves Immich onto
+Kubernetes, honest about needing `profile = "cluster"` and per-app
+backups to S3 first. `tests/unit/landing-example.nix` (from the previous
+rewrite) still types the example through nixlab's real settings
+evaluation. Also: `docs/nas.md` links back to `docs/importing-data.md`,
+`docs/without-kubernetes.md` links the native-vs-Kubernetes comparison
+near the top and moves its "What's not there (yet)" caveats earlier, and
+`docs/coming-from-nixos.md` gives the 10+ Caddy vhosts example its own
+heading.
+- **Architecture Direction states where the rewrite really is:** every
+platform feature lives in one folder (steps B-E), but the single
+top-level evaluation the page describes, with no argument threading, is
+still to come (a new step F, next), instead of step D being marked done.
+- **A dedicated "Try it" page** (`docs/try.md`, linked from Getting Started
+and from the landing page's "Try it in a VM" button): what `sh
+nixlab.sh try` needs, what it downloads, the tour's five chapters, how
+to stop and clean up, and that the downloadable demo image (no KVM or
+nested virtualization needed) is planned, not released yet. Also:
+  - **How It Works** gets a trimmed, realistic `git diff` of the rendered
+  branch for a one-line change (turning an app on).
+  - **Backups & Restore** and **Coming From Proxmox** each get a line on
+  per-app backups vs. Proxmox Backup Server (whole VMs/containers vs.
+  each app's own data, to restic/S3).
+  - **Coming From Proxmox** gets starting-point VM resources (RAM/CPU/disk)
+  for a nixlab guest, with and without Kubernetes, derived from
+  nixlab's own VM tests and docs.
+- **The landing page and README, reworked around starting small.** They
+now lead with one box without Kubernetes and growing into a cluster
+later, with your apps and data:
+  - **Two ways to run, stated once,** right after the hero: the overlapping cards are one
+    section, and the freed card is restoring one app from its own
+    backup (`nixlab restore <app>`). Fewer feature cards, styled apart
+    from the two ways to run.
+  - **Already self-hosting?** is its own short block for Docker
+    Compose, Proxmox and Unraid users, linking the Moving to nixlab
+    guides (`nixlab.composeApp`, `nixlab import data`).
+  - **Try it downloads the release's `nixlab.sh`** (landing page,
+    Getting Started, Try it), the same as the quick start, not
+    `main`'s, with a link to Verifying downloads.
+  - **A new How It Compares page:** Docker Compose and Portainer,
+    Umbrel and CasaOS, Clan and colmena, Talos and cluster-template,
+    plus where nixlab is weaker; the README's comparison table moved
+    there, its ratings shown by color and a mark instead of emoji, and
+    its Updates row matching what waits for your review today.
+- **A contributor on-ramp for the catalog.** A "Request an app" issue
+form (auto-labelled `app-request`) for asking that an app be added;
+CONTRIBUTING.md and GOVERNANCE.md's co-maintainer path now point a
+newcomer at an open `good first issue` catalog request as the easiest
+first contribution. Also:
+  - `docs/roadmap.md` gets a "What's coming to the catalog" list, so
+    the next waves (documents and file sync, a media stack, a
+    dashboard, budgeting and other small apps, local AI, game
+    servers, the fediverse) are visible without reading an internal
+    plan.
+  - New labels: `app-request` and `catalog`, alongside the existing
+    `good first issue` and `help wanted`.
+  - A handful of real `good first issue` + `catalog` issues opened
+    for simple, standard-tier apps from the next wave (one container
+    image, no database or a simple one).
+- **Staying Up to Date says exactly which updates wait:** container image
+updates (new digests and new tags) wait for review until nixlab verifies
+image signatures; Helm charts' patch and minor versions still merge by
+themselves once CI passes, pinned by hash and rendered in CI.
+- **The roadmap says what 1.0 means:** stable settings and catalog format
+(later renames come with a migration), proven on real hardware in both
+ways to run, verified container images, growing and shrinking between one
+machine and a cluster without reinstalling, and a launch with its first
+outside feedback addressed. It shows on the About page too.
+- **The landing page's hero shows just the vars.nix example** (the mock
+browser panel next to it is gone), and the site's footer says nixlab is
+not affiliated with or endorsed by the NixOS Foundation.
+
+### Under the hood
+- **CI can use self-hosted runners for its long, light jobs** (plan shards,
+the non-VM check groups, lint, drv-proof and the fix bot) when the
+`SELF_HOSTED` repository variable is `true`; VM tests and fork pull
+requests always stay on GitHub's runners. On a self-hosted (NixOS)
+runner, Nix isn't installed again, the Nix store cache isn't restored over
+the machine's own store, and its store isn't pushed to the public cache.
+- **Released changelog history links to github.com/nixlab-sh/nixlab too**
+(its old copy-paste install commands pointed at the pre-move path, which
+only worked through GitHub's redirect), and a new
+`changelog-fragment-nesting` check fails a fragment whose nested list
+items would render as separate top-level bullets in the release notes.
+- **Catalog icons no longer flake CI on a CDN hiccup.** Each icon fetch
+(`homarr-labs/dashboard-icons`, `lib/pins.nix`) now has a second mirror
+(jsDelivr's GitHub CDN, next to `raw.githubusercontent.com`) and a longer
+curl retry, and the `lint` job pushes every icon it fetches to the binary
+cache (`thatbagu0nixlab`), so a later run substitutes it instead of
+refetching:
+  - `tools/ci/build-site.sh`'s site build also goes through `build_retry`
+  (`tools/ops/build-retry.sh`), already used elsewhere for a chart or
+  image download's server error.
+  - A new check (`icons-mirrors`, `tests/unit/pins.nix`) fails if a
+  pinned icon's fetch ever loses its second mirror or its retries.
+- **DNS is the first feature on nixlab's top-level evaluation** (the
+dendritic pattern by @mightyiam, step F of
+`docs/architecture-direction.md`): every DNS file is a module of one
+top-level evaluation (`modules/top-level.nix`), contributing its
+settings, NixOS and nixidy modules as deferred modules under
+`nixlab.modules.<class>.dns`, and each node's NixOS system, the nixidy
+render and the settings evaluation import those collected modules
+instead of naming DNS's files. Nothing you write or deploy changes:
+  - DNS's modules read the lab (settings, the shared library, the
+    render) from the top-level configuration, through their own
+    `nixlab.top` option, instead of module arguments threaded in
+    through `specialArgs` (35 of the 36 they read; the settings'
+    last one goes when the settings evaluation moves in too);
+  - the other features stay wired the old way for now, behind a
+    documented bridge, and move one pull request each.
+- **Single sign-on is on nixlab's top-level evaluation too**, after DNS
+(step F of `docs/architecture-direction.md`): its settings and
+Authelia's NixOS and nixidy modules are deferred modules under
+`nixlab.modules.<class>.sso`, and nothing imports SSO's files by name
+any more. Nothing you write or deploy changes:
+  - SSO's modules read the lab from the top-level configuration
+    (`nixlab.top`) instead of module arguments threaded in through
+    `specialArgs` (10 of the 11 they read; the settings' last one goes
+    with the settings evaluation);
+  - Authelia's Kubernetes deployment gates itself, like a DNS
+    provider's, instead of coming in through
+    `modules/k8s/platform/core/sso.nix` (removed); Dex's stays the VPN
+    pod's own.
+- **Pull requests no longer wait for a macOS runner:** the `portable` check
+runs on Ubuntu for pull requests and on Ubuntu and macOS for `main` (and
+by hand). GitHub's macOS runners were scarce enough that jobs got
+cancelled while waiting, failing pull requests for no fault of theirs;
+releases still wait for `main`'s CI, macOS included.
+
 ## v0.41.0: Fresh nixpkgs, import data and native sign-on
 
 *Released 2026-12-26.*
