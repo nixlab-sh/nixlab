@@ -14,6 +14,18 @@
   tools,
 }:
 
+let
+  # Only the docs pages' names (docs/<page>.md, relative), as text: a link
+  # check needs nothing else, and reading the whole docs/ folder into the
+  # check would change it (and drv-proof's comparison) with every edit to
+  # any page.
+  docsDir = toString ../../docs;
+  docsPages = pkgs.writeText "docs-pages" (
+    lib.concatMapStrings (f: lib.removePrefix "${docsDir}/" (toString f) + "\n") (
+      lib.filesystem.listFilesRecursive ../../docs
+    )
+  );
+in
 {
   skill-files-exist = pkgs.runCommand "skill-files-exist" { } ''
     test -f ${../../skills/nixlab/SKILL.md}
@@ -43,13 +55,12 @@
     '';
 
   skill-docs-links-resolve = pkgs.runCommand "skill-docs-links-resolve" { } ''
-    docs=${../../docs}
     grep -rohE 'nixlab\.sh/docs/[A-Za-z0-9/_-]+\.md' ${../../skills/nixlab} \
       | sed 's#^nixlab\.sh/docs/##' | sort -u > linked
     missing=""
     while read -r page; do
       [ -n "$page" ] || continue
-      if [ ! -f "$docs/$page" ]; then
+      if ! grep -qxF "$page" ${docsPages}; then
         missing="$missing $page"
       fi
     done < linked
