@@ -173,7 +173,7 @@ in
   # engine's (gitops.enable, gitops.engine, gitops.ui) and the network
   # stack's (network.stack) are the same, under modules/k8s/backends/
   # (Kubernetes backends, not core services). The features already on
-  # nixlab's top-level evaluation (DNS and the gateway so far: modules/top-level.nix,
+  # nixlab's top-level evaluation (DNS, single sign-on and the gateway so far: modules/top-level.nix,
   # docs/architecture-direction.md step F) aren't named here at all: their
   # settings come with every feature's vars modules
   # (nixlab.core.top's nixlab.modules.vars), the rest by their file until
@@ -181,7 +181,6 @@ in
   imports = [
     ../core/backups/options.nix
     ../core/monitoring/options.nix
-    ../core/sso/options.nix
     ../core/storage/options.nix
     ../core/vpn/options.nix
     ../k8s/backends/gitops/options.nix
@@ -322,7 +321,7 @@ in
           sso = mkOption {
             type = types.nullOr types.bool;
             default = null;
-            description = "Single sign-on for the app, for those with an SSO column in the catalog (docs: SSO): its OIDC client registered with Dex and its login set up. Default: on with sso.enable, on Kubernetes. false: off.";
+            description = "Single sign-on for the app, for those with an SSO column in the catalog (docs: SSO): its OIDC client registered with the selected provider (sso.provider) and its login set up. Default: on with sso.enable, on Kubernetes. false: off.";
           };
           kubernetes = mkOption {
             type = types.attrsOf types.anything;
@@ -552,8 +551,8 @@ in
           };
         };
     # sso.enable, sso.provider and sso.clients: single sign-on's own
-    # settings, declared in modules/core/sso/options.nix (imported above),
-    # not here.
+    # settings, declared in modules/core/sso/options.nix (a module of the
+    # top-level evaluation, imported above), not here.
     edge =
       section
         "The edge proxy: HAProxy in front of the gateway, sharing port 443 by TLS server name and forwarding TCP ports."

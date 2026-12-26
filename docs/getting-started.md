@@ -17,7 +17,7 @@ sh nixlab.sh try
 
 A whole lab, on your own machine, a couple of minutes, nothing installed for real: nixlab's own demo lab as a VM, with GitOps reading a local git repository your machine serves to it and per-app backups to a local S3 -- no GitHub account, no real cloud, nothing on your network, and your disk is never touched. Then a short guided tour: one line adds an app, nothing drifts, the runtime switch with data, restore from a backup, and a typed config catching a typo. **Needs KVM** (Linux) **or macOS 15+ on an Apple M3 chip or newer** (its own Lima VM). See **[Try it](./try.md)** for what it needs, what it downloads, every chapter, and how to stop and clean up.
 
-**Just one mini PC?** Set `profile = "single"` and, for the simplest setup, `kubernetes.enable = false`: your apps run directly on the machine, with fewer moving parts. Turning Kubernetes on later is one setting (`kubernetes.enable = true`). Growing from one machine to a cluster later means reinstalling, with your apps' data restored from [backups](./backups.md).
+**Just one mini PC?** Set `profile = "single"` and, for the simplest setup, `kubernetes.enable = false`: your apps run directly on the machine, with fewer moving parts. Turning Kubernetes on later is one setting (`kubernetes.enable = true`). Growing into a cluster later doesn't mean reinstalling: `nixlab grow` adds a second machine and turns this one into the cluster's first master in place, your apps' data carried along through their [per-app backups](./backups.md#per-app-backups) ([From one machine to a cluster](./adding-nodes.md#from-one-machine-to-a-cluster)).
 
 **Already running a homelab somewhere else?** Read [Moving to nixlab](./moving-to-nixlab.md) first: how to try it safely and bring your apps and data over. Coming from your own NixOS flake, see [Coming From Your Own Flake](./coming-from-nixos.md).
 
@@ -156,7 +156,7 @@ nixlab doctor --fix
 `doctor` checks your repository, and `--fix` makes what's missing. In a new repository that's the keys and secrets, the same step `nixlab start` runs. It's safe to re-run; it never overwrites anything:
 
 - asks **one machine or several**, and for one machine **simple or Kubernetes**, and sets `profile` and `kubernetes.enable`;
-- creates your **[age key](./glossary.md#age-key)** (`~/.config/sops/age/keys.txt`, **back it up offline**) and the **cluster SSH key** (`~/.ssh/nixlab-cluster`);
+- creates your **[age key](./glossary.md#age-key)** (`~/.config/sops/age/keys.txt`) and the **cluster SSH key** (`~/.ssh/nixlab-cluster`); in a terminal, it then offers a paper backup of the age key (text and a QR code, printed only, never saved) and asks you to confirm you stored it offline (**back it up offline**: see [Don't lose your key](./secrets.md#dont-lose-your-key), any time: `nixlab secrets backup-key`);
 - asks for your node password and **generates and encrypts `secrets.yaml`** for the nodes;
 - creates the **cluster's Secrets** in `secrets/k8s/`: passwords are generated, and you're asked only for values from elsewhere. With Cloudflare, that's an API token with `Zone:DNS:Edit` for your zone ([create one](https://dash.cloudflare.com/profile/api-tokens)). Without Cloudflare (`cloudflare.enable = false`, set *before* this step), it asks for the VPN's public endpoint instead: a static IP or a DDNS hostname.
 
@@ -247,6 +247,14 @@ Then: more nodes ([Adding Nodes](./adding-nodes.md)), VPN users (`nixlab add-wg-
 Your lab's repo (from `nix flake init -t` / `nixlab start` / `sh nixlab.sh new`) carries an `AGENTS.md` (and a `CLAUDE.md` pointing to it): your lab's layout, the edit → `nixlab render` / `nix flake check` → commit → push workflow, and a "never without asking" list for the commands that wipe a disk or a machine, delete data, or touch secrets. Point your coding agent at it, or just work in the repo: it reads `AGENTS.md` on its own.
 
 For an agent working on nixlab itself, or answering questions about it: <https://nixlab.sh/llms.txt> is this documentation as one file of links (<https://nixlab.sh/llms-full.txt>: every page, concatenated); every docs page is also plain markdown at its own address (e.g. `https://nixlab.sh/docs/getting-started.md`).
+
+### The nixlab skill
+
+nixlab ships an [Agent Skill](https://github.com/nixlab-sh/nixlab/tree/main/skills/nixlab) with recipes for the everyday tasks: adding a catalog app, writing your own, switching an app's runtime with its data, importing data from Docker or another platform, debugging a failing app, restoring a backup, adding a node. Copy `skills/nixlab` into your agent's skills directory (for Claude Code, `~/.claude/skills/nixlab` or `.claude/skills/nixlab` in your lab repo), or just point it at the folder. In your own lab's repo, it also reads the `AGENTS.md` this page's [guided way](#the-guided-way-nixlab-start) writes for you, for the repo's own layout and workflow.
+
+> "Set up nixlab on my mini PC at 192.168.1.20 with Jellyfin and Vaultwarden."
+
+It still asks before anything destructive - installing a node, restoring a backup, rekeying, touching secrets - the same as a human working through this page would.
 
 ## What's next
 
