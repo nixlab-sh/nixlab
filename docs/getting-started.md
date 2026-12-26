@@ -242,7 +242,13 @@ Every app should end up `Synced` and `Healthy` within a few minutes; [Longhorn](
 
 Then: more nodes ([Adding Nodes](./adding-nodes.md)), VPN users (`nixlab add-wg-user alice`), and apps ([after the wizard](#after-the-wizard) lists them).
 
-## Set up nixlab with your coding agent
+## Using a coding agent
+
+Your lab's repo (from `nix flake init -t` / `nixlab start` / `sh nixlab.sh new`) carries an `AGENTS.md` (and a `CLAUDE.md` pointing to it): your lab's layout, the edit → `nixlab render` / `nix flake check` → commit → push workflow, and a "never without asking" list for the commands that wipe a disk or a machine, delete data, or touch secrets. Point your coding agent at it, or just work in the repo: it reads `AGENTS.md` on its own.
+
+For an agent working on nixlab itself, or answering questions about it: <https://nixlab.sh/llms.txt> is this documentation as one file of links (<https://nixlab.sh/llms-full.txt>: every page, concatenated); every docs page is also plain markdown at its own address (e.g. `https://nixlab.sh/docs/getting-started.md`).
+
+### The nixlab skill
 
 nixlab ships an [Agent Skill](https://github.com/nixlab-sh/nixlab/tree/main/skills/nixlab) with recipes for the everyday tasks: adding a catalog app, writing your own, switching an app's runtime with its data, importing data from Docker or another platform, debugging a failing app, restoring a backup, adding a node. Copy `skills/nixlab` into your agent's skills directory (for Claude Code, `~/.claude/skills/nixlab` or `.claude/skills/nixlab` in your lab repo), or just point it at the folder. In your own lab's repo, it also reads the `AGENTS.md` this page's [guided way](#the-guided-way-nixlab-start) writes for you, for the repo's own layout and workflow.
 
