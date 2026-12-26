@@ -4,9 +4,9 @@
 # recent failing logs, over the same SSH relay nixlab status and nixlab
 # logs use. Read-only: nothing is sent anywhere. The leak guard
 # (template/.githooks/pre-commit) is the one place that knows what a
-# secret in plain text looks like: used here twice (redacting vars.nix by
-# line, then refusing to print the whole bundle if anything still looks
-# like one), never written a second time.
+# private key or an age secret key in plain text looks like: used here to
+# refuse printing the whole bundle, rather than guessing at a redaction
+# for something that isn't one field, never written a second time.
 
 leak_lines() {
   # <file>: the line numbers in it that look like a secret in plain text
@@ -17,20 +17,18 @@ leak_lines() {
 redact_vars() {
   # <file>: its content, with every secret-ish attribute's value replaced.
   # A key named sops/secret/password/token or key (anywhere in its name,
-  # case-insensitively -- the name alone is never a secret), a value the
-  # leak guard flags on its own line, or (checked last, so the two above
-  # still win) a sops ENC[...] value: ciphertext, safe to show as-is, so
-  # left alone rather than redacted.
-  local f=$1 flagged line n=0 rest key
-  flagged=" $(leak_lines "$f" | cut -d: -f1 | tr '\n' ' ')" || true
+  # case-insensitively -- the name alone is never a secret), or (checked
+  # last, so the name match above still wins) a sops ENC[...] value:
+  # ciphertext, safe to show as-is, so left alone rather than redacted.
+  # A private key or an age secret key -- the leak guard's other two
+  # patterns -- are deliberately NOT caught here: they're multi-line, so
+  # blanking the one line the leak guard points at would still let the
+  # rest of the key (everything after BEGIN, or the key material itself)
+  # through untouched. Leave them as they are and let the whole-bundle
+  # gate below (leak_lines/credential_lines on the finished report)
+  # refuse the whole report instead of pretending a line redaction fixed it.
+  local f=$1 line rest key
   while IFS= read -r line; do
-    n=$((n + 1))
-    case "$flagged" in
-      *" $n "*)
-        echo "<redacted: line $n, the leak guard flagged it>"
-        continue
-        ;;
-    esac
     case "$line" in
       *'ENC['*)
         printf '%s\n' "$line"
