@@ -100,6 +100,69 @@ let
     printf '%s\tFALSE\t/\tTRUE\t4102444800\tbearer\t%s\n' "${authHost}" "$token" > "${authJar}"
     printf '%s' "$token" > ${authToken}
   '';
+
+  # Reauthenticating and registering a TOTP, raw (verified against kanidm/
+  # server's own proto/src/internal/credupdate.rs and v1.rs; never the
+  # CLI, which prompts interactively): POST /v1/reauth (body "token" -
+  # AuthIssueSession::Token's own serde rename_all = "lowercase" on a unit
+  # variant is the bare string), the existing (read-only) token's own
+  # Authorization header - grants a fresh password step on the same
+  # identity, tracked by the auth-session-id cookie its response sets
+  # (curl's own cookie jar carries it into the next call). Then POST
+  # /v1/auth, body {"step":{"cred":{"password":...}}} (the same stepped
+  # protocol login's own CLI drives, but these two POSTs alone, with no
+  # QR code or consent step, are simple enough to script directly): on
+  # success, a NEW token, privileged (ReadWrite) for a short window. With
+  # it: her own self-service credential update (GET /v1/person/alice/
+  # _credential/_update, now 200 - a [CUSessionToken, CUStatus] tuple -
+  # the subtest's own first check already proved the OLD token gets 403
+  # here), then POST /v1/credential/_update with ["totpgenerate",
+  # CUSessionToken] (CURequest's own tags are lowercase; CURegState's
+  # aren't - no rename_all on that enum, so its own "TotpCheck" stays
+  # PascalCase): Kanidm hands back a TotpSecret - raw bytes, hex-encoded
+  # here for oathtool's own default input (its algo field is already
+  # "SHA1"/"SHA256"/"SHA512", TotpAlgo's own Display, matching oathtool's
+  # --totp=ALGORITHM exactly). A code computed from that secret, POSTed
+  # back as ["totpverify", [code, label]] - the actual proof a second
+  # factor can really be registered, not only that the write boundary
+  # exists - then POST /v1/credential/_commit to make it her account's
+  # real credential.
+  reauthAndRegisterTotp = ''
+    set -e
+    ${fetchPassword}
+    oldtoken=$(cat ${authToken})
+    cont=$(curl -sS --max-time 10 --cacert /tmp/ca.crt --resolve ${authHost}:443:${ip} -b ${authJar} -c ${authJar} -H "Authorization: Bearer $oldtoken" -H 'Content-Type: application/json' -d '"token"' https://${authHost}/v1/reauth)
+    echo "$cont" | grep -q '"password"' || { echo "reauth didn't offer a password step: $cont" >&2; exit 1; }
+    pwbody=$(jq -n --arg pw "$pass" '{"step":{"cred":{"password":$pw}}}')
+    succ=$(curl -sS --max-time 10 --cacert /tmp/ca.crt --resolve ${authHost}:443:${ip} -b ${authJar} -c ${authJar} -H "Authorization: Bearer $oldtoken" -H 'Content-Type: application/json' -d "$pwbody" https://${authHost}/v1/auth)
+    newtoken=$(echo "$succ" | jq -r '.state.success')
+    [ -n "$newtoken" ] && [ "$newtoken" != null ] || { echo "reauth's password step didn't succeed: $succ" >&2; exit 1; }
+    cu=$(curl -sS --max-time 10 --cacert /tmp/ca.crt --resolve ${authHost}:443:${ip} -H "Authorization: Bearer $newtoken" https://${authHost}/v1/person/alice/_credential/_update)
+    cutoken=$(echo "$cu" | jq -r '.[0].token')
+    [ -n "$cutoken" ] && [ "$cutoken" != null ] || { echo "no credential-update session: $cu" >&2; exit 1; }
+    genbody=$(jq -n --arg t "$cutoken" '["totpgenerate", {"token": $t}]')
+    gen=$(curl -sS --max-time 10 --cacert /tmp/ca.crt --resolve ${authHost}:443:${ip} -X POST -H "Authorization: Bearer $newtoken" -H 'Content-Type: application/json' -d "$genbody" https://${authHost}/v1/credential/_update)
+    algo=$(echo "$gen" | jq -r '.mfaregstate.TotpCheck.algo' | tr '[:lower:]' '[:upper:]')
+    digits=$(echo "$gen" | jq -r '.mfaregstate.TotpCheck.digits')
+    step=$(echo "$gen" | jq -r '.mfaregstate.TotpCheck.step')
+    secrethex=""
+    for b in $(echo "$gen" | jq -r '.mfaregstate.TotpCheck.secret | join(" ")'); do
+      secrethex="$secrethex$(printf '%02x' "$b")"
+    done
+    [ -n "$secrethex" ] || { echo "no TOTP secret in: $gen" >&2; exit 1; }
+    code=$(oathtool --totp="$algo" --digits="$digits" --time-step-size="''${step}s" "$secrethex")
+    # oathtool may print a leading zero (e.g. "012345"): the wire format
+    # is a plain u32, not a zero-padded string - $((10#$code)) forces
+    # base 10 (bash would otherwise read a leading zero as octal) and
+    # drops it, the same integer Kanidm's own verification compares.
+    codeNum=$((10#$code))
+    verbody=$(jq -n --argjson code "$codeNum" --arg t "$cutoken" '[{"totpverify": [$code, "nixlab-test"]}, {"token": $t}]')
+    ver=$(curl -sS --max-time 10 --cacert /tmp/ca.crt --resolve ${authHost}:443:${ip} -X POST -H "Authorization: Bearer $newtoken" -H 'Content-Type: application/json' -d "$verbody" https://${authHost}/v1/credential/_update)
+    echo "$ver" | jq -e '.can_commit == true' >/dev/null || { echo "TOTP verify didn't make the session committable: $ver" >&2; exit 1; }
+    commitbody=$(jq -n --arg t "$cutoken" '{"token": $t}')
+    commitCode=$(curl -sS --max-time 10 --cacert /tmp/ca.crt --resolve ${authHost}:443:${ip} -X POST -H "Authorization: Bearer $newtoken" -H 'Content-Type: application/json' -o /dev/null -w '%{http_code}' -d "$commitbody" https://${authHost}/v1/credential/_commit)
+    [ "$commitCode" = 200 ] || { echo "commit failed, HTTP $commitCode" >&2; exit 1; }
+  '';
 in
 mkVmTest {
   name = "nixlab-sso-kanidm";
@@ -123,6 +186,9 @@ mkVmTest {
       pkgs.curl
       pkgs.jq
       pkgs.kanidm_1_12
+      # oathtool: computes the TOTP code the registering-a-second-factor
+      # subtest needs, from the raw secret Kanidm hands back.
+      pkgs.oath-toolkit
     ];
   };
 
@@ -176,18 +242,25 @@ mkVmTest {
       name = "alice signs in with her own password";
       steps = [
         {
-          desc = "kanidm-set-passwords has finished giving every identity its password - its own completion marker (neither sidecar's container ever exits: restartPolicy Always, like kanidmd's own), not alice's login retrying until it happens to be done";
-          waitUntil = "${k} -n kanidm exec deploy/kanidm -c kanidm-set-passwords -- test -s /tokens/.provisioned";
-          # The gateway bring-up just above already took up to five
-          # minutes on a contended runner (its own subtest timeout, 900)
-          # before provisioning even starts: a bound well past that, not
-          # the previous subtest's own retry standing in for one.
-          timeout = 600;
-        }
-        {
-          desc = "`kanidm login`, not a zero-click VPN vouching: a real password, her account already given it (kanidm-set-passwords, above)";
+          # kanidm-set-passwords' own completion marker (/tokens/
+          # .provisioned) can't gate this: it's a Kubernetes init
+          # container (restartPolicy Always keeps it running, same as
+          # kanidmd's own, but `kubectl exec -c` into an init container -
+          # even a running one - has nothing to attach to once Kubernetes
+          # itself considers it "Started"; its own progress and "done"
+          # lines, confirmed in CI, prove the script runs and finishes,
+          # but exec can't see that). `login` retrying until it succeeds
+          # (its own `kanidm login`, never fixtures - the password only
+          # exists once kanidm-set-passwords has actually set it) is the
+          # real, observable result anyway - the same thing Authelia's
+          # own test does (tests/vm/sso-authelia.nix: no readiness marker
+          # of its own either), not a fixed wait standing in for it. The
+          # gateway bring-up just above already took up to five minutes
+          # on a contended runner (its own subtest timeout, 900) before
+          # provisioning even starts - this bound is well past that too.
+          desc = "`kanidm login`, not a zero-click VPN vouching: a real password, her account already given it (kanidm-set-passwords)";
           waitUntil = login;
-          timeout = 300;
+          timeout = 900;
         }
       ];
     }
@@ -240,22 +313,23 @@ mkVmTest {
       ];
     }
     {
-      name = "registering a second factor needs a privileged session, even for yourself";
+      name = "registering a second factor (a real one, end to end)";
       steps = [
         {
           # Not 404 (no such route): the endpoint exists. Not 200 either -
-          # verified against kanidmd's own proto/src/internal/token.rs:
-          # a token `kanidm login` issues is UatPurpose::ReadOnly from the
+          # verified against kanidmd's own proto/src/internal/token.rs: a
+          # token `kanidm login` issues is UatPurpose::ReadOnly from the
           # start (purpose_privilege_state -> PrivilegesActive::False, no
-          # expiry to wait out), and every write - including your own
+          # expiry to wait out), and every write - including her own
           # self-service credential update - needs ReadWrite, which only
-          # a fresh reauth grants (POST /v1/reauth then the same stepped
-          # /v1/auth as login - "browser-internal and unsupported for a
-          # direct client" the same way login's own stepped protocol is,
-          # kanidm/kanidm#3672, #4195 - so not done here either). A real
-          # session (its own self-service WebUI) reauths for this itself.
-          desc = "with alice's own read-only session, Kanidm refuses to start it (403, not 404): her own passkey or TOTP is hers to add, but needs a privileged session first";
+          # a fresh reauth grants (the next step).
+          desc = "with alice's own read-only session, Kanidm refuses to start it (403, not 404)";
           succeed = "r=$(curl -sS --max-time 10 --cacert /tmp/ca.crt --resolve ${authHost}:443:${ip} -b ${authJar} -o /dev/null -w '%{http_code}' https://${authHost}/v1/person/alice/_credential/_update); [ \"$r\" = 403 ]";
+        }
+        {
+          desc = "reauthenticating, she gets a real TOTP from Kanidm, computes the code it asks for, and registers it as her own second factor";
+          succeed = reauthAndRegisterTotp;
+          timeout = 60;
         }
       ];
     }

@@ -202,7 +202,7 @@
       idmAdminPasswordFile = "${tokensDir}/.idm-admin-password";
       # idm_admin's own session token (kanidm-provision, below, captures it
       # right after logging in): kanidm-set-passwords has no `kanidm` CLI of
-      # its own (images."curl-jq") to log in with, so it reads this instead,
+      # its own (images."alpine-k8s") to log in with, so it reads this instead,
       # to ask Kanidm's REST API directly for each person's reset-token
       # intent (/v1/person/<id>/_credential/_update_intent/<ttl>) - the same
       # endpoint the CLI's own create-reset-token calls internally
@@ -210,12 +210,15 @@
       # without its broken QR rendering.
       adminTokenFile = "${tokensDir}/.idm-admin-token";
       # kanidm-set-passwords (below) writes this once every identity's
-      # password has actually been committed - the VM test's own readiness
-      # gate (a kubectl exec checking for it) before alice logs in: neither
-      # sidecar's own container ever exits (restartPolicy Always, sleep
-      # infinity after its work - Kubernetes' native-sidecar pattern, the
-      # same as kanidmd's own startupProbe gates on), so Running/Ready alone
-      # never told "still provisioning" apart from "done".
+      # password has actually been committed: not read by anything today
+      # (the VM test retries the real login instead - `kubectl exec -c`
+      # into an init container, even a running one, has nothing to attach
+      # to once Kubernetes itself considers it "Started", tests/vm/
+      # sso-kanidm.nix's own comment), but still worth leaving on its own
+      # volume - an exec'd `sh` could still read it by hand, the same
+      # instant a human would otherwise have to parse this script's own
+      # unexported progress lines to tell "still provisioning" apart from
+      # "done".
       provisionedMarker = "${tokensDir}/.provisioned";
       envName = id: lib.toUpper (builtins.replaceStrings [ "-" "." ] [ "_" "_" ] id);
       # The in-cluster API server, every pod's own way in (never nixlab's net
@@ -403,7 +406,7 @@
                     done
                     # idm_admin's own session token, for kanidm-set-passwords
                     # (adminTokenFile, above) - grep/sed, not jq: unlike
-                    # kanidm-set-passwords' own image (curl-jq), this one
+                    # kanidm-set-passwords' own image (alpine-k8s), this one
                     # (kanidm-tools) is never guaranteed to have jq, only the
                     # shell this already runs under. A JWT's own shape (three
                     # base64url parts joined by literal dots) is distinctive
@@ -471,11 +474,16 @@
               }
               {
                 name = "kanidm-set-passwords";
-                image = images."curl-jq";
-                # curl-jq publishes only ":latest" - needs IfNotPresent (above).
-                imagePullPolicy = "IfNotPresent";
-                # A second native sidecar (the first's own image has no curl or
-                # jq, Kanidm's server image no shell at all): give each person
+                # Pinned by digest like every other image here (pins/default.
+                # nix): alpine-k8s, not a third-party curl+jq image of its
+                # own (an arbitrary, unpinned dependency for what's really
+                # just "has curl and jq") - the same image kanidm-capture-
+                # idm-admin-password, above, already pulls for kubectl, and
+                # it has both (its own Dockerfile: apk add curl; apk add
+                # jq yq).
+                image = images."alpine-k8s";
+                # A second native sidecar (the first's own image has no curl
+                # or jq, Kanidm's server image no shell at all): give each person
                 # the generated password its reset token now allows, through
                 # the self-service credential-update session it starts
                 # (kanidm.github.io/kanidm's docs, no "set password" of any
