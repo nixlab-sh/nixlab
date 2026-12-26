@@ -644,6 +644,11 @@ in
                         asks before replacing it).
                       '';
                     };
+                    external = lib.mkOption {
+                      type = lib.types.nullOr lib.types.str;
+                      default = null;
+                      description = "A value of yours: where it comes from, as `nixlab secrets sync` asks for it (e.g. the lab-wide mail's password).";
+                    };
                     literal = lib.mkOption {
                       type = lib.types.nullOr lib.types.str;
                       default = null;

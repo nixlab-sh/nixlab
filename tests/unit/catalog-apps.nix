@@ -200,18 +200,17 @@ in
                   inherit lib;
                   inherit (nixlabDeps) handover interfaces;
                 }).catalog.nixosOf
-                  "vaultwarden"
-                  {
-                    host = "v.example.com";
-                    runtime = "native";
-                  }
+                "vaultwarden"
+                {
+                  host = "v.example.com";
+                  runtime = "native";
+                }
               )
             ];
             services.vaultwarden.enable = lib.mkForce false;
             boot.isContainer = true;
             system.stateVersion = "24.05";
-          }).config.systemd.services
-            ? vaultwarden
+          }).config.systemd.services ? vaultwarden
         )
         "with its service turned off, no vaultwarden unit is left behind (its directory and data move are the service's)"
       )
@@ -258,8 +257,10 @@ in
             PORT = "3001";
             UPTIME_KUMA_DB_TYPE = "sqlite";
             DATA_DIR = "/app/data/";
+            # The lab's time zone (labSettings.timeZone).
+            TZ = "UTC";
           }
-          && envOf init == env
+          && envOf init == removeAttrs env [ "TZ" ]
         )
         "its environment (and its init container's): its address and port, SQLite (no database setup page), its data in /app/data"
       )

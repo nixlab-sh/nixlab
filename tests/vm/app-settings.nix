@@ -24,7 +24,7 @@ let
   inherit (pkgs) lib;
   lab = mkVmLab {
     overrides = allLayersOff // {
-      nodes.tmaster.address = "192.168.1.2";
+      nodes.tmaster.address = "192.168.1.1";
       # Once, for every app taking them.
       mail = {
         host = "smtp.example.org";
