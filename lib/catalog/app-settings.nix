@@ -187,6 +187,17 @@ rec {
     };
   };
 
+  # The lab-wide settings as the rest of nixlab reads vars.nix (a setting
+  # left null is absent there, e.g. no mail, or mail without a user): each
+  # one whole, the defaults filled back in.
+  mailOf = mail: if mail == null then null else { user = null; } // mail;
+  normalizeLab = vars: {
+    mail = mailOf (vars.mail or null);
+    signups = vars.signups or defaults.signups;
+    timeZone = vars.timeZone or defaults.timeZone;
+    firstAdmin = defaults.firstAdmin // (vars.firstAdmin or { });
+  };
+
   # The values an app gets, before its entry says which it takes: its own
   # (a, apps.<name>) over the lab's (lab: vars.nix's, null: the defaults
   # above).
@@ -198,7 +209,7 @@ rec {
       admin = lib.filterAttrs (_: v: v != null) (lib.defaultTo { } (own "firstAdmin"));
     in
     {
-      mail = if own "mail" != null then own "mail" else l.mail;
+      mail = mailOf (if own "mail" != null then own "mail" else l.mail);
       signups = lib.defaultTo l.signups (own "signups");
       timeZone = lib.defaultTo l.timeZone (own "timeZone");
       firstAdmin = lib.filterAttrs (_: v: v != null) l.firstAdmin // admin;

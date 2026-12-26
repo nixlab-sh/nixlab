@@ -103,7 +103,7 @@ let
 
   # The lab-wide app settings (mail, signups, timeZone, firstAdmin:
   # lib/catalog/app-settings.nix), as vars.nix has them.
-  labSettings = lib.genAttrs cat.appSettings.settings (s: userVars.${s});
+  labSettings = cat.appSettings.normalizeLab userVars;
   # An app's Secrets: its entry's, and what its lab-wide settings bring
   # (its mail's password), given its settings (settingsOf's).
   secretsOf = cat.secrets.withLabOf;
