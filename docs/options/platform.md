@@ -22,6 +22,9 @@ Kubernetes (k3s) on the nodes. Off: every app runs natively, behind a gateway on
 <a id="kubernetes.enable"></a>
 - **`kubernetes.enable`**: Run k3s and the platform's Kubernetes layers.
   <br>*boolean*, default `true`
+<a id="kubernetes.runsApps"></a>
+- **`kubernetes.runsApps`**: Apps without a runtime of their own run on Kubernetes when they can. Off: natively (on their node, by default the first master), Kubernetes still on: the first step of shrinking a cluster to one machine (nixlab shrink), each app's data handed over through its per-app backups.
+  <br>*boolean*, default `true`
 
 
 <a id="gateway"></a>

@@ -64,6 +64,7 @@ in
       "vm-handover-chart"
       "vm-app-backups"
       "vm-grow"
+      "vm-shrink"
     ]) "the tests with the S3 target: s3 up and set up before tmaster boots")
   ];
 }

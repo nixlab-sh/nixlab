@@ -49,12 +49,15 @@ let
   # Where a native app runs unless its settings say: the first master.
   defaultNode = if first == null then null else first.hostname;
   enabled = lib.filterAttrs (name: a: (a.enable or false) && catalog ? ${name}) userVars.apps;
+  # Where apps without a runtime of their own go: Kubernetes when it's on
+  # and runs them (kubernetes.runsApps: off while shrinking to one machine).
+  kubeApps = kube && userVars.kubernetes.runsApps;
   runtimeOf =
     name: a:
     cat.runtimeFor {
       can = cat.runtimesOf catalog.${name};
       asked = a.runtime or null;
-      inherit kube;
+      kube = kubeApps;
     };
   # Single sign-on for an app (its entry's meta.sso): with sso.enable, for
   # the apps on Kubernetes, or natively when the selected provider can run
@@ -859,7 +862,7 @@ let
       e = catalog.${name};
       default = cat.runtimeFor {
         can = cat.runtimesOf e;
-        inherit kube;
+        kube = kubeApps;
       };
     in
     lib.optional

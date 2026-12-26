@@ -143,6 +143,10 @@ in
   # without reinstalling it: it becomes the first master, a second machine
   # joins, and its app moves onto Kubernetes with its data (tests/vm/grow.nix).
   vm-grow = callTest ./grow.nix { };
+  # A cluster shrunk to one machine without reinstalling it: its app leaves
+  # Kubernetes with its data, the other machine goes, Kubernetes off
+  # (tests/vm/shrink.nix).
+  vm-shrink = callTest ./shrink.nix { };
   vm-auth = callTest ./auth.nix { };
   vm-tunnel = callTest ./tunnel.nix { };
   vm-native-vpn = callTest ./native-vpn.nix { };

@@ -223,6 +223,7 @@ in
         "Kubernetes (k3s) on the nodes. Off: every app runs natively, behind a gateway on the master (docs: Without Kubernetes)."
         {
           enable = enable "Run k3s and the platform's Kubernetes layers." true;
+          runsApps = enable "Apps without a runtime of their own run on Kubernetes when they can. Off: natively (on their node, by default the first master), Kubernetes still on: the first step of shrinking a cluster to one machine (nixlab shrink), each app's data handed over through its per-app backups." true;
         };
 
     domain = mkOption {

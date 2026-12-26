@@ -328,6 +328,12 @@ let
         details = "For profile = \"single\": sets profile = \"cluster\" and Kubernetes on in vars.nix, commits and pushes it, then adds the new machine (add-node). At its next upgrade your machine becomes the first master, keeping its data, and each app that moves onto Kubernetes takes its data along through its per-app backups. Refuses, changing nothing, when an app would move without per-app backups to S3, or a service has no address of its own yet (metallbPool, gateway.address, dns.address, vpn.address). --dry-run: the plan.";
       }
       {
+        name = "shrink";
+        usage = "nixlab shrink <node> [--poweroff] [--yes] [--dry-run] [--no-commit]";
+        about = "Turn a cluster into one machine, without reinstalling it";
+        details = "In two runs. First: kubernetes.runsApps = false, committed and pushed: at the next upgrade every app leaves Kubernetes for the first master (the node that stays), natively, its data handed over through its per-app backups. Then, once each one runs there (it checks): Kubernetes off, the other machines removed (remove-node), profile = \"single\", each committed and pushed. Refuses, changing nothing, when an app can't run without Kubernetes or would leave its data behind (no per-app backups to S3), or the node can't stand alone (no fixed address, the edge proxy). --dry-run: the plan.";
+      }
+      {
         name = "replace-node";
         usage = "nixlab replace-node <old> <new> <root@IP> [--disk /dev/sda] [--no-wait] [--yes] [--dry-run] [--no-commit]";
         about = "Put a new machine in place of a node (e.g. a dead one)";
@@ -552,6 +558,7 @@ else
       );
       add-node = import ./nodes/add-node.nix args;
       grow = import ./nodes/grow.nix args;
+      shrink = import ./nodes/shrink.nix args;
       replace-node = import ./nodes/replace-node.nix args;
       remove-node = import ./nodes/remove-node.nix args;
       promote = import ./nodes/promote.nix (args // { upgradeTool = tools.upgrade; });
