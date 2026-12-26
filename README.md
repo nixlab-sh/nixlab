@@ -156,6 +156,21 @@ Needs Linux with KVM, or macOS 15+ on an Apple M3 or newer. The same `nixlab.sh`
 
 Next to Docker Compose and Portainer, Umbrel and CasaOS, Clan and colmena, or Talos and cluster-template: what each does best, and where nixlab is weaker (a smaller catalog, Nix's learning curve, no web UI, a younger project). [How it compares](https://nixlab.sh/docs/comparison.html), with a side-by-side table.
 
+## Set up nixlab with your coding agent
+
+Point your coding agent at this repo's [`skills/nixlab`](skills/nixlab):
+copy the folder into the agent's skills directory (for Claude Code,
+`~/.claude/skills/nixlab` or `.claude/skills/nixlab` in your lab repo), or
+just tell it where the folder is. It also reads your lab repo's own
+`AGENTS.md` (written by `nixlab start` / `nix flake init -t` / `sh
+nixlab.sh new`) for the repo's layout and workflow.
+
+> "Set up nixlab on my mini PC at 192.168.1.20 with Jellyfin and
+> Vaultwarden."
+
+The agent still asks before anything destructive - installing a node,
+restoring a backup, rekeying, touching secrets - same as a human would.
+
 ## Documentation
 
 The docs come in two levels.
