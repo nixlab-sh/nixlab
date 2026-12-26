@@ -1,7 +1,8 @@
 # Builds the website into <outdir>: the landing pages (docs/site/) at its
-# root and the docs (mdBook) under docs/. Used by .github/workflows/docs.yml,
-# which deploys it, and by ci.yml's lint job, which checks its links and
-# anchors.
+# root and the docs (mdBook) under docs/, plus llms.txt, llms-full.txt and a
+# clean .md copy of every docs page (tools/ci/llms-txt.py). Used by
+# .github/workflows/docs.yml, which deploys it, and by ci.yml's lint job,
+# which checks its links and anchors.
 #
 #   tools/ci/build-site.sh <outdir> <version> [main-checkout]
 #
@@ -20,6 +21,11 @@ mainCheckout=${3:-.}
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
+# build_retry, shared with the weekly update tool and ci.yml's checks job:
+# the catalog's icons (below) are a fixed-output fetch from a third-party
+# CDN, which 503s now and then.
+# shellcheck source=../ops/build-retry.sh disable=SC1091 # not run with -x
+. "$here/../ops/build-retry.sh"
 
 # mdbook-mermaid install writes mermaid.js and its init, which draws in the
 # book's theme. mdBook 0.5+ lists each page's sections in the sidebar as
@@ -32,6 +38,16 @@ nix shell --inputs-from . nixpkgs#mdbook nixpkgs#mdbook-mermaid -c mdbook build 
 # the real copy (from wherever this checkout has them) goes to the root
 # below.
 rm -rf "$out/docs/site"
+
+# llms.txt (https://llmstxt.org) + llms-full.txt, from docs/SUMMARY.md
+# (tools/ci/llms-txt.py: no hand-kept list of pages), and every docs page as
+# its own clean markdown next to its built HTML, so llms.txt's links (and an
+# agent reading one directly) land on markdown, not HTML.
+python3 "$here/llms-txt.py" docs "$out" https://nixlab.sh
+( cd docs && find . -name '*.md' -print0 ) | while IFS= read -r -d '' f; do
+  mkdir -p "$out/docs/$(dirname "$f")"
+  cp "docs/$f" "$out/docs/$f"
+done
 
 # Releases from before the website have no site/ at all: the docs alone,
 # with the root sending you to them. The landing pages moved from site/ to
@@ -48,9 +64,12 @@ find "$out" -name '*.html' -exec sed -i "s|@VERSION@|$version|g" {} +
 # The Apps page, from the catalog: the flake's catalog-site output (its
 # entries as JSON, their icons) and tools/ci/apps-page.py. A release from
 # before it has no such output: the page then sends you to the docs' catalog.
+# build_retry (above): fetching every icon is this build's only network
+# access, retried on a server error (the icon CDN's own 503s, lib/pins.nix's
+# mirrors and curl retries aside).
 if [ -f "$out/apps.html" ]; then
   if [ "$(nix eval --json .#packages.x86_64-linux --apply 'p: p ? catalog-site')" = true ]; then
-    catalog=$(nix build --no-link --print-out-paths .#packages.x86_64-linux.catalog-site)
+    catalog=$(build_retry .#packages.x86_64-linux.catalog-site)
     python3 "$here/apps-page.py" "$catalog/catalog.json" > "$out/apps.part"
     sed -i -e "/<!-- apps -->/{r $out/apps.part" -e 'd}' "$out/apps.html"
     rm "$out/apps.part"

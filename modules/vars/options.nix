@@ -172,18 +172,22 @@ in
   # (docs/architecture-direction.md, "One folder per feature"). The GitOps
   # engine's (gitops.enable, gitops.engine, gitops.ui) and the network
   # stack's (network.stack) are the same, under modules/k8s/backends/
-  # (Kubernetes backends, not core services).
+  # (Kubernetes backends, not core services). The features already on
+  # nixlab's top-level evaluation (DNS and single sign-on so far: modules/top-level.nix,
+  # docs/architecture-direction.md step F) aren't named here at all: their
+  # settings come with every feature's vars modules
+  # (nixlab.core.top's nixlab.modules.vars), the rest by their file until
+  # each moves too.
   imports = [
     ../core/backups/options.nix
-    ../core/dns/options.nix
     ../core/gateway/options.nix
     ../core/monitoring/options.nix
-    ../core/sso/options.nix
     ../core/storage/options.nix
     ../core/vpn/options.nix
     ../k8s/backends/gitops/options.nix
     ../k8s/backends/network/options.nix
-  ];
+  ]
+  ++ lib.attrValues nixlab.core.top.config.nixlab.modules.vars;
   options = {
     username = mkOption {
       type = types.str;
@@ -318,7 +322,7 @@ in
           sso = mkOption {
             type = types.nullOr types.bool;
             default = null;
-            description = "Single sign-on for the app, for those with an SSO column in the catalog (docs: SSO): its OIDC client registered with Dex and its login set up. Default: on with sso.enable, on Kubernetes. false: off.";
+            description = "Single sign-on for the app, for those with an SSO column in the catalog (docs: SSO): its OIDC client registered with the selected provider (sso.provider) and its login set up. Default: on with sso.enable, on Kubernetes. false: off.";
           };
           kubernetes = mkOption {
             type = types.attrsOf types.anything;
@@ -490,7 +494,7 @@ in
     };
     # dns.enable, dns.node, dns.provider, dns.dnssec and dns.address: the
     # DNS aspect's own settings, declared in modules/core/dns/options.nix
-    # (imported above), not here.
+    # (a module of the top-level evaluation, imported above), not here.
     upstreamDns = mkOption {
       # (Empty, the VPN's clients would get no DNS server without Pi-hole.)
       type = checkedStr "DNS server's address (like 192.168.1.1)" (s: s != "");
@@ -547,8 +551,8 @@ in
           };
         };
     # sso.enable, sso.provider, sso.clients and sso.requireMfa: single
-    # sign-on's own settings, declared in modules/core/sso/options.nix
-    # (imported above), not here.
+    # sign-on's own settings, declared in modules/core/sso/options.nix (a
+    # module of the top-level evaluation, imported above), not here.
     edge =
       section
         "The edge proxy: HAProxy in front of the gateway, sharing port 443 by TLS server name and forwarding TCP ports."

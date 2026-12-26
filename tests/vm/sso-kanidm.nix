@@ -240,11 +240,22 @@ mkVmTest {
       ];
     }
     {
-      name = "registering a second factor is reachable";
+      name = "registering a second factor needs a privileged session, even for yourself";
       steps = [
         {
-          desc = "with alice's session, her own self-service credential update starts (not 404: no such route, nor 403: no session) - where passkeys and TOTP are hers to add, never required";
-          succeed = "r=$(curl -sS --max-time 10 --cacert /tmp/ca.crt --resolve ${authHost}:443:${ip} -b ${authJar} -o /dev/null -w '%{http_code}' https://${authHost}/v1/person/alice/_credential/_update); [ \"$r\" = 200 ]";
+          # Not 404 (no such route): the endpoint exists. Not 200 either -
+          # verified against kanidmd's own proto/src/internal/token.rs:
+          # a token `kanidm login` issues is UatPurpose::ReadOnly from the
+          # start (purpose_privilege_state -> PrivilegesActive::False, no
+          # expiry to wait out), and every write - including your own
+          # self-service credential update - needs ReadWrite, which only
+          # a fresh reauth grants (POST /v1/reauth then the same stepped
+          # /v1/auth as login - "browser-internal and unsupported for a
+          # direct client" the same way login's own stepped protocol is,
+          # kanidm/kanidm#3672, #4195 - so not done here either). A real
+          # session (its own self-service WebUI) reauths for this itself.
+          desc = "with alice's own read-only session, Kanidm refuses to start it (403, not 404): her own passkey or TOTP is hers to add, but needs a privileged session first";
+          succeed = "r=$(curl -sS --max-time 10 --cacert /tmp/ca.crt --resolve ${authHost}:443:${ip} -b ${authJar} -o /dev/null -w '%{http_code}' https://${authHost}/v1/person/alice/_credential/_update); [ \"$r\" = 403 ]";
         }
       ];
     }

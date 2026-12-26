@@ -1,18 +1,20 @@
 # Single Sign-On
 
-With `sso.enable = true`, nixlab runs an OpenID Connect (OIDC) [provider](./glossary.md#provider) at `https://auth.<domain>`. Which one is `sso.provider`: [Dex](https://dexidp.io) (the default), [Authelia](https://www.authelia.com) or [Kanidm](https://kanidm.com). It's standard OIDC, so anything that supports "Log in with OpenID Connect" (Grafana, Argo CD, Immich, Paperless, …) can use it, and the catalog's own apps that support it (Nextcloud, Forgejo, Vaultwarden) register with whichever you pick.
+With `sso.enable = true`, nixlab runs an OpenID Connect (OIDC) [provider](./glossary.md#provider) at `https://auth.<domain>`. Which one is `sso.provider`: [Authelia](https://www.authelia.com) (the default), [Dex](https://dexidp.io) or [Kanidm](https://kanidm.com). It's standard OIDC, so anything that supports "Log in with OpenID Connect" (Grafana, Argo CD, Immich, Paperless, …) can use it, and the catalog's own apps that support it (Nextcloud, Forgejo, Vaultwarden) register with whichever you pick.
 
-| | Dex (`sso.provider = "dex"`, default) | Authelia (`sso.provider = "authelia"`) | Kanidm (`sso.provider = "kanidm"`) |
+| | Authelia (`sso.provider = "authelia"`, default) | Dex (`sso.provider = "dex"`) | Kanidm (`sso.provider = "kanidm"`) |
 |---|---|---|---|
-| Signing in | automatic, by your VPN address: no password, no prompt | your own password, plus a second factor you register (TOTP or WebAuthn/passkeys) | your own generated password, plus a required second factor by default (passkey or TOTP; `sso.requireMfa = false` relaxes it) |
-| Runs | Kubernetes only, in the VPN pod | Kubernetes, or natively (`kubernetes.enable = false`) | Kubernetes, or natively |
-| `apps.<name>.auth` | the generic oauth2-proxy, with a public provider of your own | Authelia's own forward-auth, no second provider to set up | the generic oauth2-proxy (Kanidm has no forward-auth of its own) |
-| Catalog apps' SSO ([below](#catalog-apps)) | Kubernetes only | Kubernetes, or natively too | Kubernetes, or natively too |
-| Admin UI | none (its config is files) | none (its config is files too) | none (a self-service WebUI for your own credentials; administration is its CLI) |
+| Signing in | your own password, plus a second factor you register (TOTP or WebAuthn/passkeys) | automatic, by your VPN address: no password, no prompt | your own generated password, plus a required second factor by default (passkey or TOTP; `sso.requireMfa = false` relaxes it) |
+| Runs | Kubernetes, or natively (`kubernetes.enable = false`) | Kubernetes only, in the VPN pod | Kubernetes, or natively |
+| `apps.<name>.auth` | Authelia's own forward-auth, no second provider to set up | the generic oauth2-proxy, with a public provider of your own | the generic oauth2-proxy (Kanidm has no forward-auth of its own) |
+| Catalog apps' SSO ([below](#catalog-apps)) | Kubernetes, or natively too | Kubernetes only | Kubernetes, or natively too |
+| Admin UI | none (its config is files too) | none (its config is files) | none (a self-service WebUI for your own credentials; administration is its CLI) |
 
-**Default: Dex**, for zero-click login over the VPN with nothing to set up. **Pick Authelia** for a password and a second factor of your own, to run without Kubernetes, or to protect `apps.<name>.auth` apps without a public identity provider. **Pick Kanidm** for the same reasons as Authelia, with passkeys as a first-class credential rather than a second factor (below, Limits) - Kanidm never accepts a client secret you (or nixlab) choose, so every OIDC client of its own is public (PKCE). Switching is config only: change `sso.provider` and deploy (below).
+**Default: Authelia**, for a password and a second factor of your own, to run without Kubernetes, or to protect `apps.<name>.auth` apps without a public identity provider. **Pick Dex** for zero-click login over the VPN with nothing to set up (still fully supported: [Core provider tiers](./catalog-entries.md#core-provider-tiers)). **Pick Kanidm** for the same reasons as Authelia, with passkeys as a first-class credential rather than a second factor (below, Limits) - Kanidm never accepts a client secret you (or nixlab) choose, so every OIDC client of its own is public (PKCE). Switching is config only: change `sso.provider` and deploy (below).
 
-## How you get signed in
+> **Changed in this release:** `sso.provider`'s default was `"dex"`; it's now `"authelia"`. A lab with `sso.enable = true` and no `sso.provider` set moves from Dex's zero-click VPN login to Authelia's own password and a second factor at the next deploy. Set `sso.provider = "dex";` to keep Dex. See the Upgrading notes in this release's changelog.
+
+## How you get signed in (Dex)
 
 ```mermaid
 sequenceDiagram
@@ -58,13 +60,13 @@ wireguardUsers = {
 sso.enable = true;
 ```
 
-It needs the VPN (`vpn.enable`) and certificates (`certManager.enable`), which are on by default. Commit and push: the client secrets (each app's, in `sso-<id>`, and Dex's copy, in `dex-client-<id>`) are generated by the [render](./glossary.md#render) workflow before it renders ([Generated Secrets appear by themselves](./secrets.md#generated-secrets-appear-by-themselves)), or now with `nixlab secrets sync`.
+It needs certificates (`certManager.enable`, on by default); Dex also needs the VPN (`vpn.enable`, on by default too - Authelia doesn't, see [Authelia](#authelia)). Commit and push: the client secrets (each app's, in `sso-<id>`, and with Dex, its own copy too, in `dex-client-<id>`) are generated by the [render](./glossary.md#render) workflow before it renders ([Generated Secrets appear by themselves](./secrets.md#generated-secrets-appear-by-themselves)), or now with `nixlab secrets sync`.
 
-Without Cloudflare (internal CA), the catalog's apps are set up to trust the internal CA for talking to Dex. Your devices need to trust it too, as for every nixlab certificate (see [Services: cert-manager](./services.md#cert-manager)).
+Without Cloudflare (internal CA), the catalog's apps are set up to trust the internal CA for talking to the provider. Your devices need to trust it too, as for every nixlab certificate (see [Services: cert-manager](./services.md#cert-manager)).
 
 ## Catalog apps
 
-Catalog apps with "yes" in the SSO column of the [App Catalog](./catalog.md) are set up by nixlab: with `sso.enable` and the app on Kubernetes, nixlab registers the app with Dex (client id: the app's name; redirect URIs at the app's host), generates its client secret (on your next push, or with `nixlab secrets sync`) and configures the app with the issuer, its client id and the secret. To leave an app out:
+Catalog apps with "yes" in the SSO column of the [App Catalog](./catalog.md) are set up by nixlab: with `sso.enable` and the app on Kubernetes, nixlab registers the app with the selected provider (client id: the app's name; redirect URIs at the app's host), generates its client secret (on your next push, or with `nixlab secrets sync`) and configures the app with the issuer, its client id and the secret. To leave an app out:
 
 ```nix
 apps.forgejo.sso = false;
@@ -82,7 +84,7 @@ Catalog SSO needs a provider that runs where the app does: on Kubernetes, always
 
 ## The platform's web UIs
 
-Longhorn's, Prometheus' and Alertmanager's UIs have no login of their own. With single sign-on they're on your LAN behind nixlab's login (`https://admin-login.<domain>`, oauth2-proxy as a client of Dex), which lets in the `admin` group's VPN users only. Open one over the VPN once and you're signed in; the session cookie then works from the LAN too. See [Services: the platform's web UIs](./services.md#the-platforms-web-uis).
+Longhorn's, Prometheus' and Alertmanager's UIs have no login of their own. With single sign-on they're on your LAN behind nixlab's login (`https://admin-login.<domain>`, oauth2-proxy as a client of the selected provider), which lets in the `admin` group's VPN users only. With Dex, open one over the VPN once and you're signed in; the session cookie then works from the LAN too. With Authelia, sign in with your password and second factor the same way. See [Services: the platform's web UIs](./services.md#the-platforms-web-uis).
 
 ## Signing in to your own apps
 

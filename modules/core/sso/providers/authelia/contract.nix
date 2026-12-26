@@ -38,6 +38,9 @@ in
   homepage = "https://www.authelia.com/";
   # homarr-labs/dashboard-icons' svg/authelia.svg (pins/default.nix icons).
   icon = "authelia";
+  # core (docs/catalog-entries.md, "Core provider tiers"): sso.provider's default.
+  # A test checks exactly one SSO provider is core (tests/unit/sso.nix).
+  tier = "core";
   inherit service;
   capabilities = {
     native = true;
@@ -77,14 +80,15 @@ in
   usersSource = "vpn";
   # Not the VPN pod's own (Dex's niche, kubernetesModule's Dex-shaped
   # consumer, modules/k8s/platform/vpn/): a standalone deployment, picked up
-  # generically by its own consumer (modules/k8s/platform/core/sso.nix,
-  # modules/nixos/base/node.nix) instead of every provider's name.
+  # generically (core/sso/default.nix topLevelModules) instead of every
+  # provider's name.
   standalone = true;
-  # Its Kubernetes deployment, unapplied (a nixidy module, self-gated:
-  # kubernetes.nix).
+  # Its Kubernetes deployment, unapplied (a module of the top-level
+  # evaluation, nixlab.modules.nixidy.sso, self-gated: kubernetes.nix).
   kubernetesModule = import ./kubernetes.nix;
-  # Its native deployment, unapplied (a NixOS module, self-gated:
-  # native.nix) - capabilities.native: true, unlike Dex's.
+  # Its native deployment, unapplied (a module of the top-level evaluation,
+  # nixlab.modules.nixos.sso, self-gated: native.nix) -
+  # capabilities.native: true, unlike Dex's.
   nativeModule = import ./native.nix;
   # sso.enable needs none of these (modules/vars/derived/assertions.nix):
   # unlike Dex, Authelia isn't the VPN pod's own (wireguardUsers is only

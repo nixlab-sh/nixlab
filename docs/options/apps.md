@@ -56,7 +56,7 @@ Apps from nixlab's catalog (docs: App Catalog), each on with apps.&lt;name&gt;.e
 - **`apps.<name>.runtime`**: How it runs: "kubernetes" (a pod, with failover and replicated storage) or "native" (its NixOS module on a node). Default: kubernetes when the lab runs k3s (kubernetes.enable), else native.
   <br>*null or one of "native", "kubernetes"*, default `null`
 <a id="apps.<name>.sso"></a>
-- **`apps.<name>.sso`**: Single sign-on for the app, for those with an SSO column in the catalog (docs: SSO): its OIDC client registered with Dex and its login set up. Default: on with sso.enable, on Kubernetes. false: off.
+- **`apps.<name>.sso`**: Single sign-on for the app, for those with an SSO column in the catalog (docs: SSO): its OIDC client registered with the selected provider (sso.provider) and its login set up. Default: on with sso.enable, on Kubernetes. false: off.
   <br>*null or boolean*, default `null`
 <a id="apps.<name>.vpnGroups"></a>
 - **`apps.<name>.vpnGroups`**: With exposure = "vpn": only the users of these VPN groups (wireguardUsers.&lt;name&gt;.group) get in, everyone else gets 403. Default: every VPN user.
@@ -112,8 +112,8 @@ Single sign-on (OIDC) at https://auth.&lt;domain&gt; (docs: SSO). More in the [g
 - **`sso.enable`**: Run single sign-on.
   <br>*boolean*, default `false`
 <a id="sso.provider"></a>
-- **`sso.provider`**: Which identity provider: Dex (automatic login over the VPN, no password, Kubernetes only), Authelia (your own password and a second factor, MFA and passkeys; Kubernetes or native) or Kanidm (the same, with passkeys as a credential of their own, every OIDC client public). Switching is config only (docs/choices.md, Login). See modules/core/sso/.
-  <br>*one of "authelia", "dex", "kanidm"*, default `"dex"`
+- **`sso.provider`**: Which identity provider: Authelia (the default: your own password and a second factor, MFA and passkeys; Kubernetes or native), Dex (automatic login over the VPN, no password, Kubernetes only) or Kanidm (the same as Authelia's, with passkeys as a credential of their own, every OIDC client public). Switching is config only (docs/choices.md, Login). See modules/core/sso/.
+  <br>*one of "authelia", "dex", "kanidm"*, default `"authelia"`
 <a id="sso.requireMfa"></a>
 - **`sso.requireMfa`**: Kanidm only (sso.provider = "kanidm"): require a second factor (passkey or TOTP), not a password alone, to sign in (its own credential_type_minimum = "mfa"). false relaxes it to a password alone ("any") - the test lab's own relaxation; leave it on for a real lab.
   <br>*boolean*, default `true`

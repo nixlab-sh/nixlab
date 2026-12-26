@@ -47,6 +47,9 @@ in
   homepage = "https://kanidm.com/";
   # homarr-labs/dashboard-icons' svg/kanidm.svg (pins/default.nix icons).
   icon = "kanidm";
+  # standard (docs/catalog-entries.md, "Core provider tiers"): Authelia's
+  # the default (sso.provider's "core", exactly one).
+  tier = "standard";
   inherit service;
   capabilities = {
     native = true;
@@ -66,11 +69,16 @@ in
   # identity Dex would vouch for (identityOf) - here, with a generated
   # password and an optional second factor of their own.
   usersSource = "vpn";
-  # Not the VPN pod's own: a standalone deployment, picked up generically by
-  # modules/k8s/platform/core/sso.nix and modules/nixos/base/node.nix,
-  # instead of every provider's name.
+  # Not the VPN pod's own: a standalone deployment, picked up generically
+  # (core/sso/default.nix topLevelModules) instead of every provider's
+  # name.
   standalone = true;
+  # Its Kubernetes deployment, unapplied (a module of the top-level
+  # evaluation, nixlab.modules.nixidy.sso, self-gated: kubernetes.nix).
   kubernetesModule = import ./kubernetes.nix;
+  # Its native deployment, unapplied (a module of the top-level
+  # evaluation, nixlab.modules.nixos.sso, self-gated: native.nix) -
+  # capabilities.native: true, unlike Dex's.
   nativeModule = import ./native.nix;
   # sso.enable needs none of these (modules/vars/derived/assertions.nix):
   # like Authelia's, its users are data and its TLS is its own (cert-

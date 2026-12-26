@@ -294,7 +294,7 @@ let
         name = "start";
         usage = "nixlab start";
         about = "Set up your first lab, step by step";
-        details = "Asks only what it can't find out, finds your machine on the network (booted from nixlab's installer), pairs with it using the code on its screen, installs it, and ends with your apps' addresses and the router settings to make. One machine for now; add more with add-node.";
+        details = "Asks only what it can't find out, finds your machine on the network (booted from nixlab's installer), pairs with it using the code on its screen, installs it, and ends with your apps' addresses and the router settings to make. One machine for now; grow it into a cluster later with grow.";
       }
       {
         name = "init";
@@ -305,9 +305,9 @@ let
       }
       {
         name = "doctor";
-        usage = "nixlab doctor [--fix] [--no-commit]";
+        usage = "nixlab doctor [--fix] [--no-commit] [--report [--out <file>]]";
         about = "Check your repository and the machines";
-        details = "Before or after installing; says how to fix each problem, and changes nothing. --fix: makes the fixes it knows itself (the leak guard, missing keys and secrets, generated Secrets, settings a release renamed), says what it changed, and commits and pushes it (--no-commit: not).";
+        details = "Before or after installing; says how to fix each problem, and changes nothing. --fix: makes the fixes it knows itself (the leak guard, missing keys and secrets, generated Secrets, settings a release renamed), says what it changed, and commits and pushes it (--no-commit: not). --report: a paste-able bundle for a bug report instead (your version, vars.nix with every secret-ish value redacted, nixlab status, nixlab doctor, and each node's platform and recent failing logs); --out saves it instead of printing it. Refuses to print if anything in it still looks like a secret.";
       }
       {
         name = "install";
@@ -320,6 +320,12 @@ let
         usage = "nixlab add-node <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--dry-run] [--no-commit]";
         about = "Add a machine: its entry in vars.nix, then the install";
         details = "It joins the cluster when it boots. The machine: any Linux with SSH. Once installed, its entry and hardware config are committed and pushed; --no-commit: not.";
+      }
+      {
+        name = "grow";
+        usage = "nixlab grow <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--dry-run] [--no-commit]";
+        about = "Turn one machine into a cluster, without reinstalling it";
+        details = "For profile = \"single\": sets profile = \"cluster\" and Kubernetes on in vars.nix, commits and pushes it, then adds the new machine (add-node). At its next upgrade your machine becomes the first master, keeping its data, and each app that moves onto Kubernetes takes its data along through its per-app backups. Refuses, changing nothing, when an app would move without per-app backups to S3, or a service has no address of its own yet (metallbPool, gateway.address, dns.address, vpn.address). --dry-run: the plan.";
       }
       {
         name = "replace-node";
@@ -542,9 +548,11 @@ else
         // {
           initTool = tools.init;
           secretsTool = tools.secrets;
+          statusTool = tools.status;
         }
       );
       add-node = import ./nodes/add-node.nix args;
+      grow = import ./nodes/grow.nix args;
       replace-node = import ./nodes/replace-node.nix args;
       remove-node = import ./nodes/remove-node.nix args;
       promote = import ./nodes/promote.nix (args // { upgradeTool = tools.upgrade; });

@@ -110,21 +110,19 @@ in
   # kubernetesModules): one line here too.
   ++ nixlab.core.network.kubernetesModules
   # Every platform/core/ feature (longhorn, metallb, the gateway, secrets,
-  # edge, backups, app-backups, monitoring, the UIs, single sign-on's
-  # standalone providers, ...), lexically sorted - no hand list to keep in
-  # sync with platform/core/ (nixlab.modulesIn, the same pattern as the
-  # provider folders below).
+  # edge, backups, app-backups, monitoring, the UIs, ...), lexically
+  # sorted - no hand list to keep in sync with platform/core/
+  # (nixlab.modulesIn, the same pattern as the provider folders below).
   ++ nixlab.modulesIn ./platform/core
-  # The DNS aspect's own nixidy modules (core/dns/default.nix
-  # kubernetesModules): one line here, no provider listing of its own to
-  # keep in sync.
-  ++ nixlab.core.dns.kubernetesModules
+  # (DNS's nixidy modules - its providers', ExternalDNS, Cloudflare DDNS -
+  # and single sign-on's standalone providers' aren't here at all: both
+  # are on nixlab's top-level evaluation, whose nixidy modules the render
+  # gets alongside this one - lib/build/mk-nixlab.nix, docs/architecture-
+  # direction.md step F.)
   ++ [
-    ../core/dns/records/externaldns.nix
     ../core/tls/cert-manager.nix
     # The internal CA's certificate to download (https://ca.<domain>).
     ../core/tls/ca-page.nix
-    ../core/dns/records/ddns.nix
     ./platform/vpn
   ]
   # Built-in optional apps (modules/k8s/apps/): status-page, auth today,
