@@ -57,7 +57,15 @@ let
   settingRow =
     prefix: default: effective: o:
     let
-      d = if default != null then default else value o.default;
+      # (A setting with no default, e.g. apps.<name>.mail.host once mail
+      # is set: none shown.)
+      d =
+        if default != null then
+          default
+        else if o ? default then
+          value o.default
+        else
+          null;
       e = if effective != null then value effective else null;
     in
     "| [`${lib.removePrefix prefix o.name}`](${settingAnchor o}) | ${oneLine o.type} | ${
