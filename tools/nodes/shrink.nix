@@ -151,7 +151,8 @@ mkTool {
     ${sshHelpers}
     ssh_to=${lib.escapeShellArg (if first == null then "" else nixlab.nodes.sshAddress first)}
     pending=()
-    for app in ${lib.escapeShellArgs movers}; do
+    movers=(${lib.escapeShellArgs movers})
+    for app in "''${movers[@]}"; do
       state=$(on "$ssh_to" "cat /run/nixlab/handover/$app.takeover 2>/dev/null" | cut -d' ' -f3 || true)
       case "$state" in
         ok | restored) ;;
