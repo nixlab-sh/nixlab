@@ -1,0 +1,20 @@
+kind: New
+body: |-
+  **Shrink a cluster back to one machine, without reinstalling it:**
+  `nixlab shrink <first master>` (with `--dry-run` for the plan), the
+  other way of `nixlab grow`. Every app comes back to that machine with
+  its data, then Kubernetes goes off and the other machines leave.
+  VM-tested (`vm-shrink`): an app's data written on Kubernetes across two
+  machines, then one machine without Kubernetes running it with the same
+  data. Also:
+    - step 1 sets the new `kubernetes.runsApps = false`: the whole lab
+      follows it, every app without a runtime of its own moving to the
+      first master natively, its data handed over through its per-app
+      backups (Longhorn's volumes come back through the handover, not
+      moved);
+    - step 2 checks over SSH that every handover is done, then turns
+      Kubernetes off, removes the other machines (`nixlab remove-node`)
+      and sets `profile = "single"`, each committed and pushed;
+    - it refuses, changing nothing, an app that can't run without
+      Kubernetes or would leave its data behind (no per-app backups to
+      S3), naming it, and a machine that can't stand alone.

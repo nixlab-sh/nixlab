@@ -79,6 +79,7 @@
       "vm-devices"
       "vm-gitops-switch"
       "vm-grow"
+      "vm-shrink"
       "vm-handover-chart"
       "vm-handover-resume"
       "vm-nas-app"
@@ -137,6 +138,7 @@
     usedBy = [
       "vm-exposure"
       "vm-grow"
+      "vm-shrink"
       "vm-handover-chart"
       "vm-handover-resume"
       "vm-native-auth"
