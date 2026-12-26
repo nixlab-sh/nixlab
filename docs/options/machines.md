@@ -7,8 +7,8 @@ Who you are on the nodes, which machines make up the lab, and how they're kept u
 <a id="username"></a>
 - **`username`**: Your Linux user on every node.
   <br>*string*
-<a id="timezone"></a>
-- **`timezone`**: Every node's timezone (timedatectl list-timezones).
+<a id="timeZone"></a>
+- **`timeZone`**: The lab's time zone: every node's (schedules follow it), and every app's that takes one. apps.&lt;name&gt;.timeZone for one app.
   <br>*time zone (Region/City like "Europe/Berlin", or UTC: timedatectl list-timezones lists them)*, default `"UTC"`
 <a id="clusterSshKey"></a>
 - **`clusterSshKey`**: The SSH public key that may log in to every node.
@@ -114,7 +114,7 @@ Upgrades of the nodes from gitRepository (docs: Updates). More in the [guide](..
 - **`autoUpgrade.pollSeconds`**: continuous: how often each node checks main for a new commit.
   <br>*positive integer, meaning &gt;0*, default `60`
 <a id="autoUpgrade.rebootWindow"></a>
-- **`autoUpgrade.rebootWindow`**: nightly, with allowReboot: when a node whose upgrade needs a reboot (a new kernel or initrd) may reboot, in the nodes' time zone (timezone); with Kubernetes it drains itself first, only then. Outside the window the node neither switches nor reboots: the new system is installed for its next boot. An upgrade that needs no reboot switches whenever it runs. Strictly between lower and upper (a run at exactly lower is outside); across midnight when lower is later than upper (23:00 to 02:00). Set one of them and the other keeps its default.
+- **`autoUpgrade.rebootWindow`**: nightly, with allowReboot: when a node whose upgrade needs a reboot (a new kernel or initrd) may reboot, in the nodes' time zone (timeZone); with Kubernetes it drains itself first, only then. Outside the window the node neither switches nor reboots: the new system is installed for its next boot. An upgrade that needs no reboot switches whenever it runs. Strictly between lower and upper (a run at exactly lower is outside); across midnight when lower is later than upper (23:00 to 02:00). Set one of them and the other keeps its default.
 <a id="autoUpgrade.rebootWindow.lower"></a>
 - **`autoUpgrade.rebootWindow.lower`**: The window's start (a reboot comes after it).
   <br>*time of day, HH:MM (00:00 to 23:59)*, default `"03:00"`
@@ -128,7 +128,7 @@ Upgrades of the nodes from gitRepository (docs: Updates). More in the [guide](..
 - **`autoUpgrade.staggerSeconds`**: continuous: each node deploys a new commit this much after the one before it, masters first (the nightly upgrade's order). 0: all at once.
   <br>*unsigned integer, meaning &gt;=0*, default `60`
 <a id="autoUpgrade.time"></a>
-- **`autoUpgrade.time`**: nightly: when the first node (a master) starts its upgrade, in the nodes' time zone (timezone).
+- **`autoUpgrade.time`**: nightly: when the first node (a master) starts its upgrade, in the nodes' time zone (timeZone).
   <br>*time of day, HH:MM (00:00 to 23:59)*, default `"03:30"`
 <a id="autoUpgrade.waitMinutes"></a>
 - **`autoUpgrade.waitMinutes`**: nightly, with Kubernetes: how long a node waits for the nodes before it to finish upgrading and be Ready again; after that it skips the night.

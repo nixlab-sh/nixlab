@@ -3,7 +3,7 @@
 <a id="app-audiobookshelf"></a>
 # Audiobookshelf
 
-Your audiobook and podcast server. Its account "root" is made at its first start: its password is `nixlab secrets get audiobookshelf_admin_account_password`.
+Your audiobook and podcast server. Its account (the lab's firstAdmin, "root" by default) is made at its first start: its password is `nixlab secrets get audiobookshelf_admin_account_password`.
 
 [Homepage](https://www.audiobookshelf.org). Tier: **popular** ([what that means](../catalog-entries.html#catalog-tiers)).
 
@@ -14,7 +14,7 @@ apps.audiobookshelf.enable = true;
 ## Getting started
 
 1. `apps.audiobookshelf.enable = true;` brings it up at `https://audiobookshelf.<domain>`.
-2. Sign in as `root`: get its password with `nixlab secrets get audiobookshelf_admin_account_password`. With single sign-on, use its OpenId login instead.
+2. Sign in as its first admin (the lab's `firstAdmin.name`, `root` by default): get its password with `nixlab secrets get audiobookshelf_admin_account_password`. With single sign-on, use its OpenId login instead.
 3. Add your audiobooks and podcasts as libraries from its own UI, pointed at folders of your own: nixlab doesn't import one itself, only runs it.
 
 - Its library folders aren't wired up here (the same as Jellyfin's): point it at them yourself, e.g. a path bind-mounted in through `apps.audiobookshelf.kubernetes.extraMounts` / `.native`.
@@ -28,6 +28,8 @@ apps.audiobookshelf.enable = true;
 | [`calls`](../options/apps.html#apps.<name>.calls) | null or (list of string) | `null` | On Kubernetes: the apps this app connects to; each of them lets it in (as if it named this app in its allowFrom), so the dependency is written once, here. An unknown name is an error. Default: none. |
 | [`enable`](../options/apps.html#apps.<name>.enable) | boolean | `false` | Run this catalog app. |
 | [`exposure`](../options/apps.html#apps.<name>.exposure) | null or one of "public", "lan", "vpn", "none" | `"lan"` | Who can reach it: "public" (anyone; a public DNS record with Cloudflare), "lan" (your LAN and the VPN, by client address), "vpn" (only VPN users, through the VPN: needs vpn.enable), "none" (no route). Default: the catalog entry's (most are "lan"), or "public" for a host under one of edge.domains. |
+| [`firstAdmin.email`](../options/apps.html#apps.<name>.firstAdmin.email) | null or string | `null` | Its email, for an app that has one for it (some sign in with it). Default: each app's own. |
+| [`firstAdmin.name`](../options/apps.html#apps.<name>.firstAdmin.name) | null or string | `null` | Its name. Default: each app's own (the catalog page's Lab-wide column). |
 | [`fresh`](../options/apps.html#apps.<name>.fresh) | null or boolean | `null` (this app: `false`) | Switching its runtime doesn't carry its data: each side starts with what it has (its data on the other side stays). Needed to switch an entry whose data can't be carried (move.enable = false); quiets the warning for an app without per-app backups. Default: false (with per-app backups to S3, the side it leaves hands its data over and the side it reaches takes it before the app starts: docs, Switching an app between Kubernetes and native). |
 | [`handover`](../options/apps.html#apps.<name>.handover) | null or (attribute set of anything) | `null` | What its data needs when its runtime changes, over its entry's (the catalog's catalog/handover/&lt;name&gt;.nix): volumes.&lt;volume&gt;.subPath / owner / exclude ({ native; kubernetes; } for the first two), convert, move = { enable = false; reason; }, a chart's claims.&lt;volume&gt;. Docs: Switching an app between Kubernetes and native. |
 | [`host`](../options/apps.html#apps.<name>.host) | null or string | `null` (this app: `"audiobookshelf.<domain>"`) | Where it's reached (default &lt;name&gt;.&lt;domain&gt;). |
@@ -37,7 +39,9 @@ apps.audiobookshelf.enable = true;
 | [`native`](../options/apps.html#apps.<name>.native) | attribute set of anything | `{ }` | Your NixOS settings for the app, over its entry's native side (e.g. services.vaultwarden.config.SMTP_HOST): when it runs natively, and on Kubernetes in its NixOS image (apps.&lt;name&gt;.nixosImage). Warned about when it runs on a Kubernetes side of its own (a chart or an image), where it doesn't apply. |
 | [`node`](../options/apps.html#apps.<name>.node) | null or string | `null` | The node it runs on, by hostname (default: natively, the first master; on Kubernetes, wherever it's scheduled). |
 | [`runtime`](../options/apps.html#apps.<name>.runtime) | null or one of "native", "kubernetes" | `native, kubernetes` | How it runs: "kubernetes" (a pod, with failover and replicated storage) or "native" (its NixOS module on a node). Default: kubernetes when the lab runs k3s (kubernetes.enable), else native. |
+| [`signups`](../options/apps.html#apps.<name>.signups) | null or one of "closed", "open", "invite" | `null` | Its own sign-ups, instead of the lab-wide signups: "closed", "open" or "invite", as far as the app has them (the catalog's Lab-wide column). |
 | [`sso`](../options/apps.html#apps.<name>.sso) | null or boolean | `null` (this app: `true`) | Single sign-on for the app, for those with an SSO column in the catalog (docs: SSO): its OIDC client registered with the selected provider (sso.provider) and its login set up. Default: on with sso.enable, on Kubernetes. false: off. |
+| [`timeZone`](../options/apps.html#apps.<name>.timeZone) | null or time zone (Region/City like "Europe/Berlin", or UTC: timedatectl list-timezones lists them) | `null` | Its own time zone, instead of the lab-wide timeZone. |
 | [`vpnGroups`](../options/apps.html#apps.<name>.vpnGroups) | null or (list of string) | `null` | With exposure = "vpn": only the users of these VPN groups (wireguardUsers.&lt;name&gt;.group) get in, everyone else gets 403. Default: every VPN user. |
 
 ## Its data
