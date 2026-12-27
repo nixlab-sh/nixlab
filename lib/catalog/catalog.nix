@@ -122,7 +122,13 @@ rec {
           v = if isFile e then import e else e;
         in
         if lib.isFunction v then v (callArgs (lib.functionArgs v)) else v;
-      given = { inherit lib images; };
+      given = {
+        inherit lib images;
+        # The merge-order bands (helpers/order.nix), for an entry's own
+        # NixOS module writing an order-sensitive option (its
+        # native.extra's systemd.tmpfiles.rules: tmpfiles.apps).
+        order = import ../helpers/order.nix;
+      };
       # (A function without a { ... } pattern gets them all.)
       callArgs = wanted: if wanted == { } then given else builtins.intersectAttrs wanted given;
       # An entry `nix run .#new` wrote is refused until it's filled in

@@ -58,7 +58,7 @@ If the NixOS module uses one of these, give it a static user on Kubernetes inste
 | `version` | which side's version is the source of truth: `follows = "nixpkgs"` (the default) or `"image"`, kept in step by `nix run .#fix` (see [Versions and Updates](./catalog-entries-versions.md)). Optional. |
 | `import` | recognized alternative images, their own path mapping, its database and an after step: mostly derived (see [The import section](#the-import-section)). Optional. |
 
-An entry can also be a function, `{ lib, ... }: { ... }`, for `lib.mkOption` and the like. It gets what it asks for of `lib` and `images` (the pinned images, `images.<name>`), so `{ lib, images, ... }:` works too.
+An entry can also be a function, `{ lib, ... }: { ... }`, for `lib.mkOption` and the like. It gets what it asks for of `lib`, `images` (the pinned images, `images.<name>`) and `order` (nixlab's merge-order bands, `lib/helpers/order.nix`: a `native.extra` writing `systemd.tmpfiles.rules` wraps them in `lib.mkOrder order.tmpfiles.apps`, as `catalog/home-assistant.nix` does), so `{ lib, images, ... }:` works too.
 
 `app` is the app's settings with their defaults filled in: the lab-wide settings its `labSettings` takes (`app.mail`, `app.signups`, `app.timeZone`, `app.firstAdmin`: below), `host`, `node`, `runtime`, `proxies` (where its requests come from: the gateway's addresses, for an app that trusts `X-Forwarded-For` from them), `sso` (with single sign-on: `issuer`, `clientId`, `secretFile`, `caFile`, and on a [Kubernetes side](./glossary.md#kubernetes-side) also `secretName` and `secretKey`, the client secret's Secret), `secretFiles` (with `secrets`: each key's file, `app.secretFiles.<secret>.<key>`), and the entry's own `settings`.
 

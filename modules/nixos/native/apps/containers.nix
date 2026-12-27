@@ -81,14 +81,19 @@ lib.mkIf (mine != [ ]) {
       ) containerApps
     );
 
-  systemd.tmpfiles.rules = lib.concatMap (
-    a:
-    let
-      owner = if a.owner == null then "root" else toString a.owner;
-    in
-    map (p: "d ${dataDir a p} 0750 ${owner} ${owner} -") a.state
-    ++ map (v: "d ${volumeDir a v} 0755 root root -") (composeVolumes a)
-  ) containerApps;
+  # lib.mkOrder config.nixlab.order.tmpfiles.native: explicit merge order
+  # (lib/helpers/order.nix) for systemd.tmpfiles.rules, written from
+  # several files.
+  systemd.tmpfiles.rules = lib.mkOrder config.nixlab.order.tmpfiles.native (
+    lib.concatMap (
+      a:
+      let
+        owner = if a.owner == null then "root" else toString a.owner;
+      in
+      map (p: "d ${dataDir a p} 0750 ${owner} ${owner} -") a.state
+      ++ map (v: "d ${volumeDir a v} 0755 root root -") (composeVolumes a)
+    ) containerApps
+  );
 
   # A Compose app's other services live in its container's network: they
   # restart with it.
