@@ -35,9 +35,77 @@
         (lib.all (e: builtins.pathExists (../../modules/k8s/backends/gitops + "/${e}/app.nix")) (
           lib.attrNames gitops.engines
         ))
-        "every engine has its own app.nix controller module, in gitops.kubernetesModules (modules/k8s/nixidy.nix imports it in one line)"
+        "every engine has its own app.nix controller module, in gitops.topLevelModules (a module of the top-level evaluation: gitops-top-level)"
       )
     ];
+
+  # GitOps's lower-level modules reach the lab only through the
+  # top-level evaluation (step F, after DNS's pilot): its settings
+  # (options.nix) and every engine's app.nix (in its folders' lexical order)
+  # are nixlab.modules.{vars,nixidy}.gitops there (no NixOS modules:
+  # Kubernetes only), and neither file that used to import them
+  # (modules/k8s/nixidy.nix, modules/vars/options.nix) does any more - so
+  # removing them from the top-level evaluation would remove them
+  # everywhere, not leave a second way in.
+  gitops-top-level =
+    let
+      dir = ../../modules/k8s/backends/gitops;
+      top = (import ../../modules/core { inherit lib; }).top.config.nixlab;
+      under = p: builtins.isPath p && lib.hasPrefix (toString dir) (toString p);
+      nixidyImports =
+        (import ../../modules/k8s/nixidy.nix {
+          inherit lib;
+          vars = null;
+          config = { };
+          appsDir = null;
+          nixlab = {
+            modulesIn = import ../../lib/helpers/modules-in.nix { inherit lib; };
+            core = import ../../modules/core { inherit lib; };
+            unfinished = [ ];
+            catalogApps.modules = [ ];
+          };
+        }).imports;
+    in
+    expect "gitops-top-level" (
+      [
+        (is
+          (
+            (import dir { inherit lib; }).topLevelModules == [ (dir + "/options.nix") ]
+            ++ lib.map (e: dir + "/${e}/app.nix") (
+              lib.sort lib.lessThan (
+                lib.attrNames (lib.filterAttrs (_: t: t == "directory") (builtins.readDir dir))
+              )
+            )
+          )
+          "modules/k8s/backends/gitops/default.nix's topLevelModules is exactly options.nix, then every engine's app.nix (in its folders' lexical order)"
+        )
+      ]
+      ++
+        map
+          (
+            class:
+            is (
+              top.modules.${class} ? gitops
+            ) "the top-level evaluation has GitOps's ${class} modules (nixlab.modules.${class}.gitops)"
+          )
+          [
+            "vars"
+            "nixidy"
+          ]
+      ++ [
+        (is (!(top.modules.nixos ? gitops)) "GitOps has no NixOS modules (Kubernetes only)")
+        (is (!lib.any under nixidyImports)
+          "modules/k8s/nixidy.nix imports nothing from modules/k8s/backends/gitops/ (GitOps's nixidy modules come only through the top-level evaluation)"
+        )
+        (is
+          (
+            !lib.hasInfix "kubernetesModules" (builtins.readFile ../../modules/k8s/nixidy.nix)
+            && !lib.hasInfix "backends/gitops/options.nix" (builtins.readFile ../../modules/vars/options.nix)
+          )
+          "nixidy.nix imports no aspect's kubernetesModules and modules/vars/options.nix doesn't name GitOps's options.nix"
+        )
+      ]
+    );
 
   # Flux (gitops.engine = "flux"): flux-apps/ in the render.
   flux =
