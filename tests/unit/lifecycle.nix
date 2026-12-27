@@ -65,6 +65,7 @@ in
         sops
         git
         nix
+        jq
       ]);
     setup = ''
       cp -r ${../../template} repo && chmod -R u+w repo && cd repo
@@ -185,6 +186,19 @@ in
       {
         desc = "doctor: what's wrong comes with how to fix it (offline: the repo can't be reached)";
         succeed = "grep -c 'gitRepository isn.t reachable' doctor.txt >/dev/null && grep -c 'fix: push this repo there' doctor.txt >/dev/null";
+      }
+      {
+        desc = "doctor --json: one object (version 1), nothing else on stdout: problems, fixable and findings (id, severity, message, fix, fixableBy)";
+        succeed = ''
+          nixlab-doctor --json > doctor.json 2>err.json || [ $? = 1 ]
+          jq -e . doctor.json >/dev/null
+          [ "$(jq -r .version doctor.json)" = 1 ]
+          [ "$(jq -r .problems doctor.json)" -gt 0 ]
+          [ "$(jq -r .fixable doctor.json)" = true ]
+          jq -e '.findings[] | select(.fixableBy == "init" and (.message | contains("clusterSshKey is still the template")))' doctor.json >/dev/null
+          jq -e '.findings[] | select(.severity == "info" and (.message | contains("box: not reachable")))' doctor.json >/dev/null
+          [ -s err.json ]
+        '';
       }
       {
         desc = "init turned the leak guard on";

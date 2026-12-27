@@ -120,6 +120,7 @@ in
       yq-go
       openssh
       gnugrep
+      jq
     ]);
     setup = ''
       cp -r ${../../template} repo && chmod -R u+w repo && cd repo
@@ -144,6 +145,23 @@ in
           grep -cE '^tailscale_auth_key +external +MISSING ' out >/dev/null
           grep -cE '^myapp_api_key +external +MISSING ' out >/dev/null
           ! grep -c '^elsewhere ' out >/dev/null || exit 1
+          ! grep -cF "$(${dec "k3s_token"})" out >/dev/null || exit 1
+          ! grep -c 'PRIVATE KEY' out >/dev/null || exit 1
+        '';
+      }
+      {
+        desc = "--json: one object (version 1), nothing else on stdout, with the same values and never a secret";
+        succeed = ''
+          nixlab-secrets list --json > out 2>err
+          jq -e . out >/dev/null
+          [ "$(jq -r .version out)" = 1 ]
+          jq -e '.values | type == "array"' out >/dev/null
+          jq -e '.nodeValues | type == "array"' out >/dev/null
+          jq -e '.unmanaged | type == "array"' out >/dev/null
+          jq -e '.nodeValues[] | select(.name == "k3s_token") | .source == "generated" and .state == "set" and (.nodes | sort) == ["tmaster", "tworker"]' out >/dev/null
+          jq -e '.nodeValues[] | select(.name == "ups_password") | .state == "MISSING"' out >/dev/null
+          jq -e '[.nodeValues[].name] | index("elsewhere") == null' out >/dev/null
+          [ "$(jq -r .nodesError out)" = null ]
           ! grep -cF "$(${dec "k3s_token"})" out >/dev/null || exit 1
           ! grep -c 'PRIVATE KEY' out >/dev/null || exit 1
         '';

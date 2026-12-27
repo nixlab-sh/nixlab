@@ -13,6 +13,11 @@ None of these change anything; run them freely. `nixlab doctor --fix` goes
 further (and commits/pushes a fix) - see the safety list below before
 running that.
 
+As an agent, prefer `--json` over parsing the text above: `nixlab status
+--json` (nodes, apps, core, health, handovers) and `nixlab doctor --json`
+(findings, each with an id, a severity, a fix hint, and whether `--fix`
+clears it) are one JSON object each, nothing else on stdout.
+
 ## Common causes
 
 From [Troubleshooting](https://nixlab.sh/docs/troubleshooting.md) (the full

@@ -1012,7 +1012,13 @@ main() {
   case "${1:-all}" in
     list)
       load_owners || exit 1
-      list_units
+      if [[ "${2:-}" == --json ]]; then
+        # One object (version 1), nothing else on stdout; the array itself
+        # (no --json) keeps working for scripts that already read it.
+        jq -n --argjson updates "$(list_units)" '{version: 1, updates: $updates}'
+      else
+        list_units
+      fi
       ;;
     apply)
       [[ -n "${2:-}" ]] || { echo "usage: update apply <unit id>  (update:<kind>/<app>, version:<kind>/<app>, major:<kind>/<app>, or one pin no app owns, e.g. input:nixpkgs; see: update list)" >&2; exit 2; }

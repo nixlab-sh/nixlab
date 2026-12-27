@@ -71,6 +71,7 @@
         }).update
         pkgs.nixfmt
         pkgs.nix
+        pkgs.jq
       ];
       # It reads the charts with nix eval (offline here: it finds no updates).
       setup = ''
@@ -81,6 +82,16 @@
         {
           desc = "update runs in nixlab's repository";
           succeed = "out=$(nixlab-update list 2>err); [[ $out == '['*']' ]]; [ \"$(grep -c 'Run this from the root' err)\" = 0 ]";
+        }
+        {
+          desc = "update list --json: one object (version 1), the same units under 'updates'";
+          succeed = ''
+            plain=$(nixlab-update list 2>/dev/null)
+            nixlab-update list --json > out 2>err
+            jq -e . out >/dev/null
+            [ "$(jq -r .version out)" = 1 ]
+            [ "$(jq -c .updates out)" = "$plain" ]
+          '';
         }
         # A release that can't be downloaded (offline here) fails, nothing
         # written (there's no file to keep: the install is fetched by its

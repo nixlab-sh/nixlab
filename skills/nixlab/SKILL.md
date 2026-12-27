@@ -18,6 +18,14 @@ In your lab's repo, `nix develop` (or direnv) puts `nixlab` on your `PATH`;
 without Nix, `sh nixlab.sh <command>` runs the same commands. The full
 command reference: <https://nixlab.sh/docs/cli.md>.
 
+Read state with `--json` rather than scraping the human-readable output:
+`nixlab status --json` (nodes, apps, core, health, handovers; add
+`--offline` for the no-SSH routes view), `nixlab doctor --json` (findings,
+each with an id, a severity, a fix hint, and whether `--fix` clears it),
+`nixlab secrets list --json` (names and state, never values), `nixlab
+update list --json`. Each prints one object with a top-level `version` and
+nothing else on stdout.
+
 ## Recipes
 
 Load the one recipe the task needs; each is self-contained.
