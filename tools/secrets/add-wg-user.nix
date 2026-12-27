@@ -1,11 +1,14 @@
-# nixlab add-wg-user <name> [--group <group>] [--ip <address>]: a VPN user,
-# start to finish: their entry in vars.nix (wireguardUsers), their keys (the
-# public key in the VPN server's Secret, secrets/k8s/; the private one in
-# secrets.yaml), committed and pushed, then their client config, as text, as
-# a QR code for the phone app, and saved as ./<name>.conf.
-#   --show <name>    the config and QR code again
-#   --remove <name>  out of vars.nix, their keys out of the secrets
-#   --no-commit      change the files, don't commit or push
+# nixlab add-wg-user <device> [--user <name>] [--group <group>] [--ip
+# <address>]: a VPN device of one of the lab's users (users.<name>, default:
+# the user named like the device), start to finish: its entry in vars.nix
+# (users.<name>.vpn.<device>, written as a line of its own in users), its
+# keys (the public key in the VPN server's Secret, secrets/k8s/; the private
+# one in secrets.yaml), committed and pushed, then its client config, as
+# text, as a QR code for the phone app, and saved as ./<device>.conf.
+#   --show <device>    the config and QR code again
+#   --remove <device>  out of vars.nix, its keys out of the secrets (its
+#                      user stays)
+#   --no-commit        change the files, don't commit or push
 # Everything that comes from your settings (the free VPN addresses, the
 # groups, Pi-hole's IP) is worked out here, in Nix; the script reads vars.nix
 # as it is now too (a user added since this tool was built counts), makes
@@ -32,12 +35,15 @@ let
   # config's text.
   coreVpn = import ../../modules/core/vpn { inherit lib; };
   defaultAllowed = coreVpn.defaultAllowedIPs k8s;
-  # The users this tool was built with: name, address, AllowedIPs.
+  # The devices this tool was built with (every user's: derived
+  # wireguardUsers, flat by device): name, address, AllowedIPs.
   known = lib.mapAttrsToList (name: u: {
     inherit name;
     inherit (u) ip;
     allowedIPs = if u.allowedIPs or null == null then defaultAllowed else u.allowedIPs;
-  }) vars.wireguardUsers;
+  }) k8s.wireguardUsers;
+  # The users it was built with.
+  knownUsers = lib.attrNames (vars.users or { });
   groups = k8s.vpn.groupNames;
   q = lib.escapeShellArg;
 in
@@ -55,21 +61,22 @@ mkTool {
   ];
   text = ''
     usage() {
-      echo "Usage: nixlab add-wg-user <name> [--group <group>] [--ip <address>] [--no-commit]" >&2
-      echo "       nixlab add-wg-user --show <name>" >&2
-      echo "       nixlab add-wg-user --remove <name> [--no-commit]" >&2
+      echo "Usage: nixlab add-wg-user <device> [--user <name>] [--group <group>] [--ip <address>] [--no-commit]" >&2
+      echo "       nixlab add-wg-user --show <device>" >&2
+      echo "       nixlab add-wg-user --remove <device> [--no-commit]" >&2
       exit 2
     }
-    mode=add name="" group=family ip="" no_commit=0
+    mode=add name="" user="" group=family ip="" no_commit=0
     while [[ $# -gt 0 ]]; do
       case "$1" in
-        --show|--remove|--group|--ip)
+        --show|--remove|--group|--ip|--user)
           [[ $# -ge 2 ]] || usage
           case "$1" in
             --show) mode=show; name=$2 ;;
             --remove) mode=remove; name=$2 ;;
             --group) group=$2 ;;
             --ip) ip=$2 ;;
+            --user) user=$2 ;;
           esac
           shift 2; continue ;;
         --no-commit) no_commit=1 ;;
@@ -79,33 +86,37 @@ mkTool {
       shift
     done
     [[ -n "$name" ]] || usage
-    [[ "$name" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "Name: lowercase letters, digits, - and _." >&2; exit 1; }
+    [[ "$name" =~ ^[a-z][a-z0-9_-]*$ ]] || { echo "Device name: lowercase letters, digits, - and _." >&2; exit 1; }
+    [[ -n "$user" ]] || user=$name
+    [[ "$user" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "--user $user: a user's name is lowercase letters, digits and -." >&2; exit 1; }
     ${saveHelpers}
 
     vars=${q varsPath}
     secrets=${q secretsPath}
     wgsecret=''${NIXLAB_SECRETS_DIR:-secrets/k8s}/${k8s.namespaces.wireguard}/wireguard-secrets.yaml
     known=${q (lib.concatMapStrings (u: "${u.name} ${u.ip} ${u.allowedIPs}\n") known)}
+    known_users=${q (lib.concatMapStrings (u: "${u}\n") knownUsers)}
     conffile="$NIXLAB_CALLER_DIR/$name.conf"
     # (The edited copy of vars.nix, never left behind.)
     trap 'rm -f "$vars.new"' EXIT
 
     # --- vars.nix, as it is now ----------------------------------------------
-    # The wireguardUsers block: "start end" line numbers (start's line opens
-    # it, end's closes it), or nothing when it isn't the layout this edits.
+    # The users block: "start end" line numbers (start's line opens it,
+    # end's closes it), or nothing when it isn't the layout this edits.
     block() {
       awk '
-        /^  wireguardUsers[[:space:]]*=/ { n++ }
-        /^  wireguardUsers = \{[[:space:]]*\};[[:space:]]*$/ { s = NR; e = NR; next }
-        /^  wireguardUsers = \{[[:space:]]*$/ { s = NR; next }
+        /^  users[[:space:]]*=/ { n++ }
+        /^  users = \{[[:space:]]*\};[[:space:]]*$/ { s = NR; e = NR; next }
+        /^  users = \{[[:space:]]*$/ { s = NR; next }
         s && !e && /^  \};[[:space:]]*$/ { e = NR }
         END { if (n == 1 && s && e) print s, e }
       ' "$vars"
     }
-    # The user's entry inside it (uncommented): "first last" line numbers.
+    # The device's entry inside it, the way this tool writes it (a line
+    # <user>.vpn.<device> = {, uncommented): "first last" line numbers.
     entry_lines() {
       awk -v s="$1" -v e="$2" -v n="$name" '
-        NR > s && NR < e && !f && $0 ~ "^[[:space:]]*\"?" n "\"?[[:space:]]*=[[:space:]]*[{]" { f = NR }
+        NR > s && NR < e && !f && $0 ~ "^[[:space:]]*[^#]*[.]vpn[.]\"?" n "\"?[[:space:]]*=[[:space:]]*[{]" { f = NR }
         f && !l && NR >= f && /[}];[[:space:]]*(#.*)?$/ { l = NR }
         END { if (f && l) print f, l }
       ' "$vars"
@@ -114,11 +125,21 @@ mkTool {
     entry_value() {
       sed -n "$1,$2p" "$vars" | grep -oP "(^|[{;[:space:]])$3[[:space:]]*=[[:space:]]*\"\K[^\"]*" | head -n 1 || true
     }
-    # vars.nix (or a copy) evaluates, with the user ($2: their address) or without.
+    # vars.nix (or a copy) evaluates, with the device ($2: its address) or without.
     evaluates() {
       local file=$1 want=$2 got
-      got=$(nix-instantiate --eval --strict -E "let u = (import $PWD/$file).wireguardUsers or { }; in if u ? \"$name\" then u.\"$name\".ip else \"\"" 2>/dev/null) || return 1
+      got=$(nix-instantiate --eval --strict -E "let us = (import $PWD/$file).users or { }; ds = builtins.foldl' (a: u: a // (u.vpn or { })) { } (builtins.attrValues us); in if ds ? \"$name\" then ds.\"$name\".ip else \"\"" 2>/dev/null) || return 1
       [[ $got == "\"$want\"" ]]
+    }
+    # The user is declared: in vars.nix as it is now, or (when it doesn't
+    # evaluate on its own) the ones this tool was built with.
+    user_declared() {
+      local got
+      if got=$(nix-instantiate --eval --strict -E "(import $PWD/$vars).users or { } ? \"$user\"" 2>/dev/null); then
+        [[ $got == true ]]
+      else
+        grep -qxF "$user" <<<"$known_users"
+      fi
     }
     # The edited copy ($vars.new) is right: it evaluates, with the user's
     # address $1 (or without the user: ""). Else it refuses, vars.nix as it was.
@@ -130,12 +151,12 @@ mkTool {
         return 0
       fi
       rm -f "$vars.new"
-      echo "Couldn't edit $vars safely (the result didn't evaluate); it's unchanged. Edit wireguardUsers by hand (docs: VPN Users)." >&2
+      echo "Couldn't edit $vars safely (the result didn't evaluate); it's unchanged. Edit users.$user.vpn by hand (docs: VPN Users)." >&2
       exit 1
     }
     put_vars() { cat "$vars.new" > "$vars" && rm -f "$vars.new"; }
     read -r bstart bend < <(block) || true
-    layout_refusal="Can't find wireguardUsers in $vars the way nixlab writes it (a line '  wireguardUsers = {' and its closing '  };'): edit it by hand (docs: VPN Users)."
+    layout_refusal="Can't find users in $vars the way nixlab writes it (a line '  users = {' and its closing '  };'): edit it by hand (docs: VPN Users)."
 
     # --- the client config ---------------------------------------------------
     decrypt() { sops --decrypt --extract "$2" "$1"; }
@@ -187,7 +208,7 @@ mkTool {
       if [[ -n "$bstart" ]] && read -r f l < <(entry_lines "$bstart" "$bend"); then
         uip=$(entry_value "$f" "$l" ip); uallowed=$(entry_value "$f" "$l" allowedIPs)
       fi
-      [[ -n "$uip" ]] || { echo "$name isn't in $vars wireguardUsers." >&2; exit 1; }
+      [[ -n "$uip" ]] || { echo "$name isn't a VPN device in $vars (users.<name>.vpn)." >&2; exit 1; }
       [[ -n "$uallowed" ]] || uallowed=${q defaultAllowed}
       has "$secrets" "[\"''${name}_wg_private_key\"]" \
         || { echo "$secrets has no private key for $name (''${name}_wg_private_key): only users made by nixlab add-wg-user have one." >&2; exit 1; }
@@ -198,7 +219,7 @@ mkTool {
     # --- --remove ----------------------------------------------------------------
     remove)
       [[ -n "$bstart" ]] || { echo "$layout_refusal" >&2; exit 1; }
-      read -r f l < <(entry_lines "$bstart" "$bend") || { echo "$name isn't in $vars wireguardUsers." >&2; exit 1; }
+      read -r f l < <(entry_lines "$bstart" "$bend") || { echo "$name isn't a VPN device in $vars written the way nixlab writes it (a line <user>.vpn.$name = { in users): remove it by hand." >&2; exit 1; }
       save_check "$vars" "$secrets" "$wgsecret"
       awk -v f="$f" -v l="$l" 'NR < f || NR > l' "$vars" > "$vars.new"
       check_vars ""
@@ -237,9 +258,13 @@ mkTool {
       esac
       [[ -n "$bstart" ]] || { echo "$layout_refusal" >&2; exit 1; }
       if grep -q "^$name " <<<"$known" || entry_lines "$bstart" "$bend" | grep -q .; then
-        echo "$name is already in $vars wireguardUsers (their config: nixlab add-wg-user --show $name)." >&2
+        echo "$name is already a VPN device in $vars (its config: nixlab add-wg-user --show $name)." >&2
         exit 1
       fi
+      user_declared || {
+        echo "$user isn't one of the lab's users: declare users.$user in $vars first (an email and a displayName; docs: People), or pick one with --user." >&2
+        exit 1
+      }
 
       save_check "$vars" "$secrets" "$wgsecret"
       # What the keys need first: secrets.yaml (nixlab init), the VPN
@@ -267,7 +292,7 @@ mkTool {
       if [[ -n "$ip" ]]; then
         printf '%s\n' "''${candidates[@]}" | grep -qxF "$ip" \
           || { echo "--ip $ip: use .2 to .254 of the VPN's subnet, ${k8s.vpn.subnet}." >&2; exit 1; }
-        ! grep -qxF "$ip" <<<"$used" || { echo "--ip $ip: another user has it." >&2; exit 1; }
+        ! grep -qxF "$ip" <<<"$used" || { echo "--ip $ip: another device has it." >&2; exit 1; }
       else
         for c in "''${candidates[@]}"; do grep -qxF "$c" <<<"$used" || { ip=$c; break; }; done
         [[ -n "$ip" ]] || { echo "No free VPN address left in ${k8s.vpn.subnet}." >&2; exit 1; }
@@ -275,7 +300,7 @@ mkTool {
 
       # The edit, checked before anything else changes.
       E=$(cat <<EOF
-        "$name" = {
+        "$user".vpn."$name" = {
           ip              = "$ip";
           group           = "$group";          # ${lib.concatStringsSep " | " groups}
           publicKeySecret = "''${name}_wg_public_key";
@@ -286,8 +311,8 @@ mkTool {
     EOF
     )
       if [[ $bstart == "$bend" ]]; then
-        # wireguardUsers = { }; opened up.
-        E="$E" awk -v s="$bstart" 'NR == s { print "  wireguardUsers = {"; print ENVIRON["E"]; print "  };"; next } 1' "$vars" > "$vars.new"
+        # users = { }; opened up.
+        E="$E" awk -v s="$bstart" 'NR == s { print "  users = {"; print ENVIRON["E"]; print "  };"; next } 1' "$vars" > "$vars.new"
       else
         E="$E" awk -v e="$bend" 'NR == e { print ENVIRON["E"] } 1' "$vars" > "$vars.new"
       fi
@@ -301,7 +326,7 @@ mkTool {
       printf '"%s"' "$public" | sops set --value-stdin "$wgsecret" "[\"stringData\"][\"''${name}_wg_public_key\"]"
       printf '"%s"' "$private" | sops set --value-stdin "$secrets" "[\"''${name}_wg_private_key\"]"
       put_vars
-      echo "Added $name to $vars: $ip, group $group."
+      echo "Added $user's device $name to $vars: $ip, group $group."
       save "VPN: add $name" "$vars" "$secrets" "$wgsecret" || status=$?
       show_config "$private" "$ip" ${q defaultAllowed}
       echo

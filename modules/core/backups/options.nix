@@ -8,7 +8,7 @@
 # cleanup.volumes and cleanup.backups stay in modules/vars/options.nix:
 # what a removed app leaves behind (its volumes too, not only its
 # backups), not this aspect's placement - the same reasoning that kept
-# wireguardUsers out of modules/core/vpn/options.nix.
+# the VPN's devices out of modules/core/vpn/options.nix (users.<name>.vpn).
 { lib, ... }:
 
 let

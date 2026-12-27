@@ -457,9 +457,9 @@ let
       }
       {
         name = "add-wg-user";
-        usage = "nixlab add-wg-user <name> [--group <group>] [--ip <address>] [--no-commit] | --show <name> | --remove <name> [--no-commit]";
-        about = "Add a VPN user and print their WireGuard config";
-        details = "Adds them to vars.nix (group: family unless you say; the next free address), stores their keys, commits and pushes, and prints their WireGuard config with a QR code to scan, saving it as ./<name>.conf. --show: the config and QR code again. --remove: takes them out of vars.nix and their keys out of the secrets.";
+        usage = "nixlab add-wg-user <device> [--user <name>] [--group <group>] [--ip <address>] [--no-commit] | --show <device> | --remove <device> [--no-commit]";
+        about = "Add a VPN device of one of the lab's users and print its WireGuard config";
+        details = "Adds it to vars.nix under its user (users.<name>.vpn.<device>; the user named like the device unless --user says, declared in users first; group: family unless you say; the next free address), stores its keys, commits and pushes, and prints its WireGuard config with a QR code to scan, saving it as ./<device>.conf. --show: the config and QR code again. --remove: takes it out of vars.nix (its user stays) and its keys out of the secrets.";
       }
       {
         name = "secrets";

@@ -42,7 +42,7 @@ apps.audiobookshelf.enable = true;
 | [`signups`](../options/apps.html#apps.<name>.signups) | null or one of "closed", "open", "invite" | `null` | Its own sign-ups, instead of the lab-wide signups: "closed", "open" or "invite", as far as the app has them (the catalog's Lab-wide column). |
 | [`sso`](../options/apps.html#apps.<name>.sso) | null or boolean | `null` (this app: `true`) | Single sign-on for the app, for those with an SSO column in the catalog (docs: SSO): its OIDC client registered with the selected provider (sso.provider) and its login set up. Default: on with sso.enable, on Kubernetes. false: off. |
 | [`timeZone`](../options/apps.html#apps.<name>.timeZone) | null or time zone (Region/City like "Europe/Berlin", or UTC: timedatectl list-timezones lists them) | `null` | Its own time zone, instead of the lab-wide timeZone. |
-| [`vpnGroups`](../options/apps.html#apps.<name>.vpnGroups) | null or (list of string) | `null` | With exposure = "vpn": only the users of these VPN groups (wireguardUsers.&lt;name&gt;.group) get in, everyone else gets 403. Default: every VPN user. |
+| [`vpnGroups`](../options/apps.html#apps.<name>.vpnGroups) | null or (list of string) | `null` | With exposure = "vpn": only the users of these VPN groups (users.&lt;name&gt;.vpn.&lt;device&gt;.group) get in, everyone else gets 403. Default: every VPN user. |
 
 ## Its data
 

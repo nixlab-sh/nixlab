@@ -50,10 +50,14 @@
 #                 apps/auth.nix, modules/core/gateway/caddy), or null:
 #                 that stays the generic oauth2-proxy, a client of a
 #                 public provider, when a provider has none (Dex)
-#   usersSource   where it gets who's signing in ("vpn": the VPN's own
-#                 peers, by identityOf - vouched for by address (Dex), or
-#                 with a password and a second factor of their own
-#                 (Authelia): usersSource alone doesn't say which)
+#   users         how it takes the lab's people (users.<name>:
+#                 lib/catalog/users.nix), as data: { provisions (an
+#                 account each, or none: Dex vouches for VPN devices);
+#                 how (words, for messages); carries (what it passes on
+#                 to apps: displayName, email, groups, admin); removed
+#                 (what removing a user does there: never a delete) }.
+#                 What one can't do is a warning naming it
+#                 (users.nix providerWarnings), never a name check
 #   standalone    its own Deployment/NixOS service (true), picked up
 #                 generically by topLevelModules below instead of every
 #                 provider's name; false only for the VPN pod's own (Dex),
@@ -146,7 +150,7 @@ rec {
     "capabilities"
     "issuer"
     "forwardAuth"
-    "usersSource"
+    "users"
     "standalone"
     "kubernetesModule"
     "nativeModule"

@@ -32,6 +32,8 @@ let
     network = import ../k8s/backends/network { inherit lib; };
     sso = import ./sso { inherit lib; };
     status = import ./status { inherit lib; };
+    # The lab's people (users.<name>).
+    users = import ../users { inherit lib; };
     vpn = import ./vpn { inherit lib; };
   };
 in

@@ -77,7 +77,7 @@ in
   prefixes = {
     nas_password_ = {
       generate = 16;
-      about = "a NAS user's Samba password (nas.users): nixlab secrets get prints it, to give them";
+      about = "a NAS user's Samba password (a user a share names: nas.shares.<share>.users): nixlab secrets get prints it, to give them";
     };
   };
 }

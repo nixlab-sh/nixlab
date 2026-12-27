@@ -2,13 +2,12 @@
   "adminLogin": {
     "clientId": "admin-login",
     "emails": [
-      "alice@auth.yourdomain.example.com"
+      "alice@example.org"
     ],
     "enable": false,
     "exposure": "lan",
     "host": "admin-login.yourdomain.example.com",
-    "name": "admin-login",
-    "sharedAdminIdentities": {}
+    "name": "admin-login"
   },
   "apiServer": null,
   "argocd": false,
@@ -320,6 +319,22 @@
       "__functionArgs": {},
       "__functor": "<function>"
     },
+    "users": {
+      "alice": {
+        "admin": true,
+        "displayName": "Alice",
+        "email": "alice@example.org",
+        "groups": [
+          "admins"
+        ]
+      },
+      "bob": {
+        "admin": false,
+        "displayName": "Bob",
+        "email": "bob@example.org",
+        "groups": []
+      }
+    },
     "valueName": {
       "__functionArgs": {},
       "__functor": "<function>"
@@ -423,7 +438,9 @@
       "enabled": true,
       "group": "admin",
       "ip": "10.0.100.2",
-      "publicKeySecret": "alice_wg_public_key"
+      "publicKeySecret": "alice_wg_public_key",
+      "ssoUser": "alice",
+      "user": "alice"
     },
     "bob": {
       "allowedIPs": "10.0.100.0/24",
@@ -431,7 +448,9 @@
       "enabled": true,
       "group": "family",
       "ip": "10.0.100.3",
-      "publicKeySecret": "bob_wg_public_key"
+      "publicKeySecret": "bob_wg_public_key",
+      "ssoUser": "bob",
+      "user": "bob"
     }
   }
 }

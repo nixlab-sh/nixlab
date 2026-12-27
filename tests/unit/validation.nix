@@ -448,15 +448,16 @@ in
     ) "Pi-hole without Kubernetes needs the first master's address")
   ];
 
-  # The VPN and single sign-on: groups, the subnet, its users, ssoUser.
+  # The VPN and single sign-on: groups, the subnet, its devices, the users'
+  # names.
   validation-vpn = expect "validation-vpn" [
     (is (lib.elem
-      "wireguardUsers.bob.group = \"nope\" isn't a VPN group: admin, family, friends, guests (vpn.groups adds more)"
-      (k8sVars { wireguardUsers.bob.group = "nope"; }).vpn.errors
+      "users.bob.vpn.bob.group = \"nope\" isn't a VPN group: admin, family, friends, guests (vpn.groups adds more)"
+      (k8sVars { users.bob.vpn.bob.group = "nope"; }).vpn.errors
     ) "an unknown VPN group is refused (natively it would mean no access, silently)")
     (is (
       (k8sVars {
-        wireguardUsers.bob.group = "work";
+        users.bob.vpn.bob.group = "work";
         vpn.groups.work.allowedNetworks = [ "192.168.1.0/24" ];
       }).vpn.errors == [ ]
     ) "a group from vpn.groups is known")
@@ -467,31 +468,50 @@ in
     ]) "a VPN subnet that isn't a /24 is refused")
     (is (
       (k8sVars { vpn.subnet = "10.8.0.0/24"; }).vpn.errors == [
-        "wireguardUsers.alice.ip (10.0.100.2) isn't in vpn.subnet 10.8.0.0/24: use .2 to .254 of it (or leave ip out: nixlab add-wg-user picks a free one)"
-        "wireguardUsers.bob.ip (10.0.100.3) isn't in vpn.subnet 10.8.0.0/24: use .2 to .254 of it (or leave ip out: nixlab add-wg-user picks a free one)"
+        "users.alice.vpn.alice.ip (10.0.100.2) isn't in vpn.subnet 10.8.0.0/24: use .2 to .254 of it (or leave ip out: nixlab add-wg-user picks a free one)"
+        "users.bob.vpn.bob.ip (10.0.100.3) isn't in vpn.subnet 10.8.0.0/24: use .2 to .254 of it (or leave ip out: nixlab add-wg-user picks a free one)"
       ]
-    ) "VPN users outside the subnet are reported")
+    ) "VPN devices outside the subnet are reported")
     (is (
       !(renders (mkTestLab {
         overrides.vpn.subnet = "10.8.0.0/24";
       }))
-    ) "the render refuses VPN users outside the subnet")
+    ) "the render refuses VPN devices outside the subnet")
     (is
       (
         (k8sVars {
-          wireguardUsers = {
-            alice.ssoUser = "ally";
-            bob.ssoUser = "ally";
+          # Several devices of one person: one identity.
+          users.alice.vpn.alice-phone = baseVars.users.alice.vpn.alice // {
+            ip = "10.0.100.9";
           };
         }).errors == [ ]
-        && refused { wireguardUsers.alice.ssoUser = "Ally Smith"; }
         &&
-          (k8sVars { wireguardUsers.alice.ssoUser = "admin"; }).errors == [
-            "wireguardUsers.alice.ssoUser = \"admin\": that's the name apps give their local admin (admin, nixlab): pick another"
+          (k8sVars {
+            users.admin = {
+              email = "a@example.org";
+              displayName = "A";
+            };
+          }).errors == [
+            "users.admin: that's the name apps give their local admin (admin, nixlab): pick another"
           ]
-        && (k8sVars { wireguardUsers.alice.ssoUser = "nixlab"; }).errors != [ ]
+        &&
+          (k8sVars {
+            users."Ally Smith" = {
+              email = "a@example.org";
+              displayName = "A";
+            };
+          }).errors == [
+            "users.Ally Smith: a user's name is lowercase letters, digits and -, starting with a letter (and not root)"
+          ]
+        &&
+          (k8sVars {
+            users.nixlab = {
+              email = "n@example.org";
+              displayName = "N";
+            };
+          }).errors != [ ]
       )
-      "ssoUser: several devices may share one; a malformed one, or an apps' local admin name, is refused"
+      "a user's devices share their identity; a malformed user name, or an apps' local admin name, is refused"
     )
     (is (
       (k8sVars {
@@ -558,7 +578,7 @@ in
       }).errors
     ) "a mirror of one disk is refused")
     (is (lib.elem
-      "nas.shares.media: \"carol\" isn't in nas.users: add it there, or remove it from the share"
+      "nas.shares.media: \"carol\" isn't one of the lab's users: add users.carol (an email and a name), or remove them from the share"
       (k8sVars {
         nas = {
           enable = true;
@@ -567,7 +587,6 @@ in
             layout = "single";
             disks = [ "/dev/sdb" ];
           };
-          users = [ "alice" ];
           shares.media.users = [ "carol" ];
         };
       }).errors

@@ -14,7 +14,7 @@ let
     d
     webUiOf
     webUiSpecs
-    adminLoginIdentities
+    adminLoginEmails
     ;
 in
 {
@@ -25,7 +25,7 @@ in
     # own: behind nixlab's (adminLogin) on "lan" with single sign-on,
     # otherwise "vpn" for the admin group, never "public" without it.
     webUis = raw "By UI (argocd, longhorn, prometheus, alertmanager, ca): { enable; host; exposure; vpnGroups; login; setting; }: whether it's routed, at which host, its level, the VPN groups it lets in (exposure = \"vpn\"), whether it's behind the login, and where it's set.";
-    adminLogin = raw "The login in front of the web UIs without their own (sso.enable): { enable; name; host; exposure; clientId; emails; sharedAdminIdentities; }: oauth2-proxy at https://admin-login.<domain>, a client of the selected identity provider, letting in the admin group's VPN users (by the email single sign-on gives them), never an identity a user outside the admin group shares (sharedAdminIdentities: those, by identity, with the users sharing them).";
+    adminLogin = raw "The login in front of the web UIs without their own (sso.enable): { enable; name; host; exposure; clientId; emails; }: oauth2-proxy at https://admin-login.<domain>, a client of the selected identity provider, letting in the lab's admins (users.<name>.admin), by the email single sign-on gives them (their own).";
   };
 
   config._nixlab.derived = {
@@ -42,21 +42,10 @@ in
         # one of them is.
         exposure = if lib.any (ui: ui.exposure == "public") behind then "public" else "lan";
         clientId = "admin-login";
-        # The admin group's enabled VPN users, as single sign-on names them
-        # (the VPN's Caddy vouches for <ssoUser>@auth.<domain>). Fails
-        # closed: an identity any enabled user outside the admin group
-        # shares (several devices may sign in as one ssoUser) is left out,
-        # or that device would get in as the admin (sharedAdminIdentities
-        # warns).
-        emails = map (id: "${id}@${d.sso.host}") (
-          lib.attrNames (lib.filterAttrs (_: users: lib.all (u: u.admin) users) adminLoginIdentities)
-        );
-        # Such identities: { <ssoUser> = [ the users sharing it ]; }.
-        sharedAdminIdentities = lib.mapAttrs (_: users: map (u: u.name) users) (
-          lib.filterAttrs (
-            _: users: lib.any (u: u.admin) users && !(lib.all (u: u.admin) users)
-          ) adminLoginIdentities
-        );
+        # The lab's admins (users.<name>.admin), by the email single
+        # sign-on gives them: their own, from every provider (Dex's
+        # authproxy header, Authelia's and Kanidm's accounts).
+        emails = adminLoginEmails;
       };
 
   };

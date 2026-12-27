@@ -326,11 +326,11 @@ mkVmTest {
   ]
   ++ lib.optionals login [
     {
-      name = "the login lets in only the admin group's VPN users";
+      name = "the login lets in only the lab's admins";
       steps = [
         {
-          desc = "by the email single sign-on gives them: alice's, not bob's";
-          succeed = "[ \"$(${k} -n admin-login get configmap admin-login-emails -o jsonpath='{.data.emails}')\" = alice@auth.${domain} ]";
+          desc = "by the email single sign-on gives them (their own): alice's, not bob's";
+          succeed = "[ \"$(${k} -n admin-login get configmap admin-login-emails -o jsonpath='{.data.emails}')\" = alice@example.org ]";
         }
         {
           waitUntil = "${k} -n admin-login rollout status deploy/admin-login --timeout=10s";
@@ -377,7 +377,7 @@ mkVmTest {
       ++ eachUi "forged identity headers don't help" (
         ui:
         toLogin "/tmp/none" ui
-          "-H 'X-Auth-Request-User: alice' -H 'X-Auth-Request-Email: alice@auth.${domain}' -H 'X-Forwarded-User: alice' -H 'X-Forwarded-Email: alice@auth.${domain}' -H 'X-Remote-User: alice'"
+          "-H 'X-Auth-Request-User: alice' -H 'X-Auth-Request-Email: alice@example.org' -H 'X-Forwarded-User: alice' -H 'X-Forwarded-Email: alice@example.org' -H 'X-Remote-User: alice'"
       )
       ++ [
         {

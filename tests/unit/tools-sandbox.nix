@@ -288,7 +288,8 @@ in
 
       {
         desc = "add-wg-user prints a config with the next free address";
-        succeed = "SOPS_AGE_KEY_FILE=$HOME/.config/sops/age/keys.txt nixlab-add-wg-user carol > carol.txt && grep -q 'Address = 10.0.100.2/32' carol.txt";
+        # (carol is one of the lab's users first: a device is always someone's.)
+        succeed = "sed -i 's/^  users = {$/  users = {\\n    carol = { email = \"carol@example.org\"; displayName = \"Carol\"; };/' vars.nix && SOPS_AGE_KEY_FILE=$HOME/.config/sops/age/keys.txt nixlab-add-wg-user carol > carol.txt && grep -q 'Address = 10.0.100.2/32' carol.txt";
       }
       {
         desc = "add-wg-user stored carol's keys (public: the VPN server's Secret; private: secrets.yaml)";

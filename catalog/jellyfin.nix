@@ -139,6 +139,93 @@ let
       fi
       exit "$rc"
     '';
+  # Its accounts for the lab's users (labSettings.users below:
+  # lib/catalog/users.nix), through its own REST API (the calls its web
+  # client makes), signed in as its first admin: each user's made if
+  # missing (their first password generated: the Secret
+  # jellyfin-user-<name>, the value jellyfin_user_<name>_password), then
+  # on (its policy's IsDisabled) and an admin or not (IsAdministrator); a
+  # user no longer declared has theirs disabled, never deleted (their
+  # watch history, favourites and settings stay). Nothing else of an
+  # account is touched (its password once made, its libraries, its
+  # settings). The same steps natively (a oneshot, after Jellyfin) and on
+  # Kubernetes (a sidecar, images.curl-jq: its own image has no jq); the
+  # list of who it made accounts for is in its data (.nixlab-users), so
+  # backups and runtime switches carry it.
+  usersStep =
+    {
+      users,
+      adminName,
+      adminPasswordFile,
+      state,
+    }:
+    ''
+      base=http://127.0.0.1:${toString port}
+      client='MediaBrowser Client="nixlab", Device="nixlab", DeviceId="nixlab-users", Version="1"'
+      up=0
+      for _ in $(seq 1 150); do
+        if curl -fsS "$base/health" >/dev/null 2>&1; then
+          up=1
+          break
+        fi
+        sleep 2
+      done
+      # Its health path answers before its user manager does (503 until
+      # then): signing in is retried, not given up on.
+      token=""
+      if [ "$up" = 1 ]; then
+        for _ in $(seq 1 90); do
+          token=$(curl -fsS -X POST "$base/Users/AuthenticateByName" -H "Authorization: $client" \
+            -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg u ${lib.escapeShellArg adminName} --arg p "$(cat ${adminPasswordFile})" '{Username: $u, Pw: $p}')" \
+            2>/dev/null | jq -r '.AccessToken') || token=""
+          if [ -n "$token" ] && [ "$token" != null ]; then
+            break
+          fi
+          sleep 2
+        done
+      fi
+      if [ -z "$token" ] || [ "$token" = null ]; then
+        echo "jellyfin users: couldn't sign in as its admin, nothing changed" >&2
+        exit 1
+      fi
+      auth="$client, Token=\"$token\""
+      accounts=$(curl -fsS "$base/Users" -H "Authorization: $auth")
+      idOf() { printf '%s' "$accounts" | jq -r --arg n "$1" '.[] | select(.Name == $n) | .Id'; }
+      # Its policy, changed by a jq filter ($2): it takes the whole of it
+      # back, so it's read first.
+      policy() {
+        p=$(curl -fsS "$base/Users/$1" -H "Authorization: $auth" | jq -c ".Policy | $2")
+        curl -fsS -X POST "$base/Users/$1/Policy" -H "Authorization: $auth" \
+          -H 'Content-Type: application/json' -d "$p" >/dev/null
+      }
+      nixlab_users_state=${state}
+      ${users.sync}
+    '';
+  # Its own steps for each user (labSettings.users.steps, run by the
+  # contract's sync inside usersStep above, its shell functions there).
+  userSteps = {
+    create = ''
+      id=$(idOf "$name")
+      if [ -z "$id" ]; then
+        id=$(curl -fsS -X POST "$base/Users/New" -H "Authorization: $auth" \
+          -H 'Content-Type: application/json' \
+          -d "$(jq -n --arg n "$name" --arg p "$(cat "$passwordFile")" '{Name: $n, Password: $p}')" \
+          | jq -r '.Id')
+        echo "jellyfin users: made $name's account"
+      fi
+    '';
+    enable = ''
+      policy "$id" ".IsDisabled = false | .IsAdministrator = $admin"
+    '';
+    disable = ''
+      id=$(idOf "$name")
+      if [ -n "$id" ]; then
+        policy "$id" '.IsDisabled = true'
+        echo "jellyfin users: $name isn't a user any more: their account is disabled (not deleted)"
+      fi
+    '';
+  };
 in
 {
   # nixpkgs' own jellyfin is the source of truth now (fix moves the
@@ -166,10 +253,11 @@ in
   };
   # The lab-wide settings it takes (docs/configuration.md, "Settings for
   # every app"): sign-ups closed (it has none: an admin makes accounts),
-  # its time zone (TZ, on both sides), and its first admin (adminStep
-  # above), whose password is generated (the Secret jellyfin-admin-account,
-  # the value jellyfin_admin_account_password: the contract's,
-  # lib/catalog/app-settings.nix).
+  # its time zone (TZ, on both sides), its first admin (adminStep above),
+  # whose password is generated (the Secret jellyfin-admin-account, the
+  # value jellyfin_admin_account_password: the contract's,
+  # lib/catalog/app-settings.nix), and an account for each of the lab's
+  # users (usersStep above; docs/people.md).
   labSettings = {
     signups.can = [ "closed" ];
     timeZone = {
@@ -184,6 +272,92 @@ in
       kubernetes = app: { env.TZ = app.timeZone; };
     };
     firstAdmin.defaults.name = "admin";
+    # An account for each of the lab's users (usersStep above), on both
+    # sides.
+    users = {
+      steps = userSteps;
+      native =
+        app:
+        {
+          config,
+          lib,
+          pkgs,
+          ...
+        }:
+        let
+          cfg = config.services.jellyfin;
+        in
+        lib.mkIf cfg.enable {
+          systemd.services.jellyfin-users = {
+            description = "Make Jellyfin's accounts for the lab's users";
+            after = [ "jellyfin.service" ];
+            requires = [ "jellyfin.service" ];
+            wantedBy = [ "multi-user.target" ];
+            path = [
+              pkgs.curl
+              pkgs.jq
+              pkgs.coreutils
+              pkgs.gnugrep
+            ];
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              TimeoutStartSec = "10min";
+            };
+            script = usersStep {
+              inherit (app) users;
+              adminName = app.firstAdmin.name;
+              adminPasswordFile = app.firstAdmin.passwordFile;
+              state = "${cfg.dataDir}/.nixlab-users";
+            };
+          };
+        };
+      kubernetes = app: {
+        sidecars = [
+          {
+            name = "users";
+            image = images.curl-jq;
+            command = [
+              "sh"
+              "-c"
+              ''
+                while true; do
+                  (
+                    ${usersStep {
+                      inherit (app) users;
+                      adminName = app.firstAdmin.name;
+                      adminPasswordFile = app.firstAdmin.passwordFile;
+                      state = "${data.kubernetes}/.nixlab-users";
+                    }}
+                  ) || echo "jellyfin users: trying again in 5 minutes" >&2
+                  sleep 300
+                done
+              ''
+            ];
+            securityContext = {
+              allowPrivilegeEscalation = false;
+              capabilities.drop = [ "ALL" ];
+            };
+            volumeMounts = [
+              {
+                name = "jellyfin-var-lib-jellyfin";
+                mountPath = data.kubernetes;
+              }
+              {
+                name = "secret-admin-account";
+                mountPath = "/nixlab/secrets/admin-account";
+                readOnly = true;
+              }
+            ]
+            ++ lib.mapAttrsToList (_: u: {
+              name = "secret-${u.secret}";
+              mountPath = "/nixlab/secrets/${u.secret}";
+              readOnly = true;
+            }) app.users.people;
+          }
+        ];
+      };
+    };
   };
   volumes = {
     var-lib-jellyfin = data;

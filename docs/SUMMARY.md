@@ -42,6 +42,7 @@
   - [NAS](./nas.md)
   - [Power](./power.md)
 - [Access](./access.md)
+  - [People](./people.md)
   - [VPN Users](./wireguard.md)
   - [Remote Access](./remote-access.md)
   - [Single Sign-On](./sso.md)

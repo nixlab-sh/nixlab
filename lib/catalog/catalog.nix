@@ -40,6 +40,9 @@ rec {
   # Settings for every app (mail, signups, timeZone, firstAdmin): their
   # contract (./app-settings.nix), each entry's labSettings its own mapping.
   appSettings = import ./app-settings.nix { inherit lib; };
+  # The lab's people (vars.nix's users): their contract (./users.nix), read
+  # by the VPN, single sign-on, the NAS and the apps making their accounts.
+  users = import ./users.nix { inherit lib; };
   # What an app gets of them, where it runs (app.runtime), given its own
   # (a: apps.<name>) and the lab's (lab: vars.nix's, null: the defaults):
   # app.<setting> for each one its entry takes.

@@ -2,8 +2,8 @@
 # own Deployment at auth.<domain> (nixlab.webApp), not the VPN pod's (Dex's
 # niche, modules/k8s/platform/vpn/).
 #
-# Its accounts are the VPN's own users (wireguardUsers, the same identity
-# Dex would vouch for: usersSource "vpn"), each with a generated password
+# Its accounts are the lab's people (users.<name>: contract.nix's users),
+# each with a generated password
 # (sops, never in git) and a second factor of their own (TOTP or
 # WebAuthn/passkeys, registered from Authelia's own portal: capabilities.mfa,
 # capabilities.passkeys). Its OIDC clients are the same list every provider
@@ -54,21 +54,19 @@
       # "alice" -> "ALICE"; "sso-forgejo" -> "SSO_FORGEJO" (an env var's name).
       envName = id: lib.toUpper (builtins.replaceStrings [ "-" "." ] [ "_" "_" ] id);
 
-      # Who's signing in: the VPN's enabled users, by the identity single
-      # sign-on gives them (vars.sso.identityOf) - several devices may share
-      # one, so each identity gets one account.
-      rawUsers = lib.mapAttrsToList (n: u: {
-        id = vars.sso.identityOf n u;
-        admin = (u.group or null) == "admin";
-      }) (lib.filterAttrs (_: u: u.enabled or false) vars.wireguardUsers);
-      identities = lib.unique (map (u: u.id) rawUsers);
-      adminIdentities = lib.unique (map (u: u.id) (lib.filter (u: u.admin) rawUsers));
+      # Who's signing in: the lab's people (users.<name>), as single sign-on
+      # gives them to apps (vars.sso.users): an account each.
+      inherit (vars.sso) users;
+      identities = lib.attrNames users;
       passwordKey = id: "password-${id}";
 
       # Every OIDC client (nixlab.sso.clients: your own, the catalog's apps
       # with meta.sso, the web UIs' login), the same list Dex would read.
       inherit (config.nixlab.sso) clients;
       confidentialIds = lib.attrNames (lib.filterAttrs (_: c: !c.public) clients);
+      # Its OIDC provider only with a client of it (native.nix's oidcOn:
+      # Authelia refuses to start with one and no client).
+      oidcOn = clients != { };
       # Each confidential client's generated secret is already a Secret in its
       # own namespace (modules/k8s/platform/core/secrets.nix ssoAppSecrets, for
       # the app); Authelia's own init container (configInit, below) reads a
@@ -104,11 +102,11 @@
             id:
             lib.nameValuePair id (
               {
-                displayname = id;
+                displayname = users.${id}.displayName;
                 password = userToken id;
-                email = "${id}@${host}";
+                inherit (users.${id}) email;
               }
-              // lib.optionalAttrs (lib.elem id adminIdentities) { groups = [ "admins" ]; }
+              // lib.optionalAttrs (users.${id}.groups != [ ]) { inherit (users.${id}) groups; }
             )
           ) identities
         );
@@ -321,6 +319,8 @@
             args = [
               "--config"
               "/config/configuration.yml"
+            ]
+            ++ lib.optionals oidcOn [
               "--config"
               "/config/jwks.yml"
               "--config"
@@ -334,8 +334,10 @@
               # the value it wants.
               AUTHELIA_SESSION_SECRET_FILE = "/secrets/session-secret";
               AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE = "/secrets/storage-encryption-key";
-              AUTHELIA_IDENTITY_PROVIDERS_OIDC_HMAC_SECRET_FILE = "/secrets/oidc-hmac-secret";
               AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE = "/secrets/reset-password-jwt-secret";
+            }
+            // lib.optionalAttrs oidcOn {
+              AUTHELIA_IDENTITY_PROVIDERS_OIDC_HMAC_SECRET_FILE = "/secrets/oidc-hmac-secret";
             };
             # Every secret Authelia needs: its own Secret (its name, the four
             # above - read as files - and each user's password, hashed by the

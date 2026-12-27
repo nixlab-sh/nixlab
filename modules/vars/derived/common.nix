@@ -87,41 +87,49 @@ let
     guests.allowedNetworks = [ ];
   };
 
-  # A user's address: .2 to .254 of the subnet (.1 is the server, .0 and
-  # .255 aren't hosts), and their own: the VPN's Caddy vouches for a user to
-  # single sign-on by their address, so two users on one would sign in as
+  # The lab's people (users.<name>: lib/catalog/users.nix, their contract)
+  # and the VPN's devices, theirs (users.<name>.vpn), flat by device name:
+  # the peers the VPN reads (derived.wireguardUsers).
+  people = nixlab.catalog.users;
+  devices = people.devicesOf config.users;
+  deviceAt = people.devicePath devices;
+
+  # A device's address: .2 to .254 of the subnet (.1 is the server, .0 and
+  # .255 aren't hosts), and its own: the VPN's Caddy vouches for a device to
+  # single sign-on by its address, so two devices on one would sign in as
   # each other.
   vpnChecks =
     let
       hostPart = ip: net.ipv4ToInt ip - net.ipv4ToInt d.vpn.network;
-      enabledByIp = builtins.groupBy (name: config.wireguardUsers.${name}.ip) (
-        lib.attrNames (lib.filterAttrs (_: u: u.enabled) config.wireguardUsers)
+      enabledByIp = builtins.groupBy (name: devices.${name}.ip) (
+        lib.attrNames (lib.filterAttrs (_: u: u.enabled) devices)
       );
     in
-    lib.mapAttrsToList (
+    map (check false) (people.deviceErrors config.users)
+    ++ lib.mapAttrsToList (
       name: u:
       if !net.contains d.vpn.subnet u.ip then
-        check false "wireguardUsers.${name}.ip (${u.ip}) isn't in vpn.subnet ${d.vpn.subnet}: use .2 to .254 of it (or leave ip out: nixlab add-wg-user picks a free one)"
+        check false "${deviceAt name}.ip (${u.ip}) isn't in vpn.subnet ${d.vpn.subnet}: use .2 to .254 of it (or leave ip out: nixlab add-wg-user picks a free one)"
       else
         check (hostPart u.ip >= 2 && hostPart u.ip <= 254)
-          "wireguardUsers.${name}.ip (${u.ip}): use .2 to .254 of vpn.subnet ${d.vpn.subnet} (.1 is the VPN server)"
-    ) config.wireguardUsers
+          "${deviceAt name}.ip (${u.ip}): use .2 to .254 of vpn.subnet ${d.vpn.subnet} (.1 is the VPN server)"
+    ) devices
     ++ lib.mapAttrsToList (
-      ip: users:
-      check (builtins.length users == 1)
-        "wireguardUsers: ${builtins.concatStringsSep ", " users} have the same ip (${ip}): give each user an address of their own (single sign-on tells users apart by it)"
+      ip: names:
+      check (builtins.length names == 1)
+        "${builtins.concatStringsSep ", " (map deviceAt names)} have the same ip (${ip}): give each device an address of its own (single sign-on tells devices apart by it)"
     ) enabledByIp
     # The same groups on Kubernetes and natively (vpn.groups): an unknown
-    # one would mean no access natively, and fail on Kubernetes. A user who
-    # connects needs one.
+    # one would mean no access natively, and fail on Kubernetes. A device
+    # that connects needs one.
     ++ lib.mapAttrsToList (
       name: u:
       if u.group == null then
         check (!u.enabled)
-          "wireguardUsers.${name}.group: give the user a VPN group to connect: ${builtins.concatStringsSep ", " d.vpn.groupNames} (vpn.groups adds more)"
+          "${deviceAt name}.group: give the device a VPN group to connect: ${builtins.concatStringsSep ", " d.vpn.groupNames} (vpn.groups adds more)"
       else
-        check (builtins.elem u.group d.vpn.groupNames) "wireguardUsers.${name}.group = \"${u.group}\" isn't a VPN group: ${builtins.concatStringsSep ", " d.vpn.groupNames} (vpn.groups adds more)"
-    ) config.wireguardUsers;
+        check (builtins.elem u.group d.vpn.groupNames) "${deviceAt name}.group = \"${u.group}\" isn't a VPN group: ${builtins.concatStringsSep ", " d.vpn.groupNames} (vpn.groups adds more)"
+    ) devices;
 
   # The nodes: an odd number of masters (etcd needs a majority of them up, so
   # 2 masters survive no more failures than 1), one clusterInit.
@@ -287,17 +295,9 @@ let
       groups = null;
     };
   };
-  # The enabled VPN users by the identity single sign-on gives them
-  # (several devices may share one): [{ name; admin; }] each (adminLogin).
-  adminLoginIdentities = lib.mapAttrs (_: map (u: removeAttrs u [ "id" ])) (
-    builtins.groupBy (u: u.id) (
-      lib.mapAttrsToList (name: u: {
-        inherit name;
-        id = d.sso.identityOf name u;
-        admin = (u.group or null) == "admin";
-      }) (lib.filterAttrs (_: u: u.enabled or false) d.wireguardUsers)
-    )
-  );
+  # The lab's admins (users.<name>.admin), whom the login in front of the
+  # web UIs lets in: by the email single sign-on gives them (their own).
+  adminLoginEmails = map (u: u.email) (lib.attrValues (lib.filterAttrs (_: u: u.admin) config.users));
   # The login works with single sign-on (Authelia or Dex), behind Traefik
   # (a forward-auth middleware) with HTTPS (its cookie is Secure).
   loginAvailable =
@@ -423,7 +423,10 @@ in
     ddnsChecks
     ssoChecks
     webUiSpecs
-    adminLoginIdentities
+    adminLoginEmails
+    people
+    devices
+    deviceAt
     loginAvailable
     webUiOf
     webUiChecks

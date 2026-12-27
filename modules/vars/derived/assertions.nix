@@ -34,7 +34,6 @@ let
     webUiChecks
     ddnsChecks
     theSingleNode
-    names
     ;
 in
 {
@@ -83,20 +82,23 @@ in
           }) (nodesLib.upgradeOrder config)
         );
       in
-      # The login in front of the web UIs lets in the admin group's VPN users.
+      # The login in front of the web UIs lets in the lab's admins.
       lib.optional (d.adminLogin.enable && d.adminLogin.emails == [ ])
         "the web UIs behind the login (${
           lib.concatStringsSep ", " (
             lib.mapAttrsToList (_: ui: ui.setting) (lib.filterAttrs (_: ui: ui.enable && ui.login) d.webUis)
           )
-        }) let in the admin group's VPN users, and it has none: give yourself a VPN user in it (nixlab add-wg-user <name> --group admin)"
-      # An admin's identity shared with a device outside the admin group:
-      # left out of the login (it fails closed), so say why.
-      ++ lib.optionals d.adminLogin.enable (
-        lib.mapAttrsToList (
-          id: users:
-          "the login in front of the web UIs leaves out the single sign-on identity \"${id}\": it's shared by ${lib.concatStringsSep ", " users} (wireguardUsers.<name>.ssoUser, or the user's name), not all of them in the admin group, so none of them gets in. Give the admin devices an ssoUser of their own"
-        ) d.adminLogin.sharedAdminIdentities
+        }) let in the lab's admins, and it has none: make yourself one (users.<name>.admin = true)"
+      # What the selected provider can't do with the users you declared,
+      # from its contract's own `users` (modules/core/sso), never its name.
+      ++ lib.optionals d.features.sso (
+        nixlab.catalog.users.providerWarnings {
+          provider = nixlab.core.sso.providers.${d.ssoProvider};
+          inherit (config) users;
+          others = lib.mapAttrsToList (_: p: p.title) (
+            lib.filterAttrs (_: p: p.users.provisions) nixlab.core.sso.providers
+          );
+        }
       )
       ++
         lib.optional (au.enable && au.mode == "nightly" && au.allowReboot && outside != [ ])
@@ -146,13 +148,9 @@ in
           !(appOn "signal-proxy") || d.cloudflare
         ) "apps.signal-proxy needs Cloudflare (cloudflare.enable): a public certificate and DNS name")
       ]
-      # The identity single sign-on gives a VPN user (default: their name);
-      # several devices may share one. Not an apps' local admin's name.
-      ++ lib.mapAttrsToList (
-        name: u:
-        check (!(builtins.elem u.ssoUser d.sso.reservedUsers))
-          "wireguardUsers.${name}.ssoUser = \"${toString u.ssoUser}\": that's the name apps give their local admin (${builtins.concatStringsSep ", " d.sso.reservedUsers}): pick another"
-      ) config.wireguardUsers
+      # The lab's people: names that can be a Unix account and a Secret's,
+      # never the name apps give their local admin.
+      ++ map (check false) (nixlab.catalog.users.nameErrors d.sso.reservedUsers config.users)
       ++ need "backups.enable" config.backups.enable [ "storage" ]
       # What the selected provider needs on, its own (modules/core/sso/
       # default.nix `requires`: Dex, the VPN pod's own, needs vpn and
@@ -304,21 +302,18 @@ in
               "nas.pool.layout = \"${nas.pool.layout}\" needs at least ${toString minDisks} disks in nas.pool.disks"
             )
           ]
+          # Each share's users are the lab's (users.<name>): each gets an
+          # account on the NAS (modules/nixos/extras/nas).
           ++ lib.concatLists (
             lib.mapAttrsToList (
               name: s:
               map (
                 u:
-                check (builtins.elem u nas.users) "nas.shares.${name}: \"${u}\" isn't in nas.users: add it there, or remove it from the share"
+                check (config.users ? ${u})
+                  "nas.shares.${name}: \"${u}\" isn't one of the lab's users: add users.${u} (an email and a name), or remove them from the share"
               ) (s.users ++ s.readOnlyUsers)
             ) nas.shares
           )
-          ++ map (
-            u:
-            check (
-              names.isUnixName u && u != "root"
-            ) "nas.users: \"${u}\" must be lowercase letters, digits and - (and not root)"
-          ) nas.users
         )
       );
 

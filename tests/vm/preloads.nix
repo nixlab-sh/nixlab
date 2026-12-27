@@ -181,7 +181,8 @@
     ];
     usedBy = [ "vm-app-settings" ];
   };
-  # Jellyfin from its image, the same way.
+  # Jellyfin from its image, the same way, plus its users sidecar's image
+  # (catalog/jellyfin.nix: an account for each of the lab's users).
   vm-catalog-jellyfin = {
     lab = labs.app-backups-vm;
     apps = [
@@ -190,6 +191,7 @@
     ];
     extraImages = [
       images.jellyfin
+      images.curl-jq
       testImages.alpine
     ];
   };

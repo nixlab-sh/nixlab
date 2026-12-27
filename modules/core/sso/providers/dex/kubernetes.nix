@@ -5,7 +5,7 @@
 # for requests from a known VPN address; Dex's authproxy connector turns
 # that into an OIDC login. Apps' server-side calls (token exchange) reach
 # Caddy through the wireguard-proxy Service and get no identity. Who each
-# VPN address signs in as (wireguardUsers.<name>.ssoUser) is the VPN's
+# VPN address signs in as (its user's name, users.<name>.vpn) is the VPN's
 # (core/vpn/); here, Dex's config and container, Caddy's single sign-on
 # site, and the in-cluster route to it. Imported by
 # modules/k8s/platform/vpn/default.nix (its `sso`), applied with the VPN's
@@ -100,10 +100,10 @@ in
           handle @auth_${matcherName u.name} {
             reverse_proxy 127.0.0.1:5556 {
               header_up X-Remote-User "${u.ssoUser}"
-              # An address under auth.<domain>, never a mailbox: apps that
-              # make accounts from the email claim (Forgejo, Vaultwarden)
-              # need a valid one; Dex would send the bare name.
-              header_up X-Remote-User-Email "${u.ssoUser}@${vpn.sso.host}"
+              # Their user's own email (users.<name>.email): apps that make
+              # accounts from the email claim (Forgejo, Vaultwarden) need a
+              # valid one; Dex would send the bare name.
+              header_up X-Remote-User-Email "${u.email}"
             }
           }
         '') vpn.users

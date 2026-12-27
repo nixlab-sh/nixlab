@@ -1,0 +1,21 @@
+kind: Upgrading
+body: |-
+  **The separate user lists are folded into `users.<name>`** (`nixlab
+  doctor` names each and spells out the `users` block to paste, from
+  what your vars.nix has; put in each person's real email and name):
+    - `wireguardUsers.<device>`: now `users.<name>.vpn.<device>`, the same
+    settings (address, group, keys) under the person it belongs to; the
+    device keeps its name, so its keys and config stay valid.
+    - `wireguardUsers.<device>.ssoUser`: gone; a device signs in as its
+    user (`users.<name>`), so a person's devices are one identity.
+    - `nas.users`: gone; the NAS's accounts are the users its shares name
+    (`nas.shares.<share>.users`, each one of `users`), their passwords
+    still `nas_password_<name>`.
+    - The login in front of the web UIs lets in the lab's admins
+    (`users.<name>.admin = true`), no longer every device in the VPN's
+    admin group; single sign-on's email claim is the user's own email
+    (`users.<name>.email`), no longer `<name>@auth.<domain>`: an app that
+    made accounts from the old address (Forgejo, Vaultwarden) may make a
+    new one at the next sign-in, unless you change its email there first.
+    - `nixlab add-wg-user <device> [--user <name>]` adds a device of a
+    declared user (the user named like the device by default).
