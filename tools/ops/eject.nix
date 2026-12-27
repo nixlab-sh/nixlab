@@ -281,13 +281,13 @@ mkTool {
     inputs=$(jq -r '
       def q: tojson;
       def ref: . as $o
-        | (if .dir then "dir=\(.dir)" else empty end) as $dir
+        | [if .dir then "dir=\(.dir)" else empty end] as $dir
         | if .type == "github" or .type == "gitlab" or .type == "sourcehut" then
             "\(.type):\(.owner)/\(.repo)" + (if .ref then "/\(.ref)" elif .rev then "/\(.rev)" else "" end)
-            + ([if .host then "host=\(.host)" else empty end, $dir] | if length > 0 then "?" + join("&") else "" end)
+            + ([if .host then "host=\(.host)" else empty end] + $dir | if length > 0 then "?" + join("&") else "" end)
           elif .type == "git" or .type == "hg" then
             "\(.type)+\(.url)" + ([if .ref then "ref=\(.ref)" else empty end, if .rev then "rev=\(.rev)" else empty end,
-              if .submodules then "submodules=1" else empty end, $dir] | if length > 0 then "?" + join("&") else "" end)
+              if .submodules then "submodules=1" else empty end] + $dir | if length > 0 then "?" + join("&") else "" end)
           elif .type == "tarball" then .url
           elif .type == "file" then "file+\(.url)"
           elif .type == "path" then "path:\(.path)"
