@@ -114,7 +114,8 @@ in
         succeed = lib.concatStringsSep " && " [
           "grep -q 'ENC\\[' ../mylab/secrets.yaml"
           "SOPS_AGE_KEY_FILE=$HOME/.config/sops/age/keys.txt sops -d ../mylab/secrets.yaml >/dev/null"
-          "! SOPS_AGE_KEY_FILE=$PWD/age-key.txt sops -d ../mylab/secrets.yaml >/dev/null 2>&1"
+          # (sops also reads the default key file: only the demo's here.)
+          "! HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent SOPS_AGE_KEY_FILE=$PWD/age-key.txt sops -d ../mylab/secrets.yaml >/dev/null 2>&1"
           "ls ../mylab/secrets/k8s/*/*.yaml >/dev/null"
         ];
       }
