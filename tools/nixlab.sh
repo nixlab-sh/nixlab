@@ -9,6 +9,7 @@
 # Commands:
 #   try                a whole lab, locally: no hardware, no GitHub, no disk
 #                      wipe, a tour of what it's like (docs: Try it)
+#   try --keep <dir>   that demo lab, made your own, real lab in <dir>
 #   start              your first lab, step by step (a new repo, how your
 #                      machine starts the installer, found on the network, installed)
 #   new <dir>          a new homelab repo, from nixlab's template
@@ -202,7 +203,8 @@ run_linux() {
   case "$cmd" in
     new) new_repo "$@"; return ;;
     start) [ -n "${NIXLAB_IN_VM:-}" ] || start_lab ;;
-    try) try_kvm_check ;;
+    # (--keep: no VM, so no KVM needed.)
+    try) [ "${1:-}" = --keep ] || try_kvm_check ;;
   esac
   find_nix
   # doctor: how this runs, then your repo's own doctor (nixlab doctor).
@@ -479,7 +481,7 @@ run_macos() {
   case "$1" in
     new) shift; new_repo "$@"; exit 0 ;;
     start) start_lab ;;
-    try) try_nested_virt_check || exit 1 ;;
+    try) [ "${2:-}" = --keep ] || try_nested_virt_check || exit 1 ;;
   esac
   case "$(uname -m)" in
     arm64) arch=arm64; sum=b7af444bd8f91d3c307477e562f2cf3bd7595d62b9429185e4fa841563578cfc ;;

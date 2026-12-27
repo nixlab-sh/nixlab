@@ -115,6 +115,8 @@ You don't configure any of that per app. Delete, from your old setup, once the a
 
 You don't have to move everything at once. nixlab's gateway can sit in front of the Docker box you already have, and the apps move over one at a time, each when you're ready.
 
+**Try it first:** `sh nixlab.sh try` runs a whole demo lab on your computer, and `sh nixlab.sh try --keep <folder>` then turns it into your real lab, with your apps and keys of your own ([Try it](./try.md#keeping-it)).
+
 ### Keep your Docker box, put nixlab in front of it
 
 A route (`routes.<name>` in `vars.nix`) makes nixlab's gateway serve something that runs outside the lab, at `https://<name>.<domain>`, with the same certificate, DNS record, exposure levels and login as an app:

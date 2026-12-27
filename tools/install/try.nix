@@ -14,7 +14,9 @@
 # - boots the master as a QEMU VM (tools/install/local-vm.nix, unmodified:
 #   this is that same `nix run .#vm`, on the copy);
 # - then runs the tour (tools/try/tour.py): chapter 2 reboots that VM for
-#   real, over this same ssh connection (wait_for_ssh, below).
+#   real, over this same ssh connection (wait_for_ssh, below);
+# - and offers, as its last step, to keep the lab as your own, real one
+#   (`--keep <new folder>` does that any time: the lab's `nixlab keep`).
 {
   lib,
   pkgs,
@@ -64,10 +66,36 @@ pkgs.writeShellApplication {
         exit 1
       fi
     }
-    kvm_check
-
     work=''${NIXLAB_TRY_DIR:-$PWD/nixlab-try}
     lab="$work/lab"
+
+    # --- keeping it: the demo lab made your own, real lab, in a new folder
+    # (the lab's own `nixlab keep`, tools/install/keep.nix; a relative
+    # folder is where you ran this). `--keep <folder>`, any time after a
+    # try, or the tour's last step (below). No VM needed for it.
+    caller=$PWD
+    keep() {
+      ( cd "$lab" && NIXLAB_CALLER_DIR=$caller nix --extra-experimental-features "nix-command flakes" run .#keep -- "$@" )
+    }
+    if [[ ''${1:-} == --keep ]]; then
+      shift
+      [[ -d $lab ]] || { echo "nixlab try --keep: no demo lab at $lab to keep. Run sh nixlab.sh try first (or set NIXLAB_TRY_DIR to where it is)." >&2; exit 1; }
+      keep "$@"
+      # The demo's VM, if a try is still running it (in another terminal):
+      # left alone unless you say so.
+      if [[ -s $work/vm.pid ]] && kill -0 "$(cat "$work/vm.pid")" 2>/dev/null; then
+        answer=n
+        [[ ! -t 0 ]] || read -r -p "The demo's VM is still running. Stop it now? (y/n) [n] " answer
+        if [[ ''${answer:-n} == y* ]]; then
+          kill "$(cat "$work/vm.pid")" && echo "nixlab try: stopped the demo's VM ($work stays: rm -rf it once you're done with the demo)."
+        else
+          echo "nixlab try: the demo's VM keeps running (Ctrl-C in its terminal stops it)."
+        fi
+      fi
+      exit 0
+    fi
+
+    kvm_check
     mkdir -p "$work"
 
     if [ ! -d "$lab" ]; then
@@ -243,5 +271,20 @@ pkgs.writeShellApplication {
     export NIXLAB_TRY_CH5_CHECK="check_demo >/dev/null"
     export -f render_and_push ssh_run curl_check refresh_argocd wait_for_ssh typo_add typo_remove check_demo typo_shows_the_fix
     python3 ${tour} run "$@"
+
+    # The tour's last step: keep this lab as your own, real one (above), now
+    # or any time later.
+    echo
+    if [[ -t 0 ]]; then
+      read -r -p "Keep this lab as your own, real one (its own new keys and secrets, your settings, your repo)? (y/n) [n] " answer
+      if [[ ''${answer:-n} == y* ]]; then
+        read -r -p "Where (a new folder): " folder
+        if keep "$folder"; then
+          echo "nixlab try: the demo's VM stops when this does; $work stays (rm -rf it once you're done with the demo)."
+          exit 0
+        fi
+      fi
+    fi
+    echo "To keep this lab as your own, real one, any time: sh nixlab.sh try --keep <new folder> (docs: Try it, Keeping it)."
   '';
 }
