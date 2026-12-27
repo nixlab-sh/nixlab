@@ -51,6 +51,8 @@ You don't need separate hardware to try this: run nixlab as a VM on the same Pro
 
 **Sizing the VM:** starting points, not hard limits - give it more once your apps are running. Without Kubernetes, nixlab's own VM test (`tests/vm/no-kubernetes.nix`) runs a full single machine (Caddy, Pi-hole, the VPN, monitoring and a native app) on 2 vCPUs and 2 GB of RAM. With Kubernetes on one machine, the platform alone measures about 1.3 GB of RAM in nixlab's single-node VM test ([One Machine](./single-node.md)) - 4 GB is comfortable, 8 GB is plenty once apps are added; nixlab's own catalog VM tests (e.g. `tests/vm/catalog-vaultwarden.nix`) run that case on 4 vCPUs, 4 GB of RAM and an 8 GB disk. Either way, give it its own virtual disk sized for your apps' data, not just the OS.
 
+**Keep your LXCs, put nixlab in front of them:** the nixlab VM can serve what still runs in your other containers and VMs too, with its certificates, DNS names, exposure levels and login, through routes (`routes.<name> = { address = "<the LXC's address>"; port = <its port>; }` in `vars.nix`), and the apps move over one at a time: see [Keep your Docker box, put nixlab in front of it](./coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it), which works the same for an LXC.
+
 **Backups:** PBS backs up the whole VM; nixlab's own per-app backups back up each app's data separately, to restic/S3 - see [Backups & Restore](./backups.md).
 
 ## Cut-over and rollback

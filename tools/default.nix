@@ -297,6 +297,12 @@ let
         details = "Asks only what it can't find out, finds your machine on the network (booted from nixlab's installer), pairs with it using the code on its screen, installs it, and ends with your apps' addresses and the router settings to make. One machine for now; grow it into a cluster later with grow.";
       }
       {
+        name = "keep";
+        usage = "nixlab keep <new folder> [--dry-run]";
+        about = "Make the demo lab (sh nixlab.sh try) your own, real lab";
+        details = "Run in the demo lab (or: sh nixlab.sh try --keep <new folder>). Starts a new lab in that folder from nixlab's template, with the apps you left enabled in the demo, asks the rest the way start does (you, your lab's shape, network, domain, and where its repo lives: GitHub or any git URL), then makes its keys and secrets afresh: your own age key, never the demo's published one, with a paper backup offered. Commits it, and pushes only once you say so. The demo and its VM are left as they are. Refuses outside a demo lab, and a folder that already holds anything. --dry-run: every step, without doing any.";
+      }
+      {
         name = "init";
         usage = "nixlab init";
         about = "Repair a repository's keys and secrets";
@@ -578,6 +584,13 @@ else
               ;
             addNode = tools.add-node;
           };
+        }
+      );
+      # The demo lab (nixlab try) made your own (nixlab keep).
+      keep = import ./install/keep.nix (
+        args
+        // {
+          tools = { inherit (tools) init secrets; };
         }
       );
       netboot = import ./install/netboot.nix (args // { installerImage = installerImage'; });

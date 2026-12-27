@@ -15,4 +15,10 @@
   # standard (docs/catalog-entries.md, "Core provider tiers"): Traefik is the
   # gateway's core provider on Kubernetes.
   tier = "standard";
+  # Whether it serves an external route whose upstream speaks HTTPS
+  # (vars.nix routes.<name>.scheme = "https": modules/core/gateway/routes.nix
+  # refuses it otherwise, by this flag). Not yet: the Gateway API's
+  # BackendTLSPolicy would do it, but nixlab hasn't proven it with this
+  # provider (no VM test), so it isn't offered.
+  upstreamTls = false;
 }

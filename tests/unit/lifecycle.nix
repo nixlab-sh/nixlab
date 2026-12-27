@@ -193,11 +193,19 @@ in
           nixlab-doctor --json > doctor.json 2>err.json || [ $? = 1 ]
           jq -e . doctor.json >/dev/null
           [ "$(jq -r .version doctor.json)" = 1 ]
-          [ "$(jq -r .problems doctor.json)" -gt 0 ]
-          [ "$(jq -r .fixable doctor.json)" = true ]
-          jq -e '.findings[] | select(.fixableBy == "init" and (.message | contains("clusterSshKey is still the template")))' doctor.json >/dev/null
-          jq -e '.findings[] | select(.severity == "info" and (.message | contains("box: not reachable")))' doctor.json >/dev/null
+          jq -e '.problems | type == "number" and . > 0' doctor.json >/dev/null
+          jq -e '.findings | type == "array" and length > 0' doctor.json >/dev/null
+          # Every finding has the documented shape; problems counts exactly
+          # the error-severity ones, and fixable is true iff one of them has
+          # a fixableBy (the same figures doctor.txt's text already proved).
+          jq -e '[.findings[] | ((.id | type) == "string") and (.severity == "error" or .severity == "info")
+            and ((.message | type) == "string") and (.fix == null or (.fix | type) == "string")
+            and (.fixableBy == null or (.fixableBy | type) == "string")] | all' doctor.json >/dev/null
+          jq -e '.problems == ([.findings[] | select(.severity == "error")] | length)' doctor.json >/dev/null
+          jq -e '.fixable == ([.findings[] | select(.fixableBy != null)] | length > 0)' doctor.json >/dev/null
+          jq -e '.fixable == true' doctor.json >/dev/null
           [ -s err.json ]
+          ! grep -q 'PRIVATE KEY' doctor.json
         '';
       }
       {

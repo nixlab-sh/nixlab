@@ -141,6 +141,7 @@
     extraImages = [ testImages.whoami ];
     usedBy = [
       "vm-exposure"
+      "vm-routes"
       "vm-grow"
       "vm-shrink"
       "vm-handover-chart"

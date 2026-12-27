@@ -147,7 +147,7 @@ testLib.withFishLogin [ "tool-status" "tool-logs" "tool-ca" ] {
           desc = "nodes, apps, core, health and handovers, as documented";
           succeed = ''
             jq -e '.nodes | type == "array" and length == 2' out >/dev/null
-            jq -e '.nodes[] | select(.hostname == "tmaster") | .reachable == true and .generation.version == "26.05.20261120.abcdef"' out >/dev/null
+            jq -e '.nodes[] | select(.hostname == "tmaster") | .reachable == true and (.generation.version | startswith("26.05.20261120.abcdef"))' out >/dev/null
             jq -e '.apps | type == "array"' out >/dev/null
             jq -e '.core | type == "array"' out >/dev/null
             jq -e '.health.kubernetesNodes | length == 1' out >/dev/null

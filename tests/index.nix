@@ -411,6 +411,19 @@ in
     definitions = [ "platform/gateway" ];
     sources = vm "gateway-switch.nix";
   };
+  # External routes (modules/core/gateway/routes.nix), on both runtimes.
+  vm-routes = {
+    definitions = [ "platform/gateway" ];
+    sources = vm "routes.nix";
+  };
+  vm-routes-native = {
+    definitions = [ "platform/gateway" ];
+    sources = vm "routes-native.nix";
+  };
+  core-gateway-routes-caddy = {
+    definitions = interface [ "gateway" ] ++ [ "platform/gateway" ];
+    sources = [ "tests/unit/core-gateway.nix" ];
+  };
   core-monitoring = {
     definitions = interface [ "monitoring" ] ++ [ "platform/monitoring" ];
     sources = [ "tests/unit/core-monitoring.nix" ];

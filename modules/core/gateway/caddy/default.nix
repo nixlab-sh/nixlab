@@ -200,6 +200,33 @@
             ${guard r}
             ${body}
           '';
+      # reverse_proxy to a route's target; an upstream that speaks HTTPS (an
+      # external route's scheme = "https", ../routes.nix: its target
+      # https://) checked for tlsServerName when it's set (else its address),
+      # or not at all only with insecureSkipVerify.
+      proxyTo =
+        r:
+        let
+          t = r.upstreamTls;
+          transport =
+            lib.optional (t.serverName != null) "tls_server_name ${t.serverName}"
+            ++ lib.optional t.skipVerify "tls_insecure_skip_verify";
+        in
+        if t == null || transport == [ ] then
+          "reverse_proxy ${r.target}\n"
+        else
+          ''
+            reverse_proxy ${r.target} {
+              transport http {
+                ${lib.concatStringsSep "\n" transport}
+              }
+            }
+          '';
+      # Each host is one site: an app and an external route (routes.<name>)
+      # at the same name can't both have it.
+      doubled = lib.filter (h: lib.count (r: r.host == h) routes > 1) (
+        lib.unique (map (r: r.host) routes)
+      );
       inherit (userVars) auth;
       # provider = "oidc" with an https issuer: your own identity provider,
       # which may be one of nixlab's own standalone ones (core/sso/'s
@@ -228,6 +255,12 @@
     {
       config = lib.mkIf here {
         assertions = [
+          {
+            assertion = doubled == [ ];
+            message = "nixlab: ${lib.concatStringsSep ", " doubled}: served twice (${
+              lib.concatMapStringsSep ", " (r: r.app) (lib.filter (r: lib.elem r.host doubled) routes)
+            }). An app and an external route (routes.<name>) can't share a name: moving it over to nixlab is deleting the route in the same change that adds the app.";
+          }
           {
             # rathole hands everything from the tunnel to Caddy from this
             # machine's own address: Caddy can't tell the internet from your LAN.
@@ -266,7 +299,7 @@
                           ${lib.concatStrings (lib.mapAttrsToList (n: v: "${n} ${builtins.toJSON v}\n") r.responseHeaders)}
                         }
                       ''}
-                      ${site r "reverse_proxy ${r.target}\n"}
+                      ${site r (proxyTo r)}
                     '';
                   }
                   // lib.optionalAttrs letsencrypt { useACMEHost = r.host; }

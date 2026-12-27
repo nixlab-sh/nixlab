@@ -5,11 +5,9 @@
 # add-node (its entry and the install). It ends with your apps' addresses
 # and what to set on your router.
 #
-# Every question can be answered ahead (tests, scripts): NIXLAB_USERNAME,
-# NIXLAB_TIMEZONE, NIXLAB_SHAPE (simple|single), NIXLAB_DOMAIN,
-# NIXLAB_CLOUDFLARE (yes|no), NIXLAB_CLOUDFLARE_TOKEN, NIXLAB_REPO (owner/name),
-# NIXLAB_CREATE_REPO (y|n), NIXLAB_GITHUB=no (don't touch GitHub at all),
-# NIXLAB_MACHINE (its address), NIXLAB_NODE_NAME, NIXLAB_DISK, NIXLAB_YES=1.
+# Every question can be answered ahead (tests, scripts): the lab's own
+# (tools/install/questions.nix lists them), NIXLAB_MACHINE (its address),
+# NIXLAB_NODE_NAME, NIXLAB_DISK, NIXLAB_YES=1.
 # nixlab.sh passes how the machine starts the installer: NIXLAB_BOOT_METHOD
 # (usb|netboot|ssh|later), NIXLAB_USB_WRITTEN (set once it wrote the stick),
 # NIXLAB_ISO_PATH (where it's cached, with netboot or later). With
@@ -26,6 +24,11 @@
   ...
 }:
 
+let
+  # You, your lab's shape, network, domain and repo: asked the same way by
+  # nixlab keep.
+  questions = import ./questions.nix;
+in
 mkTool {
   name = "start";
   runtimeInputs = [
@@ -40,100 +43,17 @@ mkTool {
   ];
   text = ''
     vars=${varsPath}
-    bold=$'\e[1m' dim=$'\e[2m' off=$'\e[0m'
-    [[ -t 1 ]] || { bold="" dim="" off=""; }
-    n=0
-    step() { n=$((n + 1)); printf '\n%s%d. %s%s\n' "$bold" "$n" "$1" "$off"; }
-    say() { printf '   %s\n' "$*"; }
-    hint() { printf '   %s%s%s\n' "$dim" "$*" "$off"; }
-    # ask VAR "question" default: the answer from $VAR, the terminal, or the default.
-    ask() {
-      local var=$1 question=$2 default=$3
-      if [[ -n ''${!var:-} ]]; then reply=''${!var}
-      elif [[ -t 0 ]]; then read -r -p "   $question [$default] " reply </dev/tty; reply=''${reply:-$default}
-      else reply=$default; fi
-    }
+    ${questions}
     confirmed() { [[ ''${NIXLAB_YES:-} == 1 ]]; }
-    # commit "message": as you (your git identity), or as nixlab if git has none yet.
-    commit() {
-      if git config user.email >/dev/null; then git commit -qm "$1"
-      else git -c user.name=nixlab -c user.email=nixlab@localhost commit -qm "$1"; fi
-    }
-    set_var() { # set_var key value: in vars.nix, on its `  key = ...;` line
-      sed -i -E "s|^(  $1 *= *).*;(.*)$|\1$2;\2|" "$vars"
-    }
 
     printf '%snixlab start%s: your first lab, step by step.\n' "$bold" "$off"
     hint "Enter accepts the answer in [brackets]. Ctrl-C stops; run it again to go on."
 
-    # --- you ---------------------------------------------------------------
-    step "You"
-    if grep -q '^  username = "youruser";' "$vars"; then
-      ask NIXLAB_USERNAME "Your user name on the machines:" "''${USER:-admin}"; set_var username "\"$reply\""
-      tz=$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo UTC)
-      ask NIXLAB_TIMEZONE "Time zone:" "$tz"; set_var timeZone "\"$reply\""
-    fi
-    user=$(grep -oP '^  username = "\K[^"]+' "$vars")
-    say "OK: $user, $(grep -oP '^  timeZone = "\K[^"]+' "$vars")"
-
-    # --- the lab's shape ---------------------------------------------------
-    step "Your lab"
-    say "This sets up one machine. Grow it into a cluster later with: nixlab grow"
-    hint "Simple: lighter, apps run directly on the machine. Kubernetes: failover, single sign-on, more to run."
-    ask NIXLAB_SHAPE "Simple (simple) or Kubernetes (single)?" simple
-    case "$reply" in k*|single) shape=single ;; *) shape=simple ;; esac
-
-    # --- your network ------------------------------------------------------
-    step "Your network"
-    gateway=''${NIXLAB_LAN_GATEWAY:-$(ip -4 route show default | awk '{print $3; exit}')}
-    if [[ -n ''${NIXLAB_LAN_SUBNET:-} ]]; then subnet=$NIXLAB_LAN_SUBNET
-    else
-      dev=$(ip -4 route show default | awk '{print $5; exit}')
-      subnet=$(ip -4 route show dev "$dev" scope link | awk '/\// {print $1; exit}')
-    fi
-    say "Found: network $subnet, router $gateway."
-    ask NIXLAB_LAN_OK "Right? (y/n)" y
-    if [[ $reply == n* ]]; then
-      read -r -p "   Your network (e.g. 192.168.1.0/24): " subnet </dev/tty
-      read -r -p "   Your router's address: " gateway </dev/tty
-    fi
-    sed -i -E "s|^(  lan\.subnet *= *).*;|\1\"$subnet\";|; s|^(  upstreamDns *= *).*;(.*)$|\1\"$gateway\";\2|" "$vars"
-
-    # --- domain and certificates -------------------------------------------
-    step "Your domain"
-    hint "With a domain on Cloudflare, every app gets a real certificate. Without, nixlab runs its own: trust it once on each device."
-    ask NIXLAB_CLOUDFLARE "Do you have a domain on Cloudflare? (y/n)" n
-    if [[ $reply == y* ]]; then
-      ask NIXLAB_DOMAIN "Your domain (apps will be <app>.<domain>):" "home.example.com"; domain=$reply
-      while :; do
-        token=''${NIXLAB_CLOUDFLARE_TOKEN:-}
-        if [[ -z $token ]]; then
-          hint "A token with Zone:DNS:Edit for that domain: https://dash.cloudflare.com/profile/api-tokens"
-          read -r -s -p "   Cloudflare API token: " token </dev/tty; echo
-        fi
-        if curl -fsS -H "Authorization: Bearer $token" https://api.cloudflare.com/client/v4/user/tokens/verify | jq -e '.success' >/dev/null 2>&1; then
-          say "OK: the token works."; break
-        fi
-        say "Cloudflare doesn't accept that token. Try again."; NIXLAB_CLOUDFLARE_TOKEN=""
-        [[ -t 0 ]] || exit 1
-      done
-      set_var domain "\"$domain\""
-      sed -i -E 's|^(  cloudflare\.enable *= *).*;|\1true;|' "$vars"
-      cloudflare=true
-    else
-      ask NIXLAB_DOMAIN "A name for your lab's addresses:" "home.arpa"; domain=$reply
-      set_var domain "\"$domain\""
-      sed -i -E 's|^(  cloudflare\.enable *= *).*;|\1false;|' "$vars"
-      cloudflare=false
-      token=""
-    fi
-
-    # --- GitHub ------------------------------------------------------------
-    step "Where your lab's repo lives"
-    hint "Your machine upgrades itself from it. Secrets in it are encrypted, so it can be public."
-    owner=$(command -v gh >/dev/null && gh api user -q .login 2>/dev/null || echo "you")
-    ask NIXLAB_REPO "GitHub repo (owner/name):" "$owner/$(basename "$PWD")"; repo=$reply
-    set_var gitRepository "\"https://github.com/$repo.git\""
+    ask_you
+    ask_shape
+    ask_network
+    ask_domain
+    ask_repo
 
     # --- keys and secrets --------------------------------------------------
     step "Keys and secrets"
@@ -197,25 +117,7 @@ mkTool {
     step "Saving your lab"
     git add -A
     git diff --cached --quiet || commit "nixlab start"
-    if [[ ''${NIXLAB_GITHUB:-yes} == no ]]; then
-      hint "Not putting it on GitHub (NIXLAB_GITHUB=no)."
-    elif command -v gh >/dev/null && gh auth status >/dev/null 2>&1; then
-      if gh repo view "$repo" >/dev/null 2>&1; then
-        git push -q || say "Couldn't push: push it yourself later (git push)."
-      else
-        # Without a terminal, only when asked to (NIXLAB_CREATE_REPO=y).
-        if [[ -t 0 ]]; then d=y; else d=n; fi
-        ask NIXLAB_CREATE_REPO "Create github.com/$repo (public) and push? (y/n)" "$d"
-        if [[ $reply == y* ]]; then
-          if err=$(gh repo create "$repo" --public --source . --push 2>&1); then say "OK: https://github.com/$repo"
-          else say "Couldn't create it: $err"; hint "Fix that, then: gh repo create $repo --public --source . --push"; fi
-        else
-          hint "Later: gh repo create $repo --public --source . --push"
-        fi
-      fi
-    else
-      hint "To put it on GitHub: install gh (cli.github.com), then: gh auth login && gh repo create $repo --public --source . --push"
-    fi
+    push_repo
 
     if [[ $method == ssh ]]; then
       step "Install it"

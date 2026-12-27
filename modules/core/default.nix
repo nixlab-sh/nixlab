@@ -7,8 +7,8 @@
 # gitops and network aren't core services (docs/architecture.md calls them
 # the Kubernetes backends instead: no native runtime, alternatives within
 # Kubernetes only), but they're the same shape (their own folder, own
-# options.nix, nixosModules/kubernetesModules: docs/architecture-direction.md,
-# "One folder per feature"), and nixlab.core is the one place every aspect's
+# options.nix, topLevelModules: docs/architecture-direction.md, "One
+# folder per feature" and step F), and nixlab.core is the one place every aspect's
 # enum (dns.provider, sso.provider, gitops.engine, network.stack) and
 # every assertion across aspects reads its implementations from, instead of
 # the second loader (modules/interfaces.nix, only ever read for docs).

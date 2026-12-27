@@ -101,7 +101,7 @@ Catalog apps are one line (`apps.jellyfin.enable = true;`); your own app (an ima
 
 Coming from Docker Compose, Proxmox or Unraid? Move one app at a time, with your old setup running until you switch. A Compose file runs as is, as one app (`nixlab.composeApp`), and `nixlab import data` brings a catalog app's existing data in: from a folder, a Docker volume, an archive or a restic backup.
 
-<!-- EXTERNAL ROUTES: once "put nixlab in front of what you already run" (routes to services outside nixlab) ships, add that sentence here, linking its docs. Not before: it's planned, not built. -->
+Or put nixlab in front of what you already run: its gateway serves the services still on your old box too, with HTTPS, a DNS name and its login ([Keep your Docker box](https://nixlab.sh/docs/coming-from-docker-compose.html#keep-your-docker-box-put-nixlab-in-front-of-it)).
 
 [Moving to nixlab](https://nixlab.sh/docs/moving-to-nixlab.html): from [Docker Compose](https://nixlab.sh/docs/coming-from-docker-compose.html), [Proxmox](https://nixlab.sh/docs/coming-from-proxmox.html), [Unraid](https://nixlab.sh/docs/coming-from-unraid.html), [your own NixOS flake](https://nixlab.sh/docs/coming-from-nixos.html) and more. [Bringing your data](https://nixlab.sh/docs/importing-data.html).
 

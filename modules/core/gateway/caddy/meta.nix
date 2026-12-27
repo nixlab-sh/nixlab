@@ -12,4 +12,10 @@
 
 {
   tier = "core";
+  # What it's called in messages.
+  title = "Caddy";
+  # Whether it serves an external route whose upstream speaks HTTPS (vars.nix
+  # routes.<name>.scheme = "https": ../routes.nix refuses it otherwise):
+  # Caddy's reverse_proxy over TLS, tests/unit/core-gateway.nix.
+  upstreamTls = true;
 }
