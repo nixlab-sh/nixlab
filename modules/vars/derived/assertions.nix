@@ -217,6 +217,9 @@ in
           )
           "monitoring.alerts.telegram: give it the chat's ID (chatId): message your bot, then open https://api.telegram.org/bot<token>/getUpdates"
         )
+        (check (!(config.monitoring.enable && config.monitoring.alerts.email.enable) || config.mail != null)
+          "monitoring.alerts.email: needs the lab-wide mail (vars.nix's mail: host, from, user) to send through"
+        )
       ]
       ++ map (m: check false m) (d.exposure.errors "statusPage" config.statusPage.exposure)
       ++ (

@@ -78,10 +78,13 @@ lib.optional (dnsAdmin != null && (vars.layers.dns || vars.core.dns.node != null
   entry ns.telegramProxy "telegram-proxy-secrets" "secret" "telegram_proxy_secret"
 )
 # Monitoring: Grafana's admin login and the enabled notification channels'
-# secrets (mounted into Alertmanager as files).
+# secrets (mounted into Alertmanager as files). Email's is the lab-wide
+# mail's password (mail_password, vars.nix's mail.passwordSecret), not a
+# setting of monitoring's own.
 ++ lib.optionals vars.monitoring.enable (
   let
     inherit (vars.monitoring) alerts;
+    mail = userVars.mail;
     notify =
       enabled: key: sops:
       lib.optional enabled (entry ns.monitoring notificationsSecret key sops);
@@ -97,7 +100,9 @@ lib.optional (dnsAdmin != null && (vars.layers.dns || vars.core.dns.node != null
   ]
   ++ notify alerts.telegram.enable "telegram-bot-token" "monitoring_telegram_bot_token"
   ++ notify alerts.discord.enable "discord-webhook-url" "monitoring_discord_webhook_url"
-  ++ notify alerts.email.enable "smtp-password" "monitoring_smtp_password"
+  ++ notify (
+    alerts.email.enable && mail != null && mail.user != null
+  ) "smtp-password" mail.passwordSecret
   ++ notify alerts.webhook.enable "webhook-url" "monitoring_webhook_url"
   ++ notify alerts.ntfy.enable "ntfy-url" "monitoring_ntfy_url"
   ++ notify alerts.deadMansSwitch.enable "deadmans-switch-url" "monitoring_deadmans_switch_url"

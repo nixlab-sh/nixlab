@@ -43,10 +43,12 @@ nixlab secrets set <secret name>
 |---|---|---|---|
 | Telegram | `telegram = { enable = true; chatId = 123456789; };` | `monitoring_telegram_bot_token` | token from [@BotFather](https://t.me/BotFather). For the chat ID, message your bot, then open `https://api.telegram.org/bot<token>/getUpdates` |
 | Discord | `discord.enable = true;` | `monitoring_discord_webhook_url` | channel settings → Integrations → Webhooks |
-| Email | `email = { enable = true; to = ...; from = ...; smarthost = "smtp.example.com:587"; username = ...; };` | `monitoring_smtp_password` | your SMTP password (TLS required) |
+| Email | `email = { enable = true; to = "you@example.com"; };` | `mail_password` | the lab-wide `mail` (`vars.nix`'s `mail`: `host`, `from`, `user`; [Settings for every app](./configuration.md#settings-for-every-app)) sends it through; TLS required |
 | ntfy (push to your phone) | `ntfy.enable = true;` | `monitoring_ntfy_url` | `https://ntfy.sh/<your topic>?template=alertmanager`, see below |
 | Webhook | `webhook.enable = true;` | `monitoring_webhook_url` | any URL accepting [Alertmanager's webhook JSON](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config) |
 | Dead man's switch | `deadMansSwitch.enable = true;` | `monitoring_deadmans_switch_url` | e.g. a [healthchecks.io](https://healthchecks.io) ping URL, with a 1-minute period and a few minutes' grace |
+
+Email needs the lab-wide `mail` set too (`vars.nix`'s `mail`: `host`, `from`, and `user` if it needs a login), the same account every other app's notifications go through.
 
 Alerts are grouped by name and namespace and repeated every 12 hours while firing. Critical alerts silence the matching warnings.
 

@@ -227,10 +227,7 @@
       },
       "email": {
         "enable": false,
-        "from": "nixlab@example.com",
-        "smarthost": "smtp.example.com:587",
-        "to": "you@example.com",
-        "username": "nixlab@example.com"
+        "to": "you@example.com"
       },
       "ntfy": {
         "enable": false
