@@ -63,6 +63,7 @@
 - [Coming From Proxmox](./coming-from-proxmox.md)
 - [Coming From Kubernetes](./coming-from-kubernetes.md)
 - [Coming From Synology](./coming-from-synology.md)
+- [Leaving nixlab](./eject.md)
 - [Bringing Your Data](./importing-data.md)
 
 # Advanced

@@ -491,6 +491,12 @@ let
         about = "Write again what follows from your pins, and format";
         details = "After you (or Renovate) changed pins/default.nix: pins/lock.json's hashes, flake.lock following the nixlab release in flake.nix, charts/ moved into pins/ (from before pins/), then nixfmt over every Nix file. The same as nix run .#fix; a check that's out of date says to run it.";
       }
+      {
+        name = "eject";
+        usage = "nixlab eject <dir> [--dry-run]";
+        about = "Your lab as a NixOS flake without nixlab, to leave with";
+        details = "Writes a new directory: a flake.nix with one nixosConfigurations.<node> per node and no nixlab input (its inputs at your flake.lock's revisions), platform/ (a copy of the nixlab source your machines are built from), your files as they are (secrets still encrypted: it never decrypts anything, and refuses a secrets file that isn't encrypted), with Kubernetes the rendered manifests, and a README: deploying with nixos-rebuild, where each app's data and restic backups are and how to restore them with plain restic, opening the secrets with plain sops, and what stops working. Refuses a directory that isn't empty; --dry-run: what it would write.";
+      }
     ];
 in
 if library then
@@ -555,6 +561,7 @@ else
       import = import ./data/import.nix args;
       upgrade = import ./ops/upgrade.nix args;
       routes = import ./ops/routes.nix args;
+      eject = import ./ops/eject.nix args;
       doctor = import ./ops/doctor.nix (
         args
         // {

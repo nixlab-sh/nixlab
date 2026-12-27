@@ -75,6 +75,8 @@ If you kept Flux or Argo CD definitions in git for your own apps (HelmReleases, 
 4. Keep the old cluster running, untouched, until nixlab has backed the app up at least once (`nixlab status` shows it). Rolling back is pointing DNS at the old cluster's address again.
 5. Only then decommission the old cluster, or reinstall its nodes as nixlab's own.
 
+Leaving nixlab again later, altogether: `nixlab eject` writes your lab out as a NixOS flake without nixlab, your data and secrets where they are ([Leaving nixlab](./eject.md)).
+
 ## What isn't automatic yet
 
 Nothing here reads a chart's values and proposes the nixlab equivalent for you - matching a chart to a catalog app is still by hand (this page is the way). Once matched, its PVC's data moves with [`nixlab import data`](./importing-data.md) (a Docker named volume or a folder it's copied out to, plus a restic snapshot or an archive, as it covers).

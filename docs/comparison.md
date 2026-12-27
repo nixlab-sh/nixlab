@@ -16,7 +16,7 @@ nixlab overlaps with tools you may already know. This page says, for each, what 
 - **No web UI.** Changes are commits to your repository, not clicks.
 - **It takes over the machine.** nixlab is the machine's operating system: installing it erases the disk you give it ([Before you install](./getting-started.md#before-you-install)).
 - **GitHub, for a real lab.** Your machines upgrade from your lab's repository on GitHub, and its Actions run the checks ([Prerequisites](./getting-started.md#prerequisites)).
-- **A younger project.** nixlab is 0.x, with one maintainer for now: fewer users have run into its rough edges before you.
+- **A younger project.** nixlab is 0.x, with one maintainer for now: fewer users have run into its rough edges before you. If it stops suiting you, `nixlab eject` leaves you a NixOS flake without nixlab that builds the same machines ([Leaving nixlab](./eject.md)).
 
 ## Side by side
 

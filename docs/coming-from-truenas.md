@@ -61,6 +61,8 @@ Same as [Coming From Docker Compose: Proxy and DNS](./coming-from-docker-compose
 4. Keep the TrueNAS app stopped, not deleted, and keep your pre-move snapshot, until nixlab has backed the app up at least once (`nixlab status` shows it). Rolling back is pointing DNS at TrueNAS's address again and starting the app.
 5. Only then delete the app and its data on TrueNAS. The rest of the pool can keep running as a plain NAS - see [above](#truenas-datasets-as-nas-mounts).
 
+Leaving nixlab again later, altogether: `nixlab eject` writes your lab out as a NixOS flake without nixlab, your data and secrets where they are ([Leaving nixlab](./eject.md)).
+
 ## What isn't automatic yet
 
 Nothing here reads your installed apps and proposes the catalog match or secrets for you - that's `nixlab import compose`, [planned on the roadmap](./roadmap.md#moving-to-nixlab-from-elsewhere) as for Docker Compose, no date set yet; this page is the way to match apps until then. Each app's data, once matched, moves with [`nixlab import data`](./importing-data.md).
