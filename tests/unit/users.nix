@@ -311,14 +311,15 @@ in
           firstAdmin.name = "alice";
           apps.jellyfin.enable = true;
         }).settingsOf
-        "jellyfin"
-        (typedVars (
-          lib.recursiveUpdate baseVars {
-            firstAdmin.name = "alice";
-            apps.jellyfin.enable = true;
-          }
-        )).apps.jellyfin
-      ).users.people ? alice
+          "jellyfin"
+          (typedVars (
+            lib.recursiveUpdate baseVars {
+              firstAdmin.name = "alice";
+              apps.jellyfin.enable = true;
+            }
+          )).apps.jellyfin
+      ).users.people
+        ? alice
     ) "a user named like an app's first admin isn't made twice (that account is the first admin's)")
   ];
 }
