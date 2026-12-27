@@ -23,7 +23,7 @@ What `vars.nix` doesn't cover (changing nixlab's own apps, modules of your own) 
 
 ### You on the nodes
 
-`username` is your Linux user on every node: passwordless sudo, SSH with `clusterSshKey` only (no passwords, no root login), and a home directory kept across reboots (`/persist/home/<username>/`). `nixlab start` creates the key (`~/.ssh/nixlab-cluster`) and fills in `clusterSshKey`. `timezone` applies to every node (`timedatectl list-timezones` lists them); schedules like the nightly upgrade and backups follow it.
+`username` is your Linux user on every node: passwordless sudo, SSH with `clusterSshKey` only (no passwords, no root login), and a home directory kept across reboots (`/persist/home/<username>/`). `nixlab start` creates the key (`~/.ssh/nixlab-cluster`) and fills in `clusterSshKey`. `timeZone` applies to every node (`timedatectl list-timezones` lists them), and to every app that takes one ([Settings for every app](#settings-for-every-app)); schedules like the nightly upgrade and backups follow it.
 
 `profile = "single"` puts the whole platform on one machine and turns off what only makes sense across several (Longhorn, MetalLB, etcd, Argo CD by default): see [Single Node](./single-node.md).
 
@@ -334,6 +334,33 @@ The nodes still get everything else nixlab does for them (impermanence, SOPS, th
 *Every setting: [Reference: Built-in apps](./options/apps.md).*
 
 **Catalog apps** are on with one line each, `apps.<name>.enable = true`, with `host`, `node`, `runtime` and `nixos` to adjust them: see the [App Catalog](./catalog.md). Your own apps go in `apps/` ([Adding Apps](./adding-charts.md)). Nextcloud (files, calendar, contacts, only over the VPN by default) is one of them: `apps.nextcloud.enable = true`, see [Nextcloud](./nextcloud.md). The apps below are built into nixlab.
+
+### Settings for every app
+
+What most apps need, said once for the lab instead of in each app's own words (`SIGNUPS_ALLOWED`, `DISABLE_REGISTRATION`, `SMTP_HOST`, ...), the same on both runtimes:
+
+```nix
+# vars.nix
+mail = {
+  host = "smtp.example.org";   # port = 587 (STARTTLS) by default; 465: TLS from the first byte
+  from = "lab@example.org";
+  user = "lab@example.org";    # if it needs a login: its password with `nixlab secrets set mail_password`
+};
+signups = "closed";            # the default; "open", or "invite" where an app has invitations
+timeZone = "Europe/Berlin";    # the nodes' too
+firstAdmin.name = "egor";      # the account an app makes at its first start (default: each app's own)
+```
+
+| Setting | What an app gets |
+|---|---|
+| `mail` | One SMTP account (`host`, `port`, `from`, `user`), for password resets, invitations and notifications. With `user`, its password is one of your secrets (`passwordSecret`, `mail_password` by default: `nixlab secrets set mail_password`), never in Nix: each app gets it in its own Secret, `<app>-mail`. |
+| `signups` | Whether people make their own accounts: `"closed"` (the default: an admin makes them, or [single sign-on](./sso.md) does), `"open"` (anyone reaching the app), `"invite"` (only people invited, for an app that has invitations). |
+| `timeZone` | The lab's time zone: every node's, and every app's that takes one (its logs, its pages, its emails). |
+| `firstAdmin` | The admin account an app makes at its first start: its `name` (and `email`, for an app that signs in with one). Its password is generated, `nixlab secrets get <app>_admin_account_password`. Default: each app's own name (`admin`, `root`, ...). Only at its first start: renaming it later doesn't rename an account the app has already made. |
+
+The [App Catalog](./catalog.md)'s Lab-wide column says which ones each app takes (`signups` with the modes it has, `firstAdmin` with its own default name). One app's own goes over the lab's: `apps.vaultwarden.signups = "invite";`, `apps.forgejo.mail = { ... };`. Nothing is ignored silently: a lab-wide setting an app you run doesn't take (or a sign-up mode it doesn't have, which leaves it `"closed"`) is a warning at build time, naming the app; one of its own it doesn't take is refused.
+
+`apps.<name>.native` and `apps.<name>.kubernetes` still win over all of these, in each app's own words.
 
 ### `sso.enable`, `sso.clients`
 

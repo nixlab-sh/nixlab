@@ -273,6 +273,14 @@ in
     definitions = catalog [ "vaultwarden" ];
     sources = vm "catalog-vaultwarden.nix";
   };
+  vm-app-settings = {
+    definitions = catalog [
+      "forgejo"
+      "uptime-kuma"
+      "vaultwarden"
+    ];
+    sources = vm "app-settings.nix";
+  };
   # The import contract's own generated test (tests/generate/catalog-
   # import.nix): its sources too, since a change there can change either.
   vm-catalog-import-vaultwarden = {

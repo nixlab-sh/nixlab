@@ -168,7 +168,7 @@ in
     category = "Files";
     title = "Nextcloud";
     icon = "nextcloud";
-    description = "Files, calendar and contacts (Nextcloud), with its PostgreSQL and Redis inside the app. The account \"admin\" is for emergencies (single sign-on signs VPN users in): its password is `nixlab secrets get nextcloud_admin_account_password`.";
+    description = "Files, calendar and contacts (Nextcloud), with its PostgreSQL and Redis inside the app. Its admin account (the lab's firstAdmin, \"admin\" by default) is for emergencies (single sign-on signs VPN users in): its password is `nixlab secrets get nextcloud_admin_account_password`.";
     homepage = "https://nextcloud.com";
     # Its page in docs/: signing in, backups, moving from the built-in one.
     guide = "./nextcloud.md";
@@ -221,9 +221,18 @@ in
       "/index.php/apps/user_oidc/code"
     ];
   };
-  # The admin account's password: generated (the Secret nextcloud-admin-account,
-  # the value nextcloud_admin_account_password), its file app.secretFiles.admin-account.password.
-  secrets.admin-account.password.generate = 24;
+  # The lab-wide settings it takes (docs/configuration.md, "Settings for
+  # every app"): sign-ups closed (it has none: its admin makes accounts,
+  # or single sign-on does), and its first admin, made at its first start
+  # (natively nextcloud-admin-password, on Kubernetes the chart's own
+  # bootstrap and the ops sidecar's reset), whose password is generated
+  # (the Secret nextcloud-admin-account, the value
+  # nextcloud_admin_account_password: the contract's,
+  # lib/catalog/app-settings.nix).
+  labSettings = {
+    signups.can = [ "closed" ];
+    firstAdmin.defaults.name = "admin";
+  };
   # Apache, PHP-FPM, PostgreSQL and Redis, all inside the one NixOS-image
   # pod the generic VM test's default runs (kubernetesOptIn above): over
   # half a bucket's whole capacity on its own, so it always gets one
@@ -386,8 +395,8 @@ in
         # replacement nixpkgs gives for the removed config.adminuser /
         # config.adminpassFile): nextcloud-admin-password below creates it
         # itself, once, from the generated secret.
-        adminUser = "admin";
-        adminPasswordFile = app.secretFiles.admin-account.password;
+        adminUser = app.firstAdmin.name;
+        adminPasswordFile = app.firstAdmin.passwordFile;
         pg = config.services.postgresql.package;
         db' = cfg.config.dbname;
         php = lib.getExe config.services.phpfpm.pools.nextcloud.phpPackage;
@@ -815,6 +824,9 @@ in
     app:
     let
       secretDir = "/nixlab/secrets/admin-account";
+      # Its first admin (labSettings below): the chart's bootstrap makes it,
+      # the ops sidecar keeps its password the secret's.
+      adminName = lib.escapeShellArg app.firstAdmin.name;
       # What the chart gives Nextcloud's own container (its
       # templates/_helpers.tpl: nextcloud.env), the ops sidecar's too: its
       # database, data directory and host (the config snippet a switch
@@ -892,13 +904,14 @@ in
         interval=5
         while true; do
           if [ -f config/config.php ] && [ -s ${secretDir}/password ]; then
-            ok=$(php -r '
+            ok=$(ADMIN_NAME=${adminName} php -r '
               require "${chartDir}/lib/base.php";
               $u = \OCP\Server::get(\OCP\IUserManager::class);
               $p = rtrim(file_get_contents("${secretDir}/password"), "\n");
+              $n = getenv("ADMIN_NAME");
               $ok = method_exists($u, "checkPasswordNoLogging")
-                ? $u->checkPasswordNoLogging("admin", $p)
-                : $u->checkPassword("admin", $p);
+                ? $u->checkPasswordNoLogging($n, $p)
+                : $u->checkPassword($n, $p);
               echo $ok === false ? "0" : "1";
             ' 2>/dev/null || echo "0")
             if [ "$ok" != "1" ]; then
@@ -916,7 +929,7 @@ in
               # this loop forever.
               hibp=$(timeout 60 php occ config:app:get password_policy enforce_haveibeenpwned_password 2>/dev/null || true)
               timeout 60 php occ config:app:set password_policy enforce_haveibeenpwned_password --value=0 >/dev/null 2>&1 || true
-              if OC_PASS="$(cat ${secretDir}/password)" timeout 60 php occ user:resetpassword --password-from-env admin; then
+              if OC_PASS="$(cat ${secretDir}/password)" timeout 60 php occ user:resetpassword --password-from-env ${adminName}; then
                 interval=3600
               else
                 echo "nextcloud admin: couldn't reset its password yet" >&2
@@ -985,7 +998,7 @@ in
           inherit (app) host;
           # (The chart's default, said: chartEnv, the conversion.)
           datadir = "${chartDir}/data";
-          username = "admin";
+          username = app.firstAdmin.name;
           phpConfigs = { };
           extraEnv = [
             {

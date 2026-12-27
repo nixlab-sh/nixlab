@@ -165,6 +165,7 @@
       images.vaultwarden
       testImages.alpine
     ];
+    usedBy = [ "vm-app-settings" ];
   };
   # Uptime Kuma from its image, the same way.
   vm-catalog-uptime-kuma = {
@@ -177,6 +178,7 @@
       images.uptime-kuma
       testImages.alpine
     ];
+    usedBy = [ "vm-app-settings" ];
   };
   # Jellyfin from its image, the same way.
   vm-catalog-jellyfin = {

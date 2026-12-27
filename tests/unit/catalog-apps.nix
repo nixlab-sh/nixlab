@@ -155,8 +155,11 @@ in
           .spec.resources.requests.storage == "1Gi"
       ) "its data: the volume data, /var/lib/vaultwarden natively and /data in its image, 1Gi")
       (is (
-        !(entries.vaultwarden.native.nixos { host = "v.example.com"; })
+        # (Its sign-ups are the lab-wide signups, "closed" by default, as
+        # its entry maps them: labSettings.)
+        !(entries.vaultwarden.labSettings.signups.native { signups = "closed"; })
         .services.vaultwarden.config.SIGNUPS_ALLOWED
+        && !(master labs.catalog).services.vaultwarden.config.SIGNUPS_ALLOWED
         && (master (
           mkTestLab (
             lib.recursiveUpdate variants.catalog {
@@ -255,8 +258,10 @@ in
             PORT = "3001";
             UPTIME_KUMA_DB_TYPE = "sqlite";
             DATA_DIR = "/app/data/";
+            # The lab's time zone (labSettings.timeZone).
+            TZ = "UTC";
           }
-          && envOf init == env
+          && envOf init == removeAttrs env [ "TZ" ]
         )
         "its environment (and its init container's): its address and port, SQLite (no database setup page), its data in /app/data"
       )
@@ -320,7 +325,11 @@ in
           && lib.hasInfix "HOST=127.0.0.1 UPTIME_KUMA_HOST=127.0.0.1 node server/server.js &" (
             lib.last init.command
           )
-          && lib.hasInfix ''.emit("setup", "admin", password'' (lib.last init.command)
+          # (The account's name: the lab's first admin, "admin" by default.)
+          && lib.hasInfix "ADMIN_NAME=${lib.escapeShellArg "admin"} ADMIN_PASSWORD_FILE=" (
+            lib.last init.command
+          )
+          && lib.hasInfix ''.emit("setup", name, password'' (lib.last init.command)
           && lib.last (map (c: c.name) pod.initContainers) == "admin"
         )
         "on Kubernetes its admin account is made by an init container (after the handover's): Uptime Kuma on localhost only, the account \"admin\" with the generated password from its Secret"

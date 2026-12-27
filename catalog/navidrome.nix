@@ -44,6 +44,20 @@ in
     # default; a web-UI-only lab can still turn apps.navidrome.auth = true
     # on itself.
   };
+  # The lab-wide settings it takes (docs/configuration.md, "Settings for
+  # every app"): its time zone (TZ, on both sides; natively only with the
+  # service on: a unit with nothing but an environment is refused). No
+  # sign-ups or first admin of nixlab's: its first account is whoever makes
+  # it first (meta.description).
+  labSettings.timeZone = {
+    native =
+      app:
+      { config, lib, ... }:
+      lib.mkIf config.services.navidrome.enable {
+        systemd.services.navidrome.environment.TZ = lib.mkDefault app.timeZone;
+      };
+    kubernetes = app: { env.TZ = app.timeZone; };
+  };
   volumes.data = data;
   native = {
     inherit port;

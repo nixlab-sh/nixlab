@@ -52,7 +52,7 @@ let
       default = { };
       inherit description;
     };
-  # A time of day in the nodes' time zone (timezone), HH:MM.
+  # A time of day in the nodes' time zone (timeZone), HH:MM.
   timeOfDay =
     description: default:
     mkOption {
@@ -193,11 +193,6 @@ in
       type = types.str;
       description = "Your Linux user on every node.";
     };
-    timezone = mkOption {
-      type = checkedStr "time zone (Region/City like \"Europe/Berlin\", or UTC: timedatectl list-timezones lists them)" names.isTimeZone;
-      default = "UTC";
-      description = "Every node's timezone (timedatectl list-timezones).";
-    };
     clusterSshKey = mkOption {
       type = types.str;
       description = "The SSH public key that may log in to every node.";
@@ -330,7 +325,10 @@ in
             default = { };
             description = "Your settings for the app's Kubernetes side of its own (the catalog's Runs column), over its entry's: Helm values for a chart; for an image, nixlab.webApp arguments (env, args, resources, ...). Merged, lists replaced. Warned about when it runs natively, or has no Kubernetes side of its own, where it doesn't apply.";
           };
-        };
+        }
+        # Its own mail, signups, timeZone and firstAdmin, over the lab-wide
+        # ones (lib/catalog/app-settings.nix: their contract).
+        // nixlab.catalog.appSettings.appOptions;
         app = types.submodule { options = appOptions; };
       in
       mkOption {
@@ -609,7 +607,7 @@ in
         default = "nightly";
         description = "nightly: every node upgrades at night, one after another. continuous: every node deploys each new commit to main within a minute (comin), and stays on its last good system if a deploy fails.";
       };
-      time = timeOfDay "nightly: when the first node (a master) starts its upgrade, in the nodes' time zone (timezone)." "03:30";
+      time = timeOfDay "nightly: when the first node (a master) starts its upgrade, in the nodes' time zone (timeZone)." "03:30";
       spacingMinutes = mkOption {
         type = types.ints.unsigned;
         default = 15;
@@ -622,7 +620,7 @@ in
       };
       rebootWindow =
         section
-          "nightly, with allowReboot: when a node whose upgrade needs a reboot (a new kernel or initrd) may reboot, in the nodes' time zone (timezone); with Kubernetes it drains itself first, only then. Outside the window the node neither switches nor reboots: the new system is installed for its next boot. An upgrade that needs no reboot switches whenever it runs. Strictly between lower and upper (a run at exactly lower is outside); across midnight when lower is later than upper (23:00 to 02:00). Set one of them and the other keeps its default."
+          "nightly, with allowReboot: when a node whose upgrade needs a reboot (a new kernel or initrd) may reboot, in the nodes' time zone (timeZone); with Kubernetes it drains itself first, only then. Outside the window the node neither switches nor reboots: the new system is installed for its next boot. An upgrade that needs no reboot switches whenever it runs. Strictly between lower and upper (a run at exactly lower is outside); across midnight when lower is later than upper (23:00 to 02:00). Set one of them and the other keeps its default."
           {
             lower = timeOfDay "The window's start (a reboot comes after it)." "03:00";
             upper = timeOfDay "The window's end (a reboot comes before it). Not the same as lower." "06:00";

@@ -97,6 +97,7 @@ The Tier column is each app's `meta.tier`: **popular** (full runtime switching -
 | `apps.<name>.exposure` | Who can reach it: `"public"` (anyone), `"lan"` (your LAN and the VPN), `"vpn"` (only VPN users, through the VPN: needs `vpn.enable`) or `"none"` (no route). Default: the app's own (the "Reached by" column below), or `"public"` for a host under one of `edge.domains`. See [Who can reach an app](./adding-charts.md#who-can-reach-an-app-exposure). |
 | `apps.<name>.vpnGroups` | With `exposure = "vpn"`: only these VPN groups' users (`[ "family" ]`); default every VPN user. |
 | `apps.<name>.auth` | `true`: a login page in front ([vars.nix `auth`](./adding-charts.md#requiring-a-login)), on Kubernetes. For apps without a login of their own, reached only from a browser. |
+| `apps.<name>.mail`, `.signups`, `.timeZone`, `.firstAdmin` | Its own, over the lab-wide [settings for every app](./configuration.md#settings-for-every-app) (`mail`, `signups`, `timeZone`, `firstAdmin`): for the apps taking them (the Lab-wide column: `signups` with the modes it has, `firstAdmin` with its own default name). A lab-wide one an app doesn't take is warned about at build time; one of its own is refused. |
 | `apps.<name>.sso` | For the apps with "yes" in the SSO column: with [single sign-on](./sso.md) (`sso.enable`), on Kubernetes, the app signs VPN users in through the selected provider, set up by nixlab (its client registered, its secret generated). On by default there; `false` turns it off. |
 
 ### Changing anything else
@@ -110,11 +111,13 @@ Each runtime has its own overrides, in its own words, over the entry's values (w
 apps.vaultwarden = {
   enable = true;
   # Natively (its NixOS module):
-  native.services.vaultwarden.config = { SMTP_HOST = "smtp.example.com"; SMTP_FROM = "vault@example.com"; };
+  native.services.vaultwarden.config.SHOW_PASSWORD_HINT = true;
   # On Kubernetes (its image's environment):
-  kubernetes.env = { SMTP_HOST = "smtp.example.com"; SMTP_FROM = "vault@example.com"; };
+  kubernetes.env.SHOW_PASSWORD_HINT = true;
 };
 ```
+
+What every app has in common (its email, its sign-ups, its time zone, its first admin) isn't one of these: it's a [setting for every app](./configuration.md#settings-for-every-app), the same on both runtimes, e.g. `mail = { host = "smtp.example.com"; from = "lab@example.com"; };` once for the lab.
 
 An override for the side an app doesn't run on is kept (it applies once you switch) and warned about at build time. The NixOS options are the app's module's (search them at [search.nixos.org/options](https://search.nixos.org/options)). For anything beyond settings: natively, a NixOS module of your own in `flake.nix` (`extraNixosModules`); for the Kubernetes objects, an app module of your own in `apps/` (it can set `applications.<name>`).
 
@@ -137,49 +140,49 @@ Without the privilege to make mount namespaces, systemd can't apply these unit s
 
 ## Development
 
-| App | What it is | Runs | Reached by | Tier | SSO | nixlab's settings for it |
-|---|---|---|---|---|---|---|
-| <a id="app-forgejo"></a>[Forgejo](./apps/forgejo.md) | Git hosting (Forgejo), with pull mirrors of other repositories if you list them. | native, kubernetes (chart) | lan | popular | yes | `mirrors` (list of string, default `[]`): Repositories to keep mirrored, as clone URLs. They're owned by the account "nixlab", whose password is `nixlab secrets get forgejo_admin_account_password`. |
+| App | What it is | Runs | Reached by | Tier | SSO | Lab-wide | nixlab's settings for it |
+|---|---|---|---|---|---|---|---|
+| <a id="app-forgejo"></a>[Forgejo](./apps/forgejo.md) | Git hosting (Forgejo), with pull mirrors of other repositories if you list them. | native, kubernetes (chart) | lan | popular | yes | `mail`, `signups` (closed, open), `timeZone`, `firstAdmin` (`nixlab`) | `mirrors` (list of string, default `[]`): Repositories to keep mirrored, as clone URLs. They're owned by its first admin (firstAdmin, "nixlab" by default), whose password is `nixlab secrets get forgejo_admin_account_password`. |
 
 ## Files
 
-| App | What it is | Runs | Reached by | Tier | SSO | nixlab's settings for it |
-|---|---|---|---|---|---|---|
-| <a id="app-nextcloud"></a>[Nextcloud](./apps/nextcloud.md) | Files, calendar and contacts (Nextcloud), with its PostgreSQL and Redis inside the app. The account "admin" is for emergencies (single sign-on signs VPN users in): its password is `nixlab secrets get nextcloud_admin_account_password`. See [nextcloud](./nextcloud.md). | native, kubernetes (NixOS image) | vpn | popular | yes | `dataSize` (string, default `"50Gi"`): The size of its files' volume on Kubernetes.<br>`kubernetesSide` (one of "nixosImage", "chart", default `"nixosImage"`): Its Kubernetes side, when it runs there: the default, "nixosImage" (its NixOS configuration, as every entry without a Kubernetes side of its own), or "chart" (the official nextcloud/helm chart, opt-in: not proven enough yet to be the default). A runtime switch between the native side and the chart carries its data: its files converted between the two layouts, its database as a dump (docs/nextcloud.md). Changing this setting while Nextcloud runs on Kubernetes isn't a runtime switch: go through native. |
+| App | What it is | Runs | Reached by | Tier | SSO | Lab-wide | nixlab's settings for it |
+|---|---|---|---|---|---|---|---|
+| <a id="app-nextcloud"></a>[Nextcloud](./apps/nextcloud.md) | Files, calendar and contacts (Nextcloud), with its PostgreSQL and Redis inside the app. Its admin account (the lab's firstAdmin, "admin" by default) is for emergencies (single sign-on signs VPN users in): its password is `nixlab secrets get nextcloud_admin_account_password`. See [nextcloud](./nextcloud.md). | native, kubernetes (NixOS image) | vpn | popular | yes | `signups` (closed), `firstAdmin` (`admin`) | `dataSize` (string, default `"50Gi"`): The size of its files' volume on Kubernetes.<br>`kubernetesSide` (one of "nixosImage", "chart", default `"nixosImage"`): Its Kubernetes side, when it runs there: the default, "nixosImage" (its NixOS configuration, as every entry without a Kubernetes side of its own), or "chart" (the official nextcloud/helm chart, opt-in: not proven enough yet to be the default). A runtime switch between the native side and the chart carries its data: its files converted between the two layouts, its database as a dump (docs/nextcloud.md). Changing this setting while Nextcloud runs on Kubernetes isn't a runtime switch: go through native. |
 
 ## Home Automation
 
-| App | What it is | Runs | Reached by | Tier | SSO | nixlab's settings for it |
-|---|---|---|---|---|---|---|
-| <a id="app-home-assistant"></a>[Home Assistant](./apps/home-assistant.md) | Your smart home's dashboard and automations. Finish its own setup (the "owner" account, your home's location) from its web page on first visit: nixlab only runs it. | native, kubernetes (image) | lan | popular |  |  |
+| App | What it is | Runs | Reached by | Tier | SSO | Lab-wide | nixlab's settings for it |
+|---|---|---|---|---|---|---|---|
+| <a id="app-home-assistant"></a>[Home Assistant](./apps/home-assistant.md) | Your smart home's dashboard and automations. Finish its own setup (the "owner" account, your home's location) from its web page on first visit: nixlab only runs it. | native, kubernetes (image) | lan | popular |  |  |  |
 
 ## Media
 
-| App | What it is | Runs | Reached by | Tier | SSO | nixlab's settings for it |
-|---|---|---|---|---|---|---|
-| <a id="app-audiobookshelf"></a>[Audiobookshelf](./apps/audiobookshelf.md) | Your audiobook and podcast server. Its account "root" is made at its first start: its password is `nixlab secrets get audiobookshelf_admin_account_password`. | native, kubernetes (image) | lan | popular | yes |  |
-| <a id="app-immich"></a>[Immich](./apps/immich.md) | Back up and browse your photos and videos, with face recognition and search. The account "nixlab" (email admin@immich.local) is made at its first start: its password is `nixlab secrets get immich_admin_account_password`. | native, kubernetes (NixOS image) | lan | popular | yes | `kubernetesSide` (one of "nixosImage", "chart", default `"nixosImage"`): Its Kubernetes side, when it runs there: the default, "nixosImage" (its NixOS configuration, as every entry without a Kubernetes side of its own), or "chart" (the official immich-app/immich-charts chart, opt-in: its database can't be carried to or from native yet, docs/catalog-entries.md). Changing this setting while Immich runs on Kubernetes isn't a runtime switch: go through native.<br>`librarySize` (string, default `"100Gi"`): The size of its library (photos and videos) on Kubernetes. |
-| <a id="app-jellyfin"></a>[Jellyfin](./apps/jellyfin.md) | Stream your movies, shows and music to any device. Its account "admin" is made at its first start: its password is `nixlab secrets get jellyfin_admin_account_password` (change it in its settings after, if you like). | native, kubernetes (image) | lan | popular |  |  |
-| <a id="app-navidrome"></a>[Navidrome](./apps/navidrome.md) | Stream your music library, with the Subsonic API: any Subsonic-compatible app plays it. Make your own account from its own UI on first visit: its first account is its admin. | native, kubernetes (image) | lan | popular |  |  |
+| App | What it is | Runs | Reached by | Tier | SSO | Lab-wide | nixlab's settings for it |
+|---|---|---|---|---|---|---|---|
+| <a id="app-audiobookshelf"></a>[Audiobookshelf](./apps/audiobookshelf.md) | Your audiobook and podcast server. Its account (the lab's firstAdmin, "root" by default) is made at its first start: its password is `nixlab secrets get audiobookshelf_admin_account_password`. | native, kubernetes (image) | lan | popular | yes | `signups` (closed), `timeZone`, `firstAdmin` (`root`) |  |
+| <a id="app-immich"></a>[Immich](./apps/immich.md) | Back up and browse your photos and videos, with face recognition and search. Its account (the lab's firstAdmin: "nixlab", email admin@immich.local, by default) is made at its first start: its password is `nixlab secrets get immich_admin_account_password`. | native, kubernetes (NixOS image) | lan | popular | yes | `signups` (closed), `timeZone`, `firstAdmin` (`nixlab`) | `kubernetesSide` (one of "nixosImage", "chart", default `"nixosImage"`): Its Kubernetes side, when it runs there: the default, "nixosImage" (its NixOS configuration, as every entry without a Kubernetes side of its own), or "chart" (the official immich-app/immich-charts chart, opt-in: its database can't be carried to or from native yet, docs/catalog-entries.md). Changing this setting while Immich runs on Kubernetes isn't a runtime switch: go through native.<br>`librarySize` (string, default `"100Gi"`): The size of its library (photos and videos) on Kubernetes. |
+| <a id="app-jellyfin"></a>[Jellyfin](./apps/jellyfin.md) | Stream your movies, shows and music to any device. Its account "admin" is made at its first start: its password is `nixlab secrets get jellyfin_admin_account_password` (change it in its settings after, if you like). | native, kubernetes (image) | lan | popular |  | `signups` (closed), `timeZone`, `firstAdmin` (`admin`) |  |
+| <a id="app-navidrome"></a>[Navidrome](./apps/navidrome.md) | Stream your music library, with the Subsonic API: any Subsonic-compatible app plays it. Make your own account from its own UI on first visit: its first account is its admin. | native, kubernetes (image) | lan | popular |  | `timeZone` |  |
 
 ## Monitoring
 
-| App | What it is | Runs | Reached by | Tier | SSO | nixlab's settings for it |
-|---|---|---|---|---|---|---|
-| <a id="app-uptime-kuma"></a>[Uptime Kuma](./apps/uptime-kuma.md) | Watch your sites and services, with notifications when one goes down. Its account "admin" is made at its first start: its password is `nixlab secrets get uptime_kuma_admin_account_password` (change it in its settings after, if you like). | native, kubernetes (image) | lan | popular |  |  |
+| App | What it is | Runs | Reached by | Tier | SSO | Lab-wide | nixlab's settings for it |
+|---|---|---|---|---|---|---|---|
+| <a id="app-uptime-kuma"></a>[Uptime Kuma](./apps/uptime-kuma.md) | Watch your sites and services, with notifications when one goes down. Its account "admin" is made at its first start: its password is `nixlab secrets get uptime_kuma_admin_account_password` (change it in its settings after, if you like). | native, kubernetes (image) | lan | popular |  | `signups` (closed), `timeZone`, `firstAdmin` (`admin`) |  |
 
 ## Privacy
 
-| App | What it is | Runs | Reached by | Tier | SSO | nixlab's settings for it |
-|---|---|---|---|---|---|---|
-| <a id="app-signal-proxy"></a>[Signal Proxy](./apps/signal-proxy.md) | A Signal TLS proxy at signal.&lt;domain&gt;, for people where Signal is blocked (needs Cloudflare). | kubernetes | public | standard |  |  |
-| <a id="app-telegram-proxy"></a>[Telegram Proxy](./apps/telegram-proxy.md) | A Telegram proxy on port 443, disguised as HTTPS, for people where Telegram is blocked. | kubernetes | public | standard |  |  |
+| App | What it is | Runs | Reached by | Tier | SSO | Lab-wide | nixlab's settings for it |
+|---|---|---|---|---|---|---|---|
+| <a id="app-signal-proxy"></a>[Signal Proxy](./apps/signal-proxy.md) | A Signal TLS proxy at signal.&lt;domain&gt;, for people where Signal is blocked (needs Cloudflare). | kubernetes | public | standard |  |  |  |
+| <a id="app-telegram-proxy"></a>[Telegram Proxy](./apps/telegram-proxy.md) | A Telegram proxy on port 443, disguised as HTTPS, for people where Telegram is blocked. | kubernetes | public | standard |  |  |  |
 
 ## Security
 
-| App | What it is | Runs | Reached by | Tier | SSO | nixlab's settings for it |
-|---|---|---|---|---|---|---|
-| <a id="app-vaultwarden"></a>[Vaultwarden](./apps/vaultwarden.md) | Password manager, compatible with the Bitwarden apps. | native, kubernetes (image) | vpn | popular | yes |  |
+| App | What it is | Runs | Reached by | Tier | SSO | Lab-wide | nixlab's settings for it |
+|---|---|---|---|---|---|---|---|
+| <a id="app-vaultwarden"></a>[Vaultwarden](./apps/vaultwarden.md) | Password manager, compatible with the Bitwarden apps. | native, kubernetes (image) | vpn | popular | yes | `mail`, `signups` (closed, invite, open), `timeZone` |  |
 
 
 Each app has its own page, linked from the table above: how to turn it on, getting started, its own settings, the settings every app has (with its own values) and its data.

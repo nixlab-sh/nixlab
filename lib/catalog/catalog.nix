@@ -37,6 +37,64 @@ in
 rec {
   inherit (oci) repository;
 
+  # Settings for every app (mail, signups, timeZone, firstAdmin): their
+  # contract (./app-settings.nix), each entry's labSettings its own mapping.
+  appSettings = import ./app-settings.nix { inherit lib; };
+  # What an app gets of them, where it runs (app.runtime), given its own
+  # (a: apps.<name>) and the lab's (lab: vars.nix's, null: the defaults):
+  # app.<setting> for each one its entry takes.
+  labOf =
+    name:
+    {
+      runtime,
+      lab ? null,
+      a ? { },
+    }:
+    appSettings.resolve {
+      entry = entries.${name};
+      values = appSettings.valuesOf { inherit lab a; };
+      file =
+        secret: key:
+        secrets.pathOf {
+          app = name;
+          inherit runtime secret key;
+        };
+      ref = secret: key: {
+        secret = secrets.secretName name secret;
+        inherit key;
+      };
+    };
+  # An app's settings with the lab-wide ones its entry takes filled in, when
+  # its caller didn't (modules/apps/catalog.nix's settingsOf does, with the
+  # lab's): the defaults, so an entry's own sides can always read them.
+  withLab =
+    name: app:
+    app
+    // lib.filterAttrs (n: _: !(app ? ${n})) (
+      labOf name {
+        runtime = app.runtime or "native";
+        a = app;
+      }
+    );
+  # The fragments an entry maps the settings its app has to, for one side
+  # ("native" or "kubernetes"), each a function of the app's settings.
+  labFragments =
+    side: name: app:
+    lib.concatLists (
+      lib.mapAttrsToList (
+        s: m: lib.optional ((app.${s} or null) != null && m ? ${side}) (m.${side} app)
+      ) (entries.${name}.labSettings or { })
+    );
+  # An entry's Kubernetes side for an app (a chart's arguments, or an
+  # image's): the entry's own, with its lab-wide settings' fragments over
+  # it (modules/apps/catalog.nix puts yours, apps.<name>.kubernetes, over
+  # both).
+  kubernetesOf =
+    name: app:
+    lib.foldl' lib.recursiveUpdate (entries.${name}.kubernetes app) (
+      labFragments "kubernetes" name app
+    );
+
   # Entries from a directory (each <name>.nix, or <name>/default.nix; names
   # starting with "_" are skipped, like apps/), or an attrset of entries
   # (each a set, a file, or a function, as nixlab's: called with what it
@@ -147,27 +205,29 @@ rec {
       opts = entries.${name}.settings or { };
       own = lib.filterAttrs (n: v: opts ? ${n} && v != null) app;
     in
-    # (An app that has them all already went through here: settingsOf's.)
-    if lib.all (n: (app.${n} or null) != null) (lib.attrNames opts) then
-      app
-    else
-      app
-      //
-        removeAttrs
-          (lib.evalModules {
-            prefix = [
-              "apps"
-              name
-            ];
-            modules = [
-              { options = opts; }
-              {
-                _file = "vars.nix";
-                config = own;
-              }
-            ];
-          }).config
-          [ "_module" ];
+    withLab name (
+      # (An app that has them all already went through here: settingsOf's.)
+      if lib.all (n: (app.${n} or null) != null) (lib.attrNames opts) then
+        app
+      else
+        app
+        //
+          removeAttrs
+            (lib.evalModules {
+              prefix = [
+                "apps"
+                name
+              ];
+              modules = [
+                { options = opts; }
+                {
+                  _file = "vars.nix";
+                  config = own;
+                }
+              ];
+            }).config
+            [ "_module" ]
+    );
 
   # Whether an app uses its entry's real Kubernetes side (a chart or an
   # image), given its settings. Always, unless the entry opts that side in
@@ -275,6 +335,13 @@ rec {
     {
       imports = [
         (priorities.deepDefault (entries.${name}.native.nixos a))
+      ]
+      # Its lab-wide settings, as its entry maps them: the entry's own
+      # defaults too, so yours (apps.<name>.native) win over them.
+      # (A fragment needing config, e.g. gated on its service being on,
+      # is a module of its own: imported as it is.)
+      ++ map (f: if lib.isFunction f then f else priorities.deepDefault f) (labFragments "native" name a)
+      ++ [
         ((entries.${name}.native.extra or (_: { })) a)
         (app.native or { })
       ];
@@ -525,7 +592,15 @@ rec {
   # on Kubernetes the Secret mounted in its pod, natively sops-nix's copy on
   # its node; root's, read with LoadCredential (or as root).
   secrets = rec {
-    of = app: entries.${app}.secrets or { };
+    # (With a first admin among its lab-wide settings, its password too:
+    # app-settings.nix secrets.firstAdmin.)
+    of =
+      app:
+      lib.optionalAttrs (entries.${app} ? labSettings.firstAdmin) appSettings.secrets.firstAdmin
+      // entries.${app}.secrets or { };
+    # The same, and what the lab-wide settings it has (resolved: labOf)
+    # bring where they depend on the lab (its mail's password).
+    withLabOf = app: settings: of app // appSettings.secretsOf settings;
     secretName = app: secret: "${app}-${secret}";
     valueName =
       app: secret: key:
@@ -554,9 +629,11 @@ rec {
         key,
       }:
       if runtime == "native" then "/run/secrets/${sopsName app secret key}" else "${dir secret}/${key}";
-    # app.secretFiles: each key's file, where the app runs.
-    filesOf =
-      app: runtime:
+    # app.secretFiles: each key's file, where the app runs (of its own
+    # Secrets, or of the ones given: withLabOf's).
+    filesOf = app: runtime: filesFrom app runtime (of app);
+    filesFrom =
+      app: runtime: given:
       lib.mapAttrs (
         secret: keys:
         lib.mapAttrs (
@@ -570,7 +647,7 @@ rec {
               ;
           }
         ) keys
-      ) (of app);
+      ) given;
   };
 
   # --- Versions: which side follows which -----------------------------------

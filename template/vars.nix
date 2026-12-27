@@ -6,7 +6,7 @@
   username = "youruser";
 
   # Timezone for all nodes (find yours with: timedatectl list-timezones)
-  timezone = "UTC";
+  timeZone = "UTC";
 
   # SSH public key for passwordless cluster access
   # Generate: ssh-keygen -t ed25519 -C "cluster" -f ~/.ssh/cluster
@@ -137,7 +137,7 @@
   #
   # offsite (NFS target only): also copy the whole backup store to S3 every
   # night, for a local + off-site setup. Uses the same S3 keys.
-  # Schedules are cron expressions in the nodes' time zone (timezone above),
+  # Schedules are cron expressions in the nodes' time zone (timeZone above),
   # except apps.schedule (per-app backups), which is in UTC.
   # ============================================================
   backups = {

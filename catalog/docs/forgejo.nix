@@ -5,7 +5,8 @@
 {
   firstSteps = [
     "`apps.forgejo.enable = true;` brings it up at `https://forgejo.<domain>`."
-    "Sign in as `nixlab`, an admin it makes for itself; its password is in `/var/lib/forgejo/nixlab-admin-password`. Sign-ups are closed unless single sign-on is on, which lets VPN users in."
-    "List repositories to mirror in `apps.forgejo.mirrors`: it creates and keeps them in sync hourly, owned by `nixlab`."
+    "Sign in as its first admin (the lab's `firstAdmin.name`, `nixlab` by default): get its password with `nixlab secrets get forgejo_admin_account_password`. Sign-ups follow the lab's `signups` (`\"closed\"` by default, or `\"open\"`: it has no invitations); closed, single sign-on still lets VPN users in."
+    "Its email is the lab's `mail` (password resets, notifications), its time zone the lab's `timeZone`: see [Settings for every app](../configuration.md#settings-for-every-app)."
+    "List repositories to mirror in `apps.forgejo.mirrors`: it creates and keeps them in sync hourly, owned by its first admin."
   ];
 }

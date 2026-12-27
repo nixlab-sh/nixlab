@@ -34,48 +34,65 @@ let
     native = "/var/lib/forgejo";
     kubernetes = "/data";
   };
-  # The admin account every mirror is owned by, "nixlab" (not a login for
-  # people: SSO users get their own, named after them). Its password is
-  # generated (secrets.admin-account below), made with `forgejo admin user
-  # create` at every start (idempotent: an existing one is left alone),
-  # same on both sides.
-  adminUser = "nixlab";
-  # Ensures the "nixlab" admin exists, with the generated password.
-  # Natively run after forgejo.service is up (not blocking it); on
-  # Kubernetes the same, in a sidecar next to the main container (both read
-  # and write the same SQLite file forgejo itself has open: the CLI and the
-  # server already do this together, as this unit already does natively).
+  # The admin account every mirror is owned by: the lab's first admin
+  # (firstAdmin, app.firstAdmin: "nixlab" by default, labSettings below;
+  # not a login for people: SSO users get their own, named after them). Its
+  # password is generated (the Secret forgejo-admin-account: the contract's,
+  # lib/catalog/app-settings.nix), made with `forgejo admin user create` at
+  # every start (idempotent: an existing one is left alone), same on both
+  # sides.
+  adminDefaults = {
+    name = "nixlab";
+    email = "nixlab@localhost";
+  };
+  # Ensures the admin exists, with the generated password. Natively run
+  # after forgejo.service is up (not blocking it); on Kubernetes the same,
+  # in a sidecar next to the main container (both read and write the same
+  # SQLite file forgejo itself has open: the CLI and the server already do
+  # this together, as this unit already does natively).
   adminScript =
-    { forgejo, passwordFile }:
+    {
+      forgejo,
+      admin,
+      passwordFile,
+    }:
+    let
+      user = lib.escapeShellArg admin.name;
+      email = lib.escapeShellArg (lib.defaultTo "${admin.name}@localhost" admin.email);
+    in
     ''
       admins=$(${forgejo} admin user list --admin)
-      if ! printf '%s\n' "$admins" | grep -qw ${adminUser}; then
-        ${forgejo} admin user create --admin --username ${adminUser} --email ${adminUser}@localhost \
+      if ! printf '%s\n' "$admins" | grep -qw ${user}; then
+        ${forgejo} admin user create --admin --username ${user} --email ${email} \
           --password "$(cat ${passwordFile})" --must-change-password=false
       fi
     '';
   # The mirrors: each missing one created through Forgejo's own API, owned
-  # by "nixlab" (an admin). Forgejo keeps them in sync itself, hourly.
+  # by its first admin (above). Forgejo keeps them in sync itself, hourly.
   mirrorsScript =
     {
       forgejo,
       api,
+      admin,
       passwordFile,
       mirrors,
     }:
+    let
+      user = lib.escapeShellArg admin.name;
+    in
     lib.optionalString (mirrors != [ ]) ''
       name="mirrors-$(date +%s)"
-      token=$(${forgejo} admin user generate-access-token --username ${adminUser} \
+      token=$(${forgejo} admin user generate-access-token --username ${user} \
         --token-name "$name" --scopes write:repository,read:user --raw)
 
       for url in ${lib.escapeShellArgs mirrors}; do
         repo=$(basename "$url" .git)
-        if curl -sf -H "Authorization: token $token" ${api}/repos/${adminUser}/"$repo" >/dev/null; then
+        if curl -sf -H "Authorization: token $token" ${api}/repos/${user}/"$repo" >/dev/null; then
           continue
         fi
-        echo "Mirroring $url as ${adminUser}/$repo"
-        jq -n --arg url "$url" --arg repo "$repo" \
-          '{clone_addr: $url, repo_name: $repo, repo_owner: "${adminUser}", mirror: true, mirror_interval: "8h0m0s", service: "git"}' \
+        echo "Mirroring $url as "${user}"/$repo"
+        jq -n --arg url "$url" --arg repo "$repo" --arg owner ${user} \
+          '{clone_addr: $url, repo_name: $repo, repo_owner: $owner, mirror: true, mirror_interval: "8h0m0s", service: "git"}' \
           | curl -sf -X POST -H "Authorization: token $token" -H "Content-Type: application/json" \
               -d @- ${api}/repos/migrate >/dev/null \
           || echo "Couldn't mirror $url yet (no internet?): next hour"
@@ -83,10 +100,10 @@ let
       # Tokens are made per run: keep only this one (token management
       # takes the account's password).
       pw=$(cat ${passwordFile})
-      curl -sf -u "${adminUser}:$pw" ${api}/users/${adminUser}/tokens \
+      curl -sf -u ${user}":$pw" ${api}/users/${user}/tokens \
         | jq -r '.[] | select(.name | startswith("mirrors-")) | .name' \
         | while read -r old; do
-            [ "$old" = "$name" ] || curl -sf -X DELETE -u "${adminUser}:$pw" ${api}/users/${adminUser}/tokens/"$old" >/dev/null
+            [ "$old" = "$name" ] || curl -sf -X DELETE -u ${user}":$pw" ${api}/users/${user}/tokens/"$old" >/dev/null
           done
     '';
   # Single sign-on: the login source "VPN" against Dex, added or updated
@@ -110,6 +127,30 @@ let
         ${forgejo} admin auth add-oauth "$@"
       fi
     '';
+  # Its sign-ups (labSettings.signups below): closed, unless through single
+  # sign-on when it's on; or open.
+  serviceOf =
+    app:
+    let
+      closed = app.signups == "closed";
+      sso = (app.sso or null) != null;
+    in
+    {
+      DISABLE_REGISTRATION = closed && !sso;
+      ALLOW_ONLY_EXTERNAL_REGISTRATION = closed && sso;
+    };
+  # Its mailer (labSettings.mail below), but the password: STARTTLS, or TLS
+  # from the first byte on port 465.
+  mailerOf =
+    mail:
+    {
+      ENABLED = true;
+      PROTOCOL = if mail.port == 465 then "smtps" else "smtp+starttls";
+      SMTP_ADDR = mail.host;
+      SMTP_PORT = mail.port;
+      FROM = mail.from;
+    }
+    // lib.optionalAttrs (mail.user != null) { USER = mail.user; };
   # The Secret <app>-<secret> nixlab's secrets make (docs/adding-charts.md):
   # a chart reads it itself, and this entry's own sidecar the same way.
   secretName = secret: "forgejo-${secret}";
@@ -138,16 +179,60 @@ in
     # VPN users get an account when they first sign in through it.
     sso.redirectPaths = [ "/user/oauth2/VPN/callback" ];
   };
-  # The account "nixlab"'s password (the mirrors', and SQL CLI admin's):
-  # generated (the Secret forgejo-admin-account, the value
-  # forgejo_admin_account_password).
-  secrets.admin-account.password.generate = 24;
+  # The lab-wide settings it takes (docs/configuration.md, "Settings for
+  # every app"), the same on both sides (natively its NixOS module's
+  # settings, on Kubernetes the chart's gitea.config):
+  #   signups     "closed": no sign-ups (its admin makes accounts); with
+  #               single sign-on, VPN users still get one through it (only
+  #               through it). "open": anyone. (No invitations.)
+  #   mail        its mailer; the password, with a user, a file natively
+  #               (the module's own secrets, LoadCredential), from the
+  #               Secret forgejo-mail through the environment on Kubernetes
+  #   timeZone    the time zone its pages show times in
+  #   firstAdmin  the admin owning the mirrors (adminDefaults above),
+  #               its password the Secret forgejo-admin-account (the
+  #               value forgejo_admin_account_password)
+  labSettings = {
+    signups = {
+      can = [
+        "closed"
+        "open"
+      ];
+      native = app: { services.forgejo.settings.service = serviceOf app; };
+      kubernetes = app: { values.gitea.config.service = serviceOf app; };
+    };
+    mail = {
+      native = app: {
+        services.forgejo = {
+          settings.mailer = mailerOf app.mail;
+          secrets = lib.optionalAttrs (app.mail.user != null) { mailer.PASSWD = app.mail.passwordFile; };
+        };
+      };
+      kubernetes = app: {
+        values.gitea = {
+          config.mailer = mailerOf app.mail;
+          additionalConfigFromEnvs = lib.optional (app.mail.user != null) {
+            name = "FORGEJO__MAILER__PASSWD";
+            valueFrom.secretKeyRef = {
+              name = app.mail.passwordRef.secret;
+              inherit (app.mail.passwordRef) key;
+            };
+          };
+        };
+      };
+    };
+    timeZone = {
+      native = app: { services.forgejo.settings.time.DEFAULT_UI_LOCATION = app.timeZone; };
+      kubernetes = app: { values.gitea.config.time.DEFAULT_UI_LOCATION = app.timeZone; };
+    };
+    firstAdmin.defaults = adminDefaults;
+  };
   settings = {
     mirrors = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];
       example = [ "https://github.com/nixlab-sh/nixlab" ];
-      description = ''Repositories to keep mirrored, as clone URLs. They're owned by the account "nixlab", whose password is `nixlab secrets get forgejo_admin_account_password`.'';
+      description = ''Repositories to keep mirrored, as clone URLs. They're owned by its first admin (firstAdmin, "nixlab" by default), whose password is `nixlab secrets get forgejo_admin_account_password`.'';
     };
   };
   # Its data.
@@ -174,14 +259,7 @@ in
               # Git over HTTPS only: SSH would need its own port and route.
               DISABLE_SSH = true;
             };
-            # No sign-ups (the nixlab account, an admin, makes accounts);
-            # with single sign-on, VPN users still get one through it (only
-            # through it). To open them: apps.forgejo.native.services.forgejo
-            # .settings.service, both false.
-            service = {
-              DISABLE_REGISTRATION = sso == null;
-              ALLOW_ONLY_EXTERNAL_REGISTRATION = sso != null;
-            };
+            # (Sign-ups: labSettings.signups above.)
             session.COOKIE_SECURE = true;
           }
           // (
@@ -204,7 +282,7 @@ in
         };
       };
     # The admin account (above) and the mirrors: each missing one created
-    # through Forgejo's API, owned by "nixlab". Both units start once
+    # through Forgejo's API, owned by its first admin. Both units start once
     # Forgejo is ready (it's Type=notify: systemd starts them when it says
     # it's serving), and fail when their own work does; only a mirror that
     # can't be cloned (no internet) is left for the next run.
@@ -219,6 +297,7 @@ in
       let
         cfg = config.services.forgejo;
         inherit (app) mirrors;
+        admin = app.firstAdmin;
         sso = app.sso or null;
         forgejo = lib.getExe cfg.package;
         api = "http://127.0.0.1:3000/api/v1";
@@ -226,7 +305,7 @@ in
       in
       {
         systemd.services.forgejo-admin = {
-          description = "Make Forgejo's \"nixlab\" admin account";
+          description = "Make Forgejo's first admin account";
           after = [ "forgejo.service" ];
           requires = [ "forgejo.service" ];
           wantedBy = [ "multi-user.target" ];
@@ -244,11 +323,11 @@ in
             Type = "oneshot";
             User = cfg.user;
             Group = cfg.group;
-            LoadCredential = "admin-password:${app.secretFiles.admin-account.password}";
+            LoadCredential = "admin-password:${admin.passwordFile}";
           };
           script = ''
             set -euo pipefail
-            ${adminScript { inherit forgejo passwordFile; }}
+            ${adminScript { inherit forgejo admin passwordFile; }}
           '';
         };
         systemd.services.forgejo-mirrors = lib.mkIf (mirrors != [ ]) {
@@ -278,7 +357,7 @@ in
             Type = "oneshot";
             User = cfg.user;
             Group = cfg.group;
-            LoadCredential = "admin-password:${app.secretFiles.admin-account.password}";
+            LoadCredential = "admin-password:${admin.passwordFile}";
           };
           script = ''
             set -euo pipefail
@@ -286,6 +365,7 @@ in
               inherit
                 forgejo
                 api
+                admin
                 mirrors
                 passwordFile
                 ;
@@ -359,6 +439,7 @@ in
     let
       sso = app.sso or null;
       inherit (app) mirrors;
+      admin = app.firstAdmin;
       forgejo = "forgejo";
       api = "http://127.0.0.1:${toString port}/api/v1";
       passwordFile = "${secretDir "admin-account"}/password";
@@ -370,11 +451,12 @@ in
         base=http://127.0.0.1:${toString port}
         while true; do
           if curl -fsS "$base/api/healthz" >/dev/null 2>&1; then
-            ${adminScript { inherit forgejo passwordFile; }}
+            ${adminScript { inherit forgejo admin passwordFile; }}
             ${mirrorsScript {
               inherit
                 forgejo
                 api
+                admin
                 mirrors
                 passwordFile
                 ;
@@ -419,10 +501,6 @@ in
             ROOT_URL = "https://${app.host}/";
             HTTP_PORT = port;
             DISABLE_SSH = true;
-          };
-          service = {
-            DISABLE_REGISTRATION = sso == null;
-            ALLOW_ONLY_EXTERNAL_REGISTRATION = sso != null;
           };
           session.COOKIE_SECURE = true;
           security.INSTALL_LOCK = true;

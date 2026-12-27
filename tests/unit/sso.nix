@@ -410,7 +410,11 @@ in
       unit = name: u: (system name).systemd.services.${u};
       oneshot = unit "forgejo" "forgejo-sso";
       # (The entries' own settings, before the module system.)
-      forgejoSettings = (c.entries.forgejo.native.nixos (settings "forgejo")).services.forgejo.settings;
+      # (Its sign-ups are its lab-wide signups' mapping: labSettings.)
+      forgejoSettings =
+        (lib.recursiveUpdate (c.entries.forgejo.native.nixos (settings "forgejo")) (
+          c.entries.forgejo.labSettings.signups.native (settings "forgejo")
+        )).services.forgejo.settings;
       vaultwarden =
         (c.entries.vaultwarden.native.nixos (settings "vaultwarden")).services.vaultwarden.config;
       cloudflareOverrides = lib.recursiveUpdate overrides { cloudflare.enable = true; };

@@ -33,7 +33,8 @@ let
     # first which database to use.
     UPTIME_KUMA_DB_TYPE = "sqlite";
   };
-  # Its admin account, "admin", with the generated password: Uptime Kuma
+  # Its admin account (the lab's first admin, app.firstAdmin: "admin" by
+  # default), with the generated password: Uptime Kuma
   # has no setting for it, and until it has an account its page lets anyone
   # who reaches it make the admin. So at its first start it runs on
   # localhost only (nobody else reaches it), the account is made through its
@@ -44,6 +45,7 @@ let
   createAdmin = ''
     const { io } = require("socket.io-client");
     const password = require("fs").readFileSync(process.env.ADMIN_PASSWORD_FILE, "utf8").trim();
+    const name = process.env.ADMIN_NAME;
     // Its port as Uptime Kuma reads it (a value that isn't a number skipped).
     const port = [process.env.UPTIME_KUMA_PORT, process.env.PORT, 3001]
       .map((p) => parseInt(p))
@@ -83,9 +85,9 @@ let
           if (!need) return done(0, "an admin account is there already");
           if (setupSent) return done(1, "the account wasn't made");
           setupSent = true;
-          socket.timeout(60000).emit("setup", "admin", password, (err, res) => {
+          socket.timeout(60000).emit("setup", name, password, (err, res) => {
             if (err) return done(1, "no answer to its setup");
-            res.ok ? done(0, "made the account \"admin\"") : done(1, "the account wasn't made: " + res.msg);
+            res.ok ? done(0, "made the account \"" + name + "\"") : done(1, "the account wasn't made: " + res.msg);
           });
         });
       socket.once("connect", ask);
@@ -97,6 +99,7 @@ let
       server,
       node,
       appDir,
+      name,
       passwordFile,
     }:
     ''
@@ -108,7 +111,7 @@ let
       HOST=127.0.0.1 UPTIME_KUMA_HOST=127.0.0.1 ${server} &
       pid=$!
       rc=0
-      ADMIN_PASSWORD_FILE=${passwordFile} ${node} -e ${lib.escapeShellArg createAdmin} || rc=$?
+      ADMIN_NAME=${lib.escapeShellArg name} ADMIN_PASSWORD_FILE=${passwordFile} ${node} -e ${lib.escapeShellArg createAdmin} || rc=$?
       kill "$pid" 2>/dev/null || true
       wait "$pid" || true
       if [ "$rc" -eq 0 ]; then : > "$mark"; fi
@@ -160,9 +163,20 @@ in
     # parity, both below (docs/catalog-entries.md, "Catalog tiers").
     tier = "popular";
   };
-  # The admin account's password: generated (the Secret
-  # uptime-kuma-admin-account, the value uptime_kuma_admin_account_password).
-  secrets.admin-account.password.generate = 24;
+  # The lab-wide settings it takes (docs/configuration.md, "Settings for
+  # every app"): sign-ups closed (it has none: one account), its time zone
+  # (TZ, on both sides), and its first admin (adminStep above), whose
+  # password is generated (the Secret uptime-kuma-admin-account, the value
+  # uptime_kuma_admin_account_password: the contract's,
+  # lib/catalog/app-settings.nix).
+  labSettings = {
+    signups.can = [ "closed" ];
+    timeZone = {
+      native = app: { services.uptime-kuma.settings.TZ = app.timeZone; };
+      kubernetes = app: { env.TZ = app.timeZone; };
+    };
+    firstAdmin.defaults.name = "admin";
+  };
   volumes.app-data = data;
   native = {
     inherit port;
@@ -186,12 +200,13 @@ in
         # uptime-kuma lags behind it.
         services.uptime-kuma.package = app.nativePackage pkgs;
         systemd.services.uptime-kuma.serviceConfig = {
-          LoadCredential = [ "admin-password:${app.secretFiles.admin-account.password}" ];
+          LoadCredential = [ "admin-password:${app.firstAdmin.passwordFile}" ];
           ExecStartPre = [
             "${pkgs.writeShellScript "uptime-kuma-admin" (adminStep {
               server = "${cfg.package}/bin/uptime-kuma-server";
               node = "${pkgs.nodejs}/bin/node";
               appDir = "${cfg.package}/lib/node_modules/uptime-kuma";
+              inherit (app.firstAdmin) name;
               passwordFile = ''"$CREDENTIALS_DIRECTORY/admin-password"'';
             })}"
           ];
@@ -209,7 +224,7 @@ in
       env = settings // {
         DATA_DIR = "/app/data/";
       };
-      passwordFile = app.secretFiles.admin-account.password;
+      inherit (app.firstAdmin) passwordFile;
       noPrivileges = {
         allowPrivilegeEscalation = false;
         capabilities.drop = [ "ALL" ];
@@ -251,6 +266,7 @@ in
               server = "node server/server.js";
               node = "node";
               appDir = "/app";
+              inherit (app.firstAdmin) name;
               inherit passwordFile;
             })
           ];

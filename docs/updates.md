@@ -80,7 +80,7 @@ To run the CI job now: Actions → **Weekly updates** → Run workflow.
 
 Every node runs NixOS' `system.autoUpgrade` against `main` of `gitRepository`: it builds its own configuration from the repo and switches to it. It runs **one node at a time**, masters first: the first at `autoUpgrade.time` (default 03:30), then each next node `autoUpgrade.spacingMinutes` (15) later, so the cluster never loses several nodes at once.
 
-A node **reboots only when its kernel or initrd changed**, and only inside `autoUpgrade.rebootWindow` (03:00–06:00, in the nodes' local time, `timezone`). [Backups](./backups.md) run before it by default, at 02:00 in the same time zone; if you move `backups.schedule`, keep it out of the window. Longhorn keeps every volume on 3 replicas, so one node rebooting doesn't take data offline.
+A node **reboots only when its kernel or initrd changed**, and only inside `autoUpgrade.rebootWindow` (03:00–06:00, in the nodes' local time, `timeZone`). [Backups](./backups.md) run before it by default, at 02:00 in the same time zone; if you move `backups.schedule`, keep it out of the window. Longhorn keeps every volume on 3 replicas, so one node rebooting doesn't take data offline.
 
 ```nix
 # vars.nix

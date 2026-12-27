@@ -30,7 +30,8 @@ let
     kubernetes = "/cache";
     backup = false;
   };
-  # Its admin account, "admin", with the generated password: Jellyfin's
+  # Its admin account (the lab's first admin, app.firstAdmin: "admin" by
+  # default), with the generated password: Jellyfin's
   # setup wizard lets anyone who reaches it first make the admin and finish
   # it (there's no setting to close it ahead of time). So at its first
   # start it listens on localhost only (nobody else reaches it: its own
@@ -46,6 +47,7 @@ let
       command, # argv to run the server itself
       dataDir, # its data (the mark goes next to it)
       configDir, # where its network.xml goes
+      name, # the account's
       passwordFile,
     }:
     ''
@@ -95,7 +97,8 @@ let
       rc=1
       if [ "$up" = 1 ]; then
         password=$(cat ${passwordFile})
-        body=$(printf '{"Name":"admin","Password":"%s"}' "$password")
+        name=${lib.escapeShellArg name}
+        body=$(printf '{"Name":"%s","Password":"%s"}' "$name" "$password")
         # Its health path answers before its startup wizard's own
         # endpoints do (its user manager isn't initialized yet): a 503
         # here is retried, not given up on.
@@ -111,7 +114,7 @@ let
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
             -d "$body" "$base/Startup/User") || code=000
           if [ "$code" = 204 ]; then
-            echo 'jellyfin admin: made the account "admin"'
+            echo "jellyfin admin: made the account \"$name\""
             ok=1
             break
           elif [ "$code" = 403 ]; then
@@ -161,9 +164,27 @@ in
     # parity, both below (docs/catalog-entries.md, "Catalog tiers").
     tier = "popular";
   };
-  # The admin account's password: generated (the Secret
-  # jellyfin-admin-account, the value jellyfin_admin_account_password).
-  secrets.admin-account.password.generate = 24;
+  # The lab-wide settings it takes (docs/configuration.md, "Settings for
+  # every app"): sign-ups closed (it has none: an admin makes accounts),
+  # its time zone (TZ, on both sides), and its first admin (adminStep
+  # above), whose password is generated (the Secret jellyfin-admin-account,
+  # the value jellyfin_admin_account_password: the contract's,
+  # lib/catalog/app-settings.nix).
+  labSettings = {
+    signups.can = [ "closed" ];
+    timeZone = {
+      # (Only with the service on: a unit with nothing but an environment
+      # is refused, when apps.jellyfin.native turns it off.)
+      native =
+        app:
+        { config, lib, ... }:
+        lib.mkIf config.services.jellyfin.enable {
+          systemd.services.jellyfin.environment.TZ = lib.mkDefault app.timeZone;
+        };
+      kubernetes = app: { env.TZ = app.timeZone; };
+    };
+    firstAdmin.defaults.name = "admin";
+  };
   volumes = {
     var-lib-jellyfin = data;
     inherit cache;
@@ -194,7 +215,7 @@ in
           pkgs.coreutils
         ];
         systemd.services.jellyfin.serviceConfig = {
-          LoadCredential = [ "admin-password:${app.secretFiles.admin-account.password}" ];
+          LoadCredential = [ "admin-password:${app.firstAdmin.passwordFile}" ];
           ExecStartPre = [
             "${pkgs.writeShellScript "jellyfin-admin" (adminStep {
               command = [
@@ -209,6 +230,7 @@ in
                 cfg.logDir
               ];
               inherit (cfg) dataDir configDir;
+              inherit (app.firstAdmin) name;
               passwordFile = ''"$CREDENTIALS_DIRECTORY/admin-password"'';
             })}"
           ];
@@ -237,7 +259,7 @@ in
   #   };
   # or, simpler and less isolated, a host device (runs the pod privileged):
   #   apps.jellyfin.kubernetes = { node = "<hostname>"; devices = [ "/dev/dri/renderD128" ]; };
-  kubernetes = _: {
+  kubernetes = app: {
     image = images.jellyfin;
     runAsUser = 1000;
     container.securityContext.capabilities.drop = [ "ALL" ];
@@ -253,7 +275,7 @@ in
             command = [ "/jellyfin/jellyfin" ];
             dataDir = data.kubernetes;
             configDir = "${data.kubernetes}/config";
-            passwordFile = "/nixlab/secrets/admin-account/password";
+            inherit (app.firstAdmin) name passwordFile;
           })
         ];
         securityContext = {

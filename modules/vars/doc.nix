@@ -23,7 +23,7 @@ let
       intro = "Who you are on the nodes, which machines make up the lab, and how they're kept up to date.";
       settings = [
         "username"
-        "timezone"
+        "timeZone"
         "clusterSshKey"
         "profile"
         "nodes"
@@ -76,6 +76,9 @@ let
       intro = "The apps nixlab ships, and the App Catalog's (apps.<name>.enable). Your own go in apps/ (see Adding Apps).";
       settings = [
         "apps"
+        "mail"
+        "signups"
+        "firstAdmin"
         "sso"
         "statusPage"
         "auth"
@@ -115,6 +118,9 @@ let
     edge = "../services.md";
     gitops = "../architecture.md#kubernetes-deployment-gitops";
     sso = "../sso.md";
+    mail = "../configuration.md#settings-for-every-app";
+    signups = "../configuration.md#settings-for-every-app";
+    firstAdmin = "../configuration.md#settings-for-every-app";
     backups = "../backups.md";
     monitoring = "../monitoring.md";
     cleanup = "../troubleshooting.md#after-removing-an-app";
