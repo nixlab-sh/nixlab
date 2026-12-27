@@ -1,0 +1,13 @@
+kind: Under the hood
+body: |-
+  **The VPN is on nixlab's top-level evaluation too** (step F of
+  `docs/architecture-direction.md`): its settings, the native WireGuard
+  module and the VPN's pod on Kubernetes are deferred modules under
+  `nixlab.modules.<class>.vpn`, and nothing imports their files by name
+  any more. Nothing you write or deploy changes:
+    - its modules read the lab from the top-level configuration
+      (`nixlab.top`) instead of module arguments threaded in through
+      `specialArgs` (8 of the 9 they read; the settings' last one goes
+      with the settings evaluation);
+    - the pod stays at `modules/k8s/platform/vpn/`, listed by the
+      feature's folder (`modules/core/vpn/default.nix`).

@@ -41,12 +41,13 @@ let
   # node.nix's and nixidy.nix's real `imports`, called with just enough
   # (lazily, so nothing beyond `imports` is ever forced) to read that one
   # attribute. node.nix reaches lib/helpers/modules-in.nix directly (its
-  # own comment), so it needs no mock beyond the VPN/monitoring aspects
-  # and provider folders it already reads from disk; nixidy.nix's imports
-  # also touch `unfinished`/`catalogApps.modules`/`core.gitops`/
-  # `core.network`, mocked through `nixlab`. (DNS, SSO and the gateway are
-  # in neither: they're on the top-level evaluation, tests/unit/core-dns.nix,
-  # tests/unit/sso.nix and tests/unit/core-gateway.nix.)
+  # own comment), so it needs no mock beyond the monitoring aspect and
+  # the folders it already reads from disk; nixidy.nix's imports
+  # also touch `unfinished`/`catalogApps.modules`, mocked through
+  # `nixlab`. (DNS, SSO, the gateway, GitOps, the network stack and the
+  # VPN are in neither: they're on the top-level evaluation,
+  # tests/unit/core-dns.nix, tests/unit/sso.nix, tests/unit/core-gateway.nix,
+  # tests/unit/gitops.nix, tests/unit/network.nix and tests/unit/core-vpn.nix.)
   nodeImports =
     (import ../../modules/nixos/base/node.nix {
       inherit lib;

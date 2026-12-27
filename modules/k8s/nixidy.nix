@@ -94,37 +94,27 @@ in
     (lib.throwIf (unfinished != [ ]) (lib.concatStringsSep "\n" unfinished) { })
     # The shared nixlab.* options (healthchecks).
     ./interface.nix
-  ]
-  # The GitOps aspect's own nixidy modules (nixlab.core.gitops
-  # kubernetesModules): one line here, no engine listing of its own to
-  # keep in sync.
-  ++ gitops.kubernetesModules
-  ++ [
     ./native-apps.nix
     ./handover.nix
     # Isolation completed with the whole render (allowFrom by app, calls,
     # the automatic allows) and its report.
     ./isolation.nix
   ]
-  # The network aspect's own nixidy modules (nixlab.core.network
-  # kubernetesModules): one line here too.
-  ++ nixlab.core.network.kubernetesModules
   # Every platform/core/ feature (longhorn, metallb, secrets, edge,
   # backups, app-backups, monitoring, the UIs, ...), lexically sorted - no
   # hand list to keep in sync with platform/core/ (nixlab.modulesIn, the
   # same pattern as the provider folders below).
   ++ nixlab.modulesIn ./platform/core
   # (DNS's nixidy modules - its providers', ExternalDNS, Cloudflare DDNS -,
-  # single sign-on's standalone providers' and the gateway's dispatcher
-  # aren't here at all: all are on nixlab's top-level evaluation, whose
-  # nixidy modules the render gets alongside this one -
-  # lib/build/mk-nixlab.nix, docs/architecture-
-  # direction.md step F.)
+  # single sign-on's standalone providers', the gateway's dispatcher, the
+  # GitOps engines' controllers, the network stacks' apps and the VPN's
+  # pod aren't here at all: all are on nixlab's top-level evaluation,
+  # whose nixidy modules the render gets alongside this one -
+  # lib/build/mk-nixlab.nix, docs/architecture-direction.md step F.)
   ++ [
     ../core/tls/cert-manager.nix
     # The internal CA's certificate to download (https://ca.<domain>).
     ../core/tls/ca-page.nix
-    ./platform/vpn
   ]
   # Built-in optional apps (modules/k8s/apps/): status-page, auth today,
   # lexically sorted - no hand list to keep in sync with apps/.

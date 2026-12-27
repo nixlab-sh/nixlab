@@ -216,6 +216,80 @@ let
 
   users = vpnOf usersNative;
   bob = lib.findFirst (u: u.name == "bob") null users.users;
+  # the VPN's lower-level modules reach the lab only through the top-level
+  # evaluation (step F, after DNS's pilot): its settings (options.nix), the native WireGuard module (wireguard/) and the VPN's pod (modules/k8s/platform/vpn, which applies its own pieces and Dex's kubernetes.nix itself) are
+  # nixlab.modules.{vars,nixos,nixidy}.vpn there, and none of the
+  # files that used to import them (modules/nixos/base/node.nix,
+  # modules/k8s/nixidy.nix, modules/vars/options.nix) does any more - so
+  # removing them from the top-level evaluation would remove them
+  # everywhere, not leave a second way in.
+  top = (import ../../modules/core { inherit lib; }).top.config.nixlab;
+  underVpn =
+    p:
+    builtins.isPath p
+    && (
+      lib.hasPrefix (toString ../../modules/core/vpn) (toString p)
+      || lib.hasPrefix (toString ../../modules/k8s/platform/vpn) (toString p)
+    );
+  nodeImports =
+    (import ../../modules/nixos/base/node.nix {
+      inherit lib;
+      hostname = null;
+      userVars = null;
+      nodeVars = null;
+    }).imports;
+  nixidyImports =
+    (import ../../modules/k8s/nixidy.nix {
+      inherit lib;
+      vars = null;
+      config = { };
+      appsDir = null;
+      nixlab = {
+        modulesIn = import ../../lib/helpers/modules-in.nix { inherit lib; };
+        core = import ../../modules/core { inherit lib; };
+        unfinished = [ ];
+        catalogApps.modules = [ ];
+      };
+    }).imports;
+  topLevelChecks = [
+    (is
+      (
+        coreVpn.topLevelModules == [
+          ../../modules/core/vpn/options.nix
+          ../../modules/core/vpn/wireguard
+          ../../modules/k8s/platform/vpn
+        ]
+      )
+      "modules/core/vpn/default.nix's topLevelModules is exactly core/vpn/options.nix, core/vpn/wireguard, k8s/platform/vpn"
+    )
+  ]
+  ++
+    map
+      (
+        class:
+        is (
+          top.modules.${class} ? vpn
+        ) "the top-level evaluation has the VPN's ${class} modules (nixlab.modules.${class}.vpn)"
+      )
+      [
+        "vars"
+        "nixos"
+        "nixidy"
+      ]
+  ++ [
+    (is (!lib.any underVpn nodeImports)
+      "modules/nixos/base/node.nix imports none of the VPN's files (its NixOS modules come only through the top-level evaluation)"
+    )
+    (is (!lib.any underVpn nixidyImports)
+      "modules/k8s/nixidy.nix imports none of the VPN's files (its nixidy modules come only through the top-level evaluation)"
+    )
+    (is (
+      !lib.hasInfix "core/vpn" (builtins.readFile ../../modules/nixos/base/node.nix)
+      && !lib.hasInfix "platform/vpn" (builtins.readFile ../../modules/k8s/nixidy.nix)
+      && !lib.hasInfix "../core/vpn/options.nix" (builtins.readFile ../../modules/vars/options.nix)
+    ) "node.nix, nixidy.nix and modules/vars/options.nix don't name the VPN's files")
+  ];
+
 in
 {
   core-vpn = expect "core-vpn" (
@@ -374,5 +448,6 @@ in
       )
     ]
     ++ lib.concatLists (lib.mapAttrsToList parity pairs)
+    ++ topLevelChecks
   );
 }

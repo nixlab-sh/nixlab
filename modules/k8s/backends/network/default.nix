@@ -25,7 +25,7 @@ let
   # this directory, and network.stack's enum (network/options.nix) is
   # derived from these same keys. A stack's own nixidy app
   # (stacks/<stack>/<stack>-app.nix, e.g. cilium-app.nix) is picked up by
-  # kubernetesModules below, not part of its interface.
+  # topLevelModules below, not part of its interface.
   stacksDir = ./stacks;
   stackNames = lib.attrNames (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir stacksDir)
@@ -33,13 +33,19 @@ let
 in
 rec {
   stacks = lib.genAttrs stackNames (s: import (stacksDir + "/${s}/${s}.nix") { inherit lib; });
-  # Every stack's own nixidy app (stacks/<stack>/<stack>-app.nix, not every
-  # stack has one), stackNames' own lexical order: the whole network aspect
-  # for one evaluation, from here, so modules/k8s/nixidy.nix needs one line
-  # to import it, instead of re-deriving this same stacks listing itself
-  # (docs/architecture-direction.md, "One folder per feature"). No
-  # nixosModules: every stack is Kubernetes only.
-  kubernetesModules = lib.concatMap (
+  # The whole network aspect as modules of nixlab's top-level evaluation
+  # (modules/top-level.nix; docs/architecture-direction.md, step F): its
+  # setting (options.nix: nixlab.modules.vars.network) and every stack's
+  # own nixidy app (stacks/<stack>/<stack>-app.nix, not every stack has
+  # one, self-gated on vars.networkStack: nixlab.modules.nixidy.network),
+  # stackNames' own lexical order. Nothing else imports these files:
+  # nixidy.nix and modules/vars/options.nix each import their class's
+  # collected modules, whichever features they come from. No NixOS
+  # modules: every stack is Kubernetes only.
+  topLevelModules = [
+    ./options.nix
+  ]
+  ++ lib.concatMap (
     s:
     lib.optional (builtins.pathExists (stacksDir + "/${s}/${s}-app.nix")) (
       stacksDir + "/${s}/${s}-app.nix"

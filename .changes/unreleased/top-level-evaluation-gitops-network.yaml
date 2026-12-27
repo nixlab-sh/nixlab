@@ -1,0 +1,14 @@
+kind: Under the hood
+body: |-
+  **GitOps and the network stack are on nixlab's top-level evaluation
+  too**, after DNS, single sign-on and the gateway (step F of
+  `docs/architecture-direction.md`): their settings, the GitOps engines'
+  controllers (Argo CD, Flux) and Cilium's app are deferred modules under
+  `nixlab.modules.<class>.{gitops,network}`, and nothing imports their
+  files by name any more. Nothing you write or deploy changes:
+    - their modules read the lab from the top-level configuration
+      (`nixlab.top`) instead of module arguments threaded in through
+      `extraSpecialArgs` (GitOps: 4 of the 5 they read; the network: 1
+      of 2; the settings' last one goes with the settings evaluation);
+    - `modules/k8s/nixidy.nix` and `modules/vars/options.nix` no longer
+      name either feature's files.

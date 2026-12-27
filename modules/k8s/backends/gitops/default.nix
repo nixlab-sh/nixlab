@@ -5,7 +5,9 @@
 #   tier             "core" (gitops.engine's default; exactly one) or
 #                    "standard" (docs/catalog-entries.md, "Catalog
 #                    tiers"). New engines default to "standard"
-#   module           the nixidy module for the controller (self-gated)
+#   module           its controller's file (<engine>/app.nix: a top-level
+#                    module contributing to nixlab.modules.nixidy.gitops,
+#                    self-gated)
 #   protect          obj -> annotations keeping the controller from deleting
 #                    it (PVCs, CRDs, namespaces)
 #   bootstrap        { pkgs, nixidyEnv, k8sVars } -> { name; description; path; script; }:
@@ -32,13 +34,18 @@ rec {
   engines = lib.genAttrs (lib.attrNames (
     lib.filterAttrs (_: type: type == "directory") (builtins.readDir ./.)
   )) (e: import (./. + "/${e}") { inherit lib; });
-  # Every engine's own nixidy module (app.nix, self-gated on vars.gitopsEngine),
-  # engines/'s own lexical order: the whole GitOps aspect for one evaluation,
-  # from here, so modules/k8s/nixidy.nix needs one line to import it, instead
-  # of re-deriving this same engines listing itself (docs/architecture-
-  # direction.md, "One folder per feature"). No nixosModules: every engine is
-  # Kubernetes only.
-  kubernetesModules = lib.concatMap (
+  # The whole GitOps aspect as modules of nixlab's top-level evaluation
+  # (modules/top-level.nix; docs/architecture-direction.md, step F): its
+  # settings (options.nix: nixlab.modules.vars.gitops) and every engine's
+  # own nixidy module (<engine>/app.nix, self-gated on vars.gitopsEngine:
+  # nixlab.modules.nixidy.gitops), engines/'s own lexical order. Nothing
+  # else imports these files: nixidy.nix and modules/vars/options.nix each
+  # import their class's collected modules, whichever features they come
+  # from. No NixOS modules: every engine is Kubernetes only.
+  topLevelModules = [
+    ./options.nix
+  ]
+  ++ lib.concatMap (
     e: lib.optional (builtins.pathExists (./. + "/${e}/app.nix")) (./. + "/${e}/app.nix")
   ) (lib.attrNames engines);
   interface = [

@@ -59,11 +59,21 @@ rec {
     kubernetes = import ./kubernetes.nix { inherit lib; };
     native = import ./native.nix { inherit lib; };
   };
-  # The native WireGuard module (vars.nix kubernetes.enable = false): one
-  # line for modules/nixos/base/node.nix, no provider listing of its own
-  # to keep in sync (the VPN has only the one native implementation;
-  # unlike core/dns's providers, it isn't selectable).
-  nixosModules = [ ./wireguard ];
+  # The whole VPN aspect as modules of nixlab's top-level evaluation
+  # (modules/top-level.nix; docs/architecture-direction.md, step F): its
+  # settings (options.nix: nixlab.modules.vars.vpn), the native WireGuard
+  # module (./wireguard: nixlab.modules.nixos.vpn; the one native
+  # implementation, not selectable, so no provider listing of its own) and
+  # the VPN's pod (modules/k8s/platform/vpn: nixlab.modules.nixidy.vpn,
+  # which applies its own pieces - and the embedded single sign-on
+  # provider's kubernetes.nix, Dex's - itself). Nothing else imports these
+  # files: node.nix, nixidy.nix and modules/vars/options.nix each import
+  # their class's collected modules, whichever features they come from.
+  topLevelModules = [
+    ./options.nix
+    ./wireguard
+    ../../k8s/platform/vpn
+  ];
   interface = [
     "name"
     "enable"

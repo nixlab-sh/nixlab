@@ -173,7 +173,8 @@ in
   # engine's (gitops.enable, gitops.engine, gitops.ui) and the network
   # stack's (network.stack) are the same, under modules/k8s/backends/
   # (Kubernetes backends, not core services). The features already on
-  # nixlab's top-level evaluation (DNS, single sign-on and the gateway so far: modules/top-level.nix,
+  # nixlab's top-level evaluation (DNS, single sign-on, the gateway, GitOps,
+  # the network stack and the VPN so far: modules/top-level.nix,
   # docs/architecture-direction.md step F) aren't named here at all: their
   # settings come with every feature's vars modules
   # (nixlab.core.top's nixlab.modules.vars), the rest by their file until
@@ -182,9 +183,6 @@ in
     ../core/backups/options.nix
     ../core/monitoring/options.nix
     ../core/storage/options.nix
-    ../core/vpn/options.nix
-    ../k8s/backends/gitops/options.nix
-    ../k8s/backends/network/options.nix
   ]
   ++ lib.attrValues nixlab.core.top.config.nixlab.modules.vars;
   options = {
@@ -438,10 +436,10 @@ in
           };
     };
     # vpn.enable, vpn.node, vpn.address, vpn.subnet and vpn.groups: the
-    # VPN's own settings, declared in modules/core/vpn/options.nix
-    # (imported above), not here.
-    # The VPN's devices are their people's (users.<name>.vpn): declared
-    # with the users, modules/users/ (their contract: lib/catalog/users.nix).
+    # VPN's own settings, declared in modules/core/vpn/options.nix (a
+    # module of the top-level evaluation), not here. The VPN's devices are
+    # their people's (users.<name>.vpn): declared with the users,
+    # modules/users/ (their contract: lib/catalog/users.nix).
 
     lan = section "Your home network." {
       subnet = str "The LAN, e.g. for the VPN's \"family\" group." "192.168.1.0/24";

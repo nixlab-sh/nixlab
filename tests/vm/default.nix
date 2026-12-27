@@ -180,6 +180,11 @@ in
   vm-nas-app = callTest ./nas-app.nix { };
   vm-no-kubernetes-multi = callTest ./no-kubernetes-multi.nix { };
   vm-exposure = callTest ./exposure.nix { };
+  # External routes (vars.nix routes): a server outside the lab behind the
+  # gateway, on Kubernetes and natively (tests/vm/routes.nix,
+  # tests/vm/routes-native.nix).
+  vm-routes = callTest ./routes.nix { };
+  vm-routes-native = callTest ./routes-native.nix { };
   vm-native-app = callTest ./native-app.nix { };
   # A catalog app as a NixOS image on k3s: real systemd in an unprivileged
   # pod (tests/vm/nixos-images.nix).

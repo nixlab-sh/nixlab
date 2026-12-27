@@ -13,7 +13,9 @@
   coreInputs,
   coreParity,
   expect,
+  hostRefused,
   is,
+  k8sVars,
   labs,
   lib,
   master,
@@ -395,6 +397,172 @@ let
       ];
     };
   gw = twins gwLab;
+  # External routes (vars.nix routes, modules/core/gateway/routes.nix):
+  # services outside the lab, on both gateways: a lan one, a public one
+  # behind the login, a VPN-only one for the family group.
+  outside = {
+    address = "192.168.1.50";
+    port = 8000;
+  };
+  routesLab = lib.recursiveUpdate variants.no-kubernetes-multi {
+    overrides = {
+      inherit (gwLab.overrides) auth;
+      routes = {
+        oldbox = outside;
+        photos = outside // {
+          port = 2342;
+          exposure = "public";
+          auth = true;
+        };
+        nas = outside // {
+          port = 5000;
+          exposure = "vpn";
+          vpnGroups = [ "family" ];
+        };
+      };
+    };
+  };
+  routes = twins routesLab;
+  # ...and, natively (Kubernetes' gateways refuse them: their meta.nix
+  # upstreamTls), ones that speak HTTPS: checked for their tlsServerName (a
+  # lan and a VPN-only one), and one not checked at all.
+  httpsLab = lib.recursiveUpdate variants.no-kubernetes-multi {
+    overrides.routes = {
+      nas = outside // {
+        port = 5001;
+        scheme = "https";
+        tlsServerName = "nas.home.arpa";
+      };
+      files = outside // {
+        port = 5443;
+        scheme = "https";
+        tlsServerName = "nas.home.arpa";
+        exposure = "vpn";
+      };
+    };
+  };
+  httpsNative = mkTestLab (
+    lib.recursiveUpdate httpsLab {
+      overrides.routes.selfsigned = {
+        address = "oldbox.home.arpa";
+        port = 443;
+        scheme = "https";
+        insecureSkipVerify = true;
+      };
+    }
+  );
+  # The VPN pod's Caddyfile (Kubernetes).
+  vpnCaddyfile = lab: (object lab "wireguard" "ConfigMap" "wireguard-config").data.Caddyfile;
+  routeErrors = overrides: (k8sVars overrides).errors;
+  saysIn = text: lib.any (lib.hasInfix text);
+  withRoute =
+    extra:
+    lib.recursiveUpdate variants.no-kubernetes-multi {
+      overrides = {
+        routes.echo = outside;
+      }
+      // extra;
+    };
+  routeChecks = [
+    (is (
+      (routeOf (gwOf routes.native) (host "oldbox")).target == "192.168.1.50:8000"
+      &&
+        (routeOf (gwOf routes.kube) (host "oldbox")).target == net.serviceUrl {
+          name = "oldbox";
+          namespace = "oldbox";
+          port = 8000;
+        }
+    ) "an external route: natively Caddy proxies to its address; on Kubernetes to its Service")
+    (is
+      (
+        !((object routes.kube "oldbox" "Service" "oldbox").spec ? selector)
+        &&
+          (object routes.kube "oldbox" "EndpointSlice" "oldbox-external").endpoints == [
+            {
+              addresses = [ "192.168.1.50" ];
+              conditions.ready = true;
+            }
+          ]
+        && (lib.head (object routes.kube "oldbox" "EndpointSlice" "oldbox-external").ports).port == 8000
+        && object routes.kube "oldbox" "HTTPRoute" "oldbox" != null
+      )
+      "on Kubernetes: a Service without a selector, an EndpointSlice at the outside address, an HTTPRoute"
+    )
+    (is (
+      (routeOf (gwOf routes.native) (host "photos")).exposure == "public"
+      && lib.elem (host "photos") (gwOf routes.native).login.protects
+      && lib.elem (host "photos") (gwOf routes.kube).login.protects
+      && lib.elem (host "photos") (gwOf routes.kube).publicHosts
+      && (routeOf (gwOf routes.native) (host "nas")).exposure == "vpn"
+      && (routeOf (gwOf routes.native) (host "oldbox")).exposure == "lan"
+    ) "an external route's exposure, vpnGroups and login, as an app's (both sides)")
+    (is (lib.hasInfix
+      "reverse_proxy ${
+        net.serviceUrl {
+          name = "nas";
+          namespace = "nas";
+          port = 5000;
+        }
+      } {"
+      (vpnCaddyfile routes.kube)
+    ) "on Kubernetes the VPN's Caddy serves a VPN-only route, to its Service")
+    (is
+      (
+        coreGateway.nativeMeta.upstreamTls
+        && lib.all (
+          p:
+          coreGateway.providers.${p}.upstreamTls
+          || saysIn "is served natively only for now" (routeErrors {
+            gateway.implementation = p;
+            routes.oldbox = outside // {
+              scheme = "https";
+              tlsServerName = "oldbox.home.arpa";
+            };
+          })
+        ) (lib.attrNames coreGateway.providers)
+      )
+      "scheme = \"https\": natively served (Caddy), refused on a Kubernetes gateway whose meta.nix says it can't (upstreamTls)"
+    )
+    (is
+      (
+        let
+          v = vhosts httpsNative;
+        in
+        lib.hasInfix "reverse_proxy https://192.168.1.50:5001 {" v.${host "nas"}.extraConfig
+        && lib.hasInfix "tls_server_name nas.home.arpa" v.${host "nas"}.extraConfig
+        && !(lib.hasInfix "tls_insecure_skip_verify" v.${host "nas"}.extraConfig)
+        && lib.hasInfix "reverse_proxy https://oldbox.home.arpa:443 {" v.${host "selfsigned"}.extraConfig
+        && lib.hasInfix "tls_insecure_skip_verify" v.${host "selfsigned"}.extraConfig
+        && !(lib.hasInfix "transport" (vhosts routes.native).${host "oldbox"}.extraConfig)
+      )
+      "scheme = \"https\" natively: checked for its tlsServerName, skipped only with insecureSkipVerify"
+    )
+    # Refused, each saying what to do.
+    (is (saysIn "That's the \"move it over\" step" (routeErrors {
+      apps.vaultwarden.enable = true;
+      routes.vaultwarden = outside;
+    })) "a route and a catalog app of the same name: refused, as the \"move it over\" step")
+    (is (
+      refused (withRoute {
+        kubernetes.enable = true;
+      })
+      && hostRefused (master (mkTestLab (withRoute { })))
+    ) "a route and your own app at the same name: refused, on Kubernetes and natively")
+    (is (saysIn "takes an address" (routeErrors {
+      routes.oldbox = outside // {
+        address = "oldbox.home.arpa";
+      };
+    })) "on Kubernetes an external route's address is an address")
+    (is (saysIn "for an upstream that speaks HTTPS" (routeErrors {
+      routes.oldbox = outside // {
+        insecureSkipVerify = true;
+      };
+    })) "insecureSkipVerify without scheme = \"https\": refused")
+    (is (saysIn "nixlab's own namespaces" (routeErrors {
+      routes.monitoring = outside;
+    })) "a route named like one of nixlab's own namespaces: refused")
+    (is (routeErrors { routes.oldbox = outside; } == [ ]) "a plain route: no errors")
+  ];
   # ...and the catalog's apps on one machine (Vaultwarden VPN-only), without
   # Cloudflare: the internal CA on both sides.
   pairs = {
@@ -405,6 +573,9 @@ let
       native = labs.catalog;
       kube = catalogKube;
       ddns = false;
+    };
+    routes = routes // {
+      ddns = true;
     };
   };
 
@@ -702,9 +873,10 @@ let
           ../../modules/core/gateway/options.nix
           ../../modules/core/gateway/caddy
           ../../modules/core/gateway/dispatcher.nix
+          ../../modules/core/gateway/routes.nix
         ]
       )
-      "modules/core/gateway/default.nix's topLevelModules is exactly options.nix, caddy/, dispatcher.nix"
+      "modules/core/gateway/default.nix's topLevelModules is exactly options.nix, caddy/, dispatcher.nix, routes.nix"
     )
   ]
   ++
@@ -1013,6 +1185,7 @@ in
       ) "Kubernetes' gateway takes them")
     ]
     ++ kubeRendered "exposure" labs.exposure
+    ++ routeChecks
     ++ lib.concatLists (lib.mapAttrsToList parity pairs)
     ++ topLevelChecks
   );
@@ -1020,6 +1193,24 @@ in
   # The rules, served: Caddy with the routed app's site as nixlab renders
   # it (over plain HTTP, the apps answering with what reached them), asked
   # what Gateway API says each request gets.
+  # External routes' Caddy config (an https one's transport) as Caddy
+  # itself reads it: natively each site.
+  core-gateway-routes-caddy =
+    pkgs.runCommand "core-gateway-routes-caddy" { nativeBuildInputs = [ pkgs.caddy ]; }
+      ''
+        export HOME=$TMPDIR
+        for f in ${
+          lib.concatMapStringsSep " "
+            (h: pkgs.writeText "Caddyfile" "${h} {\n${(vhosts httpsNative).${h}.extraConfig}\n}\n")
+            [
+              (host "nas")
+              (host "selfsigned")
+            ]
+        }; do
+          caddy adapt --config "$f" --adapter caddyfile >/dev/null
+        done
+        touch $out
+      '';
   core-gateway-caddy =
     let
       site = lib.replaceStrings [ "tls internal" ] [ "" ] (vhosts gw.native).${routedHost}.extraConfig;

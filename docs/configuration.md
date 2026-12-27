@@ -270,6 +270,10 @@ The gateway then only listens inside the cluster and gets each client's real add
 | `edge.domains` | `[ ]` | more domains served by the gateway, e.g. `[ "example.org" ]`; apps under them are public by default |
 | `edge.tcp` | `{ }` | raw TCP ports: `{ "22" = "my-ssh.my-ns.svc.cluster.local:2222"; }` |
 
+### `routes`
+
+Services that run outside the lab (an old Docker box, an LXC, a NAS's web UI), served by the gateway at `https://<name>.<domain>` with the lab's certificate, a DNS record, an exposure level and the login, like an app: `routes.paperless = { address = "192.168.1.50"; port = 8000; };`. Every field is in the [Settings Reference](./options/network.md#routes); how to use them while moving over, in [Keep your Docker box, put nixlab in front of it](./coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it).
+
 ---
 
 ## Platform layers and GitOps

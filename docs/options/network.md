@@ -146,3 +146,37 @@ The edge proxy: HAProxy in front of the gateway, sharing port 443 by TLS server 
   <br>*attribute set of string*, default `{ }`
 
 
+<a id="routes"></a>
+## `routes`
+
+Services that run outside the lab, served by its gateway at https://&lt;name&gt;.&lt;domain&gt; (HTTPS, a DNS name, an exposure level, the login), on Kubernetes or natively. More in the [guide](../coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it).
+
+<a id="routes.<name>.address"></a>
+- **`routes.<name>.address`**: Where it runs, outside the lab: an IPv4 address (on Kubernetes, only that), or natively a name too.
+  <br>*string*
+<a id="routes.<name>.auth"></a>
+- **`routes.<name>.auth`**: The login in front of it, as an app's auth = true (vars.nix auth: only auth.allowedEmails get in).
+  <br>*boolean*, default `false`
+<a id="routes.<name>.exposure"></a>
+- **`routes.<name>.exposure`**: Who can reach it, as an app's exposure: "public", "lan" (your LAN and the VPN) or "vpn" (only VPN users). Default: "public" for a host under one of edge.domains, else "lan".
+  <br>*null or one of "public", "lan", "vpn"*, default `null`
+<a id="routes.<name>.host"></a>
+- **`routes.<name>.host`**: Where it's reached (default &lt;name&gt;.&lt;domain&gt;).
+  <br>*null or string*, default `null`
+<a id="routes.<name>.insecureSkipVerify"></a>
+- **`routes.<name>.insecureSkipVerify`**: With scheme = "https": don't check its certificate at all (a self-signed one), natively only. Anyone between the gateway and it could read and change the traffic.
+  <br>*boolean*, default `false`
+<a id="routes.<name>.port"></a>
+- **`routes.<name>.port`**: The port it listens on there.
+  <br>*16 bit unsigned integer; between 0 and 65535 (both inclusive)*
+<a id="routes.<name>.scheme"></a>
+- **`routes.<name>.scheme`**: How the gateway talks to it: "http", or "https" (natively only for now, refused on Kubernetes: its certificate checked against the system's CAs, for tlsServerName).
+  <br>*one of "http", "https"*, default `"http"`
+<a id="routes.<name>.tlsServerName"></a>
+- **`routes.<name>.tlsServerName`**: With scheme = "https": the name its certificate is for, when it isn't address.
+  <br>*null or string*, default `null`
+<a id="routes.<name>.vpnGroups"></a>
+- **`routes.<name>.vpnGroups`**: With exposure = "vpn": only the users of these VPN groups get in. Default: every VPN user.
+  <br>*null or (list of string)*, default `null`
+
+
