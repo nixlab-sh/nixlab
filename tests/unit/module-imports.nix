@@ -43,10 +43,11 @@ let
   # attribute. node.nix reaches lib/helpers/modules-in.nix directly (its
   # own comment), so it needs no mock beyond the VPN/monitoring aspects
   # and provider folders it already reads from disk; nixidy.nix's imports
-  # also touch `unfinished`/`catalogApps.modules`/`core.gitops`/
-  # `core.network`, mocked through `nixlab`. (DNS, SSO and the gateway are
-  # in neither: they're on the top-level evaluation, tests/unit/core-dns.nix,
-  # tests/unit/sso.nix and tests/unit/core-gateway.nix.)
+  # also touch `unfinished`/`catalogApps.modules`, mocked through
+  # `nixlab`. (DNS, SSO, the gateway, GitOps and the network stack
+  # are in neither: they're on the top-level evaluation,
+  # tests/unit/core-dns.nix, tests/unit/sso.nix, tests/unit/core-gateway.nix,
+  # tests/unit/gitops.nix and tests/unit/network.nix.)
   nodeImports =
     (import ../../modules/nixos/base/node.nix {
       inherit lib;
