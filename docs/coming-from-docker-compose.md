@@ -149,6 +149,10 @@ Your old reverse proxy's entry for it can go once the route answers; the box its
 
 When an app is ready to move, do it in one change to `vars.nix` and `apps/`: delete its route and turn on the app of the same name (from the catalog, or `nixlab.composeApp` from its compose file, as above), then copy its data over ([Data](#data)). nixlab refuses a route and an app with the same name, so the name can't point at both. Keep the container on the old box stopped, not deleted, until nixlab has backed the app up ([Cut-over and rollback](#cut-over-and-rollback)); rolling back is the route again.
 
+### Leaving again
+
+If nixlab turns out not to be for you after all, `nixlab eject` writes your lab out as a NixOS flake without nixlab: the same machines, your data where it is, your secrets still encrypted ([Leaving nixlab](./eject.md)). Apps you haven't moved yet never left the Docker box.
+
 ## A worked example
 
 Say this is what you're running today, two unrelated services in one compose file, as many homelabs keep them, behind a reverse proxy at `vault.example.com` and `bookmarks.example.com`:

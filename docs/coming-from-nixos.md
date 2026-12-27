@@ -70,6 +70,8 @@ A whole existing Caddyfile can go in as is with `services.caddy.extraConfig = bu
 | `secrets.yaml`, `secrets/k8s/` | Your secrets, encrypted with [sops](https://github.com/getsops/sops) and your [age key](./glossary.md#age-key). See [Secrets](./secrets.md). |
 | `pins/` | Images, charts and releases you pin yourself. |
 
+And if you want your own flake back: `nixlab eject` writes the lab out as a flake without nixlab, building the same machines from a copy of nixlab's source ([Leaving nixlab](./eject.md)).
+
 ## Bringing your own NixOS modules
 
 `mkFlake` takes your own modules next to nixlab's:

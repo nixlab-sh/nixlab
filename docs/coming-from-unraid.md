@@ -58,6 +58,8 @@ Same as [Coming From Docker Compose: Proxy and DNS](./coming-from-docker-compose
 4. Keep the Unraid container stopped, not removed, until nixlab has backed the app up at least once (`nixlab status` shows it). Rolling back is pointing DNS at Unraid's address again and starting the container.
 5. Only then remove the container and its appdata folder. The array itself can keep running as a plain NAS for as long as you want - moving the apps off it doesn't require retiring it, see [above](#unraid-shares-as-nas-mounts).
 
+Leaving nixlab again later, altogether: `nixlab eject` writes your lab out as a NixOS flake without nixlab, your data and secrets where they are ([Leaving nixlab](./eject.md)).
+
 ## What isn't automatic yet
 
 Nothing here reads a template and proposes the catalog match or secrets for you - that's `nixlab import compose`, [planned on the roadmap](./roadmap.md#moving-to-nixlab-from-elsewhere) as for Docker Compose; a hand-written compose file from a template is exactly what it would eventually generate for you. No date is set for it yet; this page is the way to match apps until then. Each app's data, once matched, moves with [`nixlab import data`](./importing-data.md).
