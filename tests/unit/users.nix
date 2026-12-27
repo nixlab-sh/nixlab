@@ -100,7 +100,7 @@ let
     in
     {
       inherit settings;
-      args = (c.kubernetesArgs "jellyfin" settings).args;
+      inherit (c.kubernetesArgs "jellyfin" settings) args;
       errors = c.formErrors;
     };
   kube = kubeJellyfin { };
@@ -117,8 +117,8 @@ let
   };
   syncFor =
     names:
-    contract.sync (lib.genAttrs names person) {
-      state = "$PWD/state/.nixlab-users";
+    "nixlab_users_state=$PWD/state/.nixlab-users\n"
+    + contract.sync (lib.genAttrs names person) {
       create = ''echo "create $name" >> log'';
       enable = ''echo "enable $name" >> log'';
       disable = ''echo "disable $name" >> log'';
@@ -311,15 +311,14 @@ in
           firstAdmin.name = "alice";
           apps.jellyfin.enable = true;
         }).settingsOf
-          "jellyfin"
-          (typedVars (
-            lib.recursiveUpdate baseVars {
-              firstAdmin.name = "alice";
-              apps.jellyfin.enable = true;
-            }
-          )).apps.jellyfin
-      ).users.people
-        ? alice
+        "jellyfin"
+        (typedVars (
+          lib.recursiveUpdate baseVars {
+            firstAdmin.name = "alice";
+            apps.jellyfin.enable = true;
+          }
+        )).apps.jellyfin
+      ).users.people ? alice
     ) "a user named like an app's first admin isn't made twice (that account is the first admin's)")
   ];
 }

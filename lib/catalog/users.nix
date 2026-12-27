@@ -211,18 +211,21 @@ rec {
   # --- Accounts in apps without single sign-on ------------------------------
   #
   # An entry that makes an account for each user (labSettings.users,
-  # lib/catalog/app-settings.nix) gets app.users = { people; sync; }:
+  # lib/catalog/app-settings.nix: labSettings.users.steps = { create;
+  # enable ? ""; disable; }, shell, as data) gets app.users = { people;
+  # sync; }:
   #   people  { <name> = { email; displayName; groups; admin; passwordFile;
   #           passwordRef; secret; }; }: the users it makes accounts for
   #           (apps.<name>.users picks some), each with their first
   #           password, generated (the Secret <app>-user-<name>, key
   #           password; the value <app>_user_<name>_password: secretOf)
-  #   sync    { state; create; enable ? ""; disable; } -> its shell: for
-  #           each person, create (made if missing: never touching an
+  #   sync    its shell (a string: settings stay data), run after the
+  #           entry sets $nixlab_users_state (a file in the app's own data,
+  #           so backups and runtime switches carry it): for each person,
+  #           its steps' create (made if missing: never touching an
   #           account that exists), then enable (on again, and admin or
-  #           not); then, for every name in `state` (a file in the app's
-  #           own data, so backups and runtime switches carry it) no longer
-  #           among the people, disable - never a delete. Each step runs
+  #           not); then, for every name in the state no longer among the
+  #           people, disable - never a delete. Each step runs
   #           with $name, $email, $displayName, $admin ("true" or "false")
   #           and $passwordFile set (disable: $name only), and the shell
   #           the entry wrapped around it (its API's address, its admin's
@@ -241,7 +244,6 @@ rec {
   sync =
     people:
     {
-      state,
       create,
       enable ? "",
       disable,
@@ -251,7 +253,6 @@ rec {
       declared = lib.attrNames people;
     in
     ''
-      nixlab_users_state=${state}
       mkdir -p "$(dirname "$nixlab_users_state")"
       touch "$nixlab_users_state"
       ${lib.concatStrings (

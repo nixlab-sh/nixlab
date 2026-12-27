@@ -170,8 +170,8 @@ let
       u = attrs wgUsers.${d};
     in
     u.ssoUser or u.nextcloudUser or d;
-  people = builtins.foldl' (acc: p: acc // { ${p} = (acc.${p} or [ ]); }) (builtins.foldl' (
-    acc: d: acc // { ${personOf d} = (acc.${personOf d} or [ ]) ++ [ d ]; }
+  people = builtins.foldl' (acc: p: acc // { ${p} = acc.${p} or [ ]; }) (builtins.foldl' (
+    acc: d: acc // { ${personOf d} = acc.${personOf d} or [ ] ++ [ d ]; }
   ) { } (names wgUsers)) nasUsers;
   domain = if builtins.isString (v.domain or null) then v.domain else "example.org";
   # A device's settings, as Nix (the ones it had, but ssoUser).

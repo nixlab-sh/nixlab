@@ -321,7 +321,7 @@ rec {
     // lib.optionalAttrs (m ? users) {
       users = {
         people = peopleHere;
-        sync = people.sync peopleHere;
+        sync = people.sync peopleHere m.users.steps;
       };
     };
 
@@ -396,5 +396,8 @@ rec {
     ++
       lib.optional
         (m ? signups && !(lib.all (c: lib.elem c signupModes) can && lib.elem defaults.signups can))
-        "catalog/${name}.nix: labSettings.signups.can lists its sign-up modes, among ${lib.concatStringsSep ", " signupModes}, \"${defaults.signups}\" always";
+        "catalog/${name}.nix: labSettings.signups.can lists its sign-up modes, among ${lib.concatStringsSep ", " signupModes}, \"${defaults.signups}\" always"
+    ++
+      lib.optional (m ? users && !(m.users ? steps))
+        "catalog/${name}.nix: labSettings.users needs its steps (steps = { create; enable; disable; }: lib/catalog/users.nix)";
 }

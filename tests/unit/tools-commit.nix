@@ -211,12 +211,12 @@ in
         desc = "a file with changes of yours isn't swept into the commit: the others are, and it says so";
         succeed = ''
           echo "# mine" >> vars.nix
-          nixlab-add-wg-user carol > carol.out
+          nixlab-add-wg-user carol --user bob > carol.out
           grep -cF "vars.nix had changes of yours before this, so it isn't committed: review and commit it yourself" carol.out >/dev/null
           [ "$(git log -1 --format=%s)" = "VPN: add carol" ]
           [ "$(${files})" = "secrets.yaml secrets/k8s/wireguard-system/wireguard-secrets.yaml " ]
           ${pushed}
-          grep -c '^# mine$' vars.nix >/dev/null && grep -c '"carol" = {' vars.nix >/dev/null
+          grep -c '^# mine$' vars.nix >/dev/null && grep -cF '"bob".vpn."carol" = {' vars.nix >/dev/null
           ! git show HEAD:vars.nix | grep -c carol >/dev/null
         '';
       }
@@ -224,7 +224,7 @@ in
         desc = "...staged changes count too";
         succeed = ''
           git add vars.nix
-          nixlab-add-wg-user dave > dave.out
+          nixlab-add-wg-user dave --user bob > dave.out
           grep -cF "vars.nix had changes of yours before this" dave.out >/dev/null
           [ "$(git log -1 --format=%s)" = "VPN: add dave" ]
           ! git show HEAD:vars.nix | grep -c dave >/dev/null

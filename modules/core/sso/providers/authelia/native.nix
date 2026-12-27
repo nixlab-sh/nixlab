@@ -185,11 +185,6 @@
           '';
         };
 
-        # Its users file is read at its start: a user added or removed
-        # restarts it (the file's text, tokens instead of hashes, holds no
-        # secret).
-        systemd.services."authelia-${instance}".restartTriggers = [ usersYaml ];
-
         services.authelia.instances.${instance} = {
           enable = true;
           settings = {
@@ -244,6 +239,10 @@
         systemd.services."authelia-${instance}" = {
           after = [ "authelia-config.service" ];
           requires = [ "authelia-config.service" ];
+          # Its users file is read at its start: a user added or removed
+          # restarts it (the file's text, tokens instead of hashes, holds
+          # no secret).
+          restartTriggers = [ usersYaml ];
         };
       };
     };

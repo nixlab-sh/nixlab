@@ -90,7 +90,8 @@ in
   # tools image has no jq). users: derived.sso.users. A person is made if
   # missing (`person get` answers "No matching entries", exit 0, for
   # one that isn't there: its own CLI's only way to tell), then given its
-  # name, email and validity; a group is made if missing and given exactly
+  # name, email and validity; a group is made if missing (create, its
+  # refusal of one that exists ignored) and given exactly
   # its declared members (only groups some user names: one nobody names
   # any more keeps its members). Then every member of the marker group no
   # longer declared expires: never deleted.
@@ -104,8 +105,11 @@ in
       declared = lib.attrNames users;
     in
     ''
-      ${cli} group get ${marker} --output json 2>&1 | grep -q 'No matching entries' \
-        && ${cli} group create ${marker}
+      # Made if missing (`group get` has no "No matching entries" to tell
+      # by, unlike `person get`): one that exists already refuses, which
+      # is all this needs; the steps after it fail loud if it's still
+      # missing.
+      ${cli} group create ${marker} 2>/dev/null || true
       ${lib.concatStrings (
         lib.mapAttrsToList (id: u: ''
           if ${cli} person get ${q id} --output json 2>&1 | grep -q 'No matching entries'; then
@@ -117,8 +121,7 @@ in
         '') users
       )}
       ${lib.concatMapStrings (g: ''
-        ${cli} group get ${q g} --output json 2>&1 | grep -q 'No matching entries' \
-          && ${cli} group create ${q g}
+        ${cli} group create ${q g} 2>/dev/null || true
         ${cli} group set-members ${q g} ${lib.escapeShellArgs (membersOf g)}
       '') groups}
       # Persons made for users no longer declared: expired, never deleted.

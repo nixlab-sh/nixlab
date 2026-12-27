@@ -170,12 +170,20 @@ let
         fi
         sleep 2
       done
+      # Its health path answers before its user manager does (503 until
+      # then): signing in is retried, not given up on.
       token=""
       if [ "$up" = 1 ]; then
-        token=$(curl -fsS -X POST "$base/Users/AuthenticateByName" -H "Authorization: $client" \
-          -H 'Content-Type: application/json' \
-          -d "$(jq -n --arg u ${lib.escapeShellArg adminName} --arg p "$(cat ${adminPasswordFile})" '{Username: $u, Pw: $p}')" \
-          | jq -r '.AccessToken') || token=""
+        for _ in $(seq 1 90); do
+          token=$(curl -fsS -X POST "$base/Users/AuthenticateByName" -H "Authorization: $client" \
+            -H 'Content-Type: application/json' \
+            -d "$(jq -n --arg u ${lib.escapeShellArg adminName} --arg p "$(cat ${adminPasswordFile})" '{Username: $u, Pw: $p}')" \
+            2>/dev/null | jq -r '.AccessToken') || token=""
+          if [ -n "$token" ] && [ "$token" != null ]; then
+            break
+          fi
+          sleep 2
+        done
       fi
       if [ -z "$token" ] || [ "$token" = null ]; then
         echo "jellyfin users: couldn't sign in as its admin, nothing changed" >&2
@@ -191,30 +199,33 @@ let
         curl -fsS -X POST "$base/Users/$1/Policy" -H "Authorization: $auth" \
           -H 'Content-Type: application/json' -d "$p" >/dev/null
       }
-      ${users.sync {
-        inherit state;
-        create = ''
-          id=$(idOf "$name")
-          if [ -z "$id" ]; then
-            id=$(curl -fsS -X POST "$base/Users/New" -H "Authorization: $auth" \
-              -H 'Content-Type: application/json' \
-              -d "$(jq -n --arg n "$name" --arg p "$(cat "$passwordFile")" '{Name: $n, Password: $p}')" \
-              | jq -r '.Id')
-            echo "jellyfin users: made $name's account"
-          fi
-        '';
-        enable = ''
-          policy "$id" ".IsDisabled = false | .IsAdministrator = $admin"
-        '';
-        disable = ''
-          id=$(idOf "$name")
-          if [ -n "$id" ]; then
-            policy "$id" '.IsDisabled = true'
-            echo "jellyfin users: $name isn't a user any more: their account is disabled (not deleted)"
-          fi
-        '';
-      }}
+      nixlab_users_state=${state}
+      ${users.sync}
     '';
+  # Its own steps for each user (labSettings.users.steps, run by the
+  # contract's sync inside usersStep above, its shell functions there).
+  userSteps = {
+    create = ''
+      id=$(idOf "$name")
+      if [ -z "$id" ]; then
+        id=$(curl -fsS -X POST "$base/Users/New" -H "Authorization: $auth" \
+          -H 'Content-Type: application/json' \
+          -d "$(jq -n --arg n "$name" --arg p "$(cat "$passwordFile")" '{Name: $n, Password: $p}')" \
+          | jq -r '.Id')
+        echo "jellyfin users: made $name's account"
+      fi
+    '';
+    enable = ''
+      policy "$id" ".IsDisabled = false | .IsAdministrator = $admin"
+    '';
+    disable = ''
+      id=$(idOf "$name")
+      if [ -n "$id" ]; then
+        policy "$id" '.IsDisabled = true'
+        echo "jellyfin users: $name isn't a user any more: their account is disabled (not deleted)"
+      fi
+    '';
+  };
 in
 {
   # nixpkgs' own jellyfin is the source of truth now (fix moves the
@@ -264,6 +275,7 @@ in
     # An account for each of the lab's users (usersStep above), on both
     # sides.
     users = {
+      steps = userSteps;
       native =
         app:
         {
