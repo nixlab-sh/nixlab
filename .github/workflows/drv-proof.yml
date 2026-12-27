@@ -25,7 +25,7 @@ on:
         description: Head ref (branch, tag or commit) to evaluate
         required: true
       allowlist:
-        description: "Space-separated checks allowed to differ (default: the ones that copy the whole source tree)"
+        description: "Space-separated extra checks allowed to differ, on top of the ones that copy the whole source tree (always allowed)"
         required: false
 
 # A new push to the PR (or main merged into it) makes the running proof
@@ -131,15 +131,13 @@ jobs:
           # `../..`, not just the files each one actually tests). A pure
           # move changes that tree's hash even though none of them
           # actually behaves differently, so their drvPath legitimately
-          # differs on every move-only PR. The workflow_dispatch input
-          # overrides it outright, for a one-off run.
+          # differs on every move-only PR. The workflow_dispatch input adds
+          # to it, for a one-off run that accepts an explained difference
+          # (e.g. an option's description naming a moved file): replacing
+          # it would turn those whole-tree checks unexplained again.
           INPUT_ALLOWLIST: ${{ inputs.allowlist }}
         run: |
-          if [ -n "$INPUT_ALLOWLIST" ]; then
-            allowlist="$INPUT_ALLOWLIST"
-          else
-            allowlist=$(tr '\n' ' ' < allowlist.txt)
-          fi
+          allowlist="$(tr '\n' ' ' < allowlist.txt) $INPUT_ALLOWLIST"
           # Keep compare's own exit code (it's what fails this job on an
           # unexplained difference) even though it runs inside a pipe, and
           # even though a plain exit here would otherwise be short-circuited

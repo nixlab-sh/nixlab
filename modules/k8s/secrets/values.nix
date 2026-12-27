@@ -65,7 +65,11 @@ in
   backup_prune_s3_secret_access_key.external = "that prune key's secret access key";
   monitoring_telegram_bot_token.external = "your Telegram bot's token (@BotFather)";
   monitoring_discord_webhook_url.external = "your Discord channel's webhook URL";
-  monitoring_smtp_password.external = "the password of your SMTP account (email alerts)";
+  # The lab-wide mail's password (vars.nix's mail.user; mail.passwordSecret
+  # names it, mail_password by default): each app taking mail gets it in
+  # its own Secret too (lib/catalog/app-settings.nix), and monitoring's
+  # email alerts read the same value.
+  mail_password.external = "the password of your SMTP account (mail.user: the apps' email)";
   monitoring_webhook_url.external = "the URL alerts are POSTed to";
   monitoring_ntfy_url.external = "your ntfy topic's URL, e.g. https://ntfy.sh/<topic>";
   monitoring_deadmans_switch_url.external = "the URL pinged while monitoring works, e.g. a healthchecks.io check";

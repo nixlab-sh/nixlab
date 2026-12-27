@@ -101,7 +101,7 @@ let
       monitoring_telegram_bot_token: "test"
       telegram_proxy_secret: "test"
       monitoring_discord_webhook_url: "test"
-      monitoring_smtp_password: "test"
+      mail_password: "test"
       monitoring_webhook_url: "test"
       monitoring_ntfy_url: "test"
       monitoring_deadmans_switch_url: "test"

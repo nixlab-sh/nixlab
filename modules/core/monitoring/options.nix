@@ -116,13 +116,13 @@ in
           discord = section "A Discord channel (its webhook in the secrets)." {
             enable = enable "Send alerts there." false;
           };
-          email = section "Email." {
-            enable = enable "Send alerts there." false;
-            to = str "To this address." "";
-            from = str "From this address." "";
-            smarthost = str "Through this SMTP server, host:port." "";
-            username = str "Its login." "";
-          };
+          email =
+            section
+              "Email, through the lab-wide mail (vars.nix's mail: host, from, user; its password mail_password)."
+              {
+                enable = enable "Send alerts there." false;
+                to = str "To this address." "";
+              };
           webhook = section "A webhook (its URL in the secrets)." {
             enable = enable "Send alerts there." false;
           };
