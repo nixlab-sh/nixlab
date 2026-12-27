@@ -65,7 +65,7 @@ mkVmTest {
         memory = 4096;
         cores = 4;
         diskSize = 8192;
-        persist = 4096;
+        persist = 12288;
         # The same platform as vm-native-app's (tests/vm/preloads.nix usedBy).
         images = builtins.attrValues images.vm-native-app;
       })
