@@ -190,6 +190,7 @@ in
       {
         desc = "doctor --json: one object (version 1), nothing else on stdout: problems, fixable and findings (id, severity, message, fix, fixableBy)";
         succeed = ''
+          nixlab-doctor > doctor-text.txt 2>&1 || [ $? = 1 ]
           nixlab-doctor --json > doctor.json 2>err.json || [ $? = 1 ]
           jq -e . doctor.json >/dev/null
           [ "$(jq -r .version doctor.json)" = 1 ]
@@ -197,13 +198,20 @@ in
           jq -e '.findings | type == "array" and length > 0' doctor.json >/dev/null
           # Every finding has the documented shape; problems counts exactly
           # the error-severity ones, and fixable is true iff one of them has
-          # a fixableBy (the same figures doctor.txt's text already proved).
+          # a fixableBy.
           jq -e '[.findings[] | ((.id | type) == "string") and (.severity == "error" or .severity == "info")
             and ((.message | type) == "string") and (.fix == null or (.fix | type) == "string")
             and (.fixableBy == null or (.fixableBy | type) == "string")] | all' doctor.json >/dev/null
           jq -e '.problems == ([.findings[] | select(.severity == "error")] | length)' doctor.json >/dev/null
           jq -e '.fixable == ([.findings[] | select(.fixableBy != null)] | length > 0)' doctor.json >/dev/null
-          jq -e '.fixable == true' doctor.json >/dev/null
+          # Content, tied to what the text-mode run of this same lab already
+          # proves: the clusterSshKey placeholder is still there (fixableBy
+          # init), and --json's count matches the text run's own count (so
+          # --json can't silently drop findings).
+          jq -e '.findings[] | select(.fixableBy == "init" and (.message | contains("clusterSshKey is still the template")))' doctor.json >/dev/null
+          textProblems=$(sed -n -E 's/^([0-9]+) problem.*/\1/p' doctor-text.txt)
+          [ -n "$textProblems" ]
+          [ "$(jq -r .problems doctor.json)" = "$textProblems" ]
           [ -s err.json ]
           ! grep -q 'PRIVATE KEY' doctor.json
         '';
