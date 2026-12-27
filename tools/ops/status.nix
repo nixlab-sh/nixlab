@@ -72,11 +72,10 @@ let
     in
     {
       inherit name host;
-      runtime = p.runtime;
+      inherit (p) runtime fallback;
       node = if p.runtime == "native" then toString (a.node or catalog.defaultNode) else null;
       label = if p.runtime != "native" && p.kind != "module" then p.label else null;
       exposure = exposureOf host (a.exposure or catalog.catalog.${name}.meta.exposure or null);
-      fallback = p.fallback;
     }
   ) catalog.placement;
   # Without Kubernetes, which node runs each core service (gateway.node,
