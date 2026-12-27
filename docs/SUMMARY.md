@@ -8,6 +8,7 @@
   - [Try it](./try.md)
   - [One Machine](./single-node.md)
   - [Without Kubernetes](./without-kubernetes.md)
+  - [Without GitHub](./without-github.md)
 - [How It Works](./how-it-works.md)
 - [Day to Day](./everyday.md)
 - [Apps](./apps.md)

@@ -27,6 +27,8 @@ let
     appSettings = import ../apps/settings { inherit lib; };
     dns = import ./dns { inherit lib; };
     gateway = import ./gateway { inherit lib; };
+    # The lab-hosted repository (gitServer.*): GitHub-free mode.
+    gitServer = import ./git-server { inherit lib; };
     gitops = import ../k8s/backends/gitops { inherit lib; };
     monitoring = import ./monitoring { inherit lib; };
     network = import ../k8s/backends/network { inherit lib; };

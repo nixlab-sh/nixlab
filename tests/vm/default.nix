@@ -185,6 +185,9 @@ in
   # tests/vm/routes-native.nix).
   vm-routes = callTest ./routes.nix { };
   vm-routes-native = callTest ./routes-native.nix { };
+  # The lab-hosted repository: a push checked, refused or taken, and the
+  # node deploying it (tests/vm/git-server.nix).
+  vm-git-server = callTest ./git-server.nix { };
   vm-native-app = callTest ./native-app.nix { };
   # A catalog app as a NixOS image on k3s: real systemd in an unprivileged
   # pod (tests/vm/nixos-images.nix).

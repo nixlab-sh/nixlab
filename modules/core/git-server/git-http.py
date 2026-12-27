@@ -1,4 +1,9 @@
-# git's smart HTTP protocol (what Argo CD's go-git speaks), via git http-backend.
+# git's smart HTTP protocol (what Argo CD's go-git speaks), via git http-backend:
+# read-only (http-backend refuses a push without an authenticated user, and
+# this sets none). The lab-hosted repository's read side (modules/core/
+# git-server), `nixlab try`'s local repository and the VM tests' rendered
+# branch (tests/vm/rendered-repo.nix). Arguments: the directory of bare
+# repositories, the port.
 import http.server, os, subprocess, sys
 
 root = sys.argv[1]

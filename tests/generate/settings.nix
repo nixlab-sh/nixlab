@@ -181,6 +181,17 @@ let
         };
       };
     };
+    # The lab-hosted repository's node needs its fixed address, and
+    # gitRepository is that repository's (the base lab's own, GitHub's, is
+    # refused beside it).
+    "gitServer-enable" = {
+      value = true;
+      override = {
+        gitServer.enable = true;
+        nodes.tmaster.address = "192.168.1.10";
+        gitRepository = "http://192.168.1.10:9418/lab.git";
+      };
+    };
     "storage-longhorn-ui-exposure".value = "lan";
     "monitoring-prometheus-ui-exposure".value = "lan";
     "monitoring-alertmanager-ui-exposure".value = "lan";

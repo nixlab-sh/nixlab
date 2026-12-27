@@ -394,6 +394,12 @@ let
         details = "Each node builds main of your repository and switches, one at a time, masters first. Push your changes first. With continuous deploys, comin is asked to fetch main now, and waited for until it has deployed it; with autoUpgrade off, the node switches to main without a reboot. --force: upgrade even when the rollout is held (a node before it failed).";
       }
       {
+        name = "remote";
+        usage = "nixlab remote [show] | move-to-lab | move-to-url <owner/name or git URL> [--dry-run] [--yes] [--no-commit]";
+        about = "Where your lab's repository lives, and moving it";
+        details = "show: what the nodes and the cluster read, and where you push. move-to-lab: host it on a node of the lab instead (gitServer.enable: no account, nothing leaves your network; docs: Without GitHub): the change committed and pushed to your current remote, nixlab upgrade, then this repository pushed to the node, which checks and renders every push, and origin pointed there. move-to-url: back to GitHub (owner/name) or any git URL, the other way round. --dry-run: the plan.";
+      }
+      {
         name = "status";
         usage = "nixlab status [--offline [--json]]";
         about = "The whole lab on one screen";
@@ -548,6 +554,7 @@ else
       restore = import ./data/restore.nix args;
       import = import ./data/import.nix args;
       upgrade = import ./ops/upgrade.nix args;
+      remote = import ./ops/remote.nix (args // { upgradeTool = tools.upgrade; });
       routes = import ./ops/routes.nix args;
       doctor = import ./ops/doctor.nix (
         args

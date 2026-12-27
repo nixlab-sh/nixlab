@@ -1,0 +1,22 @@
+kind: New
+body: |-
+  **Without GitHub: the lab hosts its own repository.**
+  `gitServer.enable = true` in `vars.nix` keeps your lab's repository on
+  one of its nodes (the first master by default, `gitServer.node`), a bare
+  git repository you push to over SSH with your own key: no account
+  anywhere, nothing leaves your network. `nixlab remote move-to-lab` moves
+  an existing lab there (and `move-to-url` back), `--dry-run` shows the
+  plan. See [Without GitHub](docs/without-github.md). Also:
+    - a push to `main` is checked on the node before it's taken (the leak
+      guard, the generated Secrets, every node's configuration, the
+      render), niced and within `gitServer.check.timeoutMinutes`; a push
+      that fails is refused, and the nodes never see it;
+    - the rendered manifests go to `renderedBranch` on the node, and the
+      nodes' upgrades (nightly or continuous) and Argo CD or Flux read the
+      repository there, read-only, from your LAN only;
+    - with per-app backups on, the repository is backed up with them;
+    - no Renovate without GitHub: updates come with `nixlab update`, by
+      hand. Forgejo as the lab's git server (a web UI, CI runners,
+      Renovate) comes next;
+    - VM-tested (`vm-git-server`): a valid push lands, is rendered and
+      deployed by the node; a failing or too-slow one is refused.

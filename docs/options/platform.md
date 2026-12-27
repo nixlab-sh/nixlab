@@ -5,7 +5,7 @@ The optional layers of the platform (all on by default) and how manifests reach 
 <!-- Generated from modules/vars/options.nix (nix build .#options-doc): don't edit by hand. -->
 
 <a id="gitRepository"></a>
-- **`gitRepository`**: This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from.
+- **`gitRepository`**: This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from. With gitServer.enable: the lab-hosted repository's read-only address, by default (leave it out).
   <br>*string*
 <a id="renderedBranch"></a>
 - **`renderedBranch`**: The branch the rendered manifests are committed to.
@@ -65,6 +65,33 @@ How the manifests reach the cluster. More in the [guide](../architecture.md#kube
 <a id="gitops.ui.vpnGroups"></a>
 - **`gitops.ui.vpnGroups`**: With exposure = "vpn": only these VPN groups' users get in. Default: [ "admin" ].
   <br>*null or (list of string)*, default `null`
+
+
+<a id="gitServer"></a>
+## `gitServer`
+
+The lab's own git server: this repository hosted on one of its nodes, no account anywhere (docs: Without GitHub). More in the [guide](../without-github.md).
+
+<a id="gitServer.check"></a>
+- **`gitServer.check`**: The check a push to main must pass on the node (docs: Without GitHub).
+<a id="gitServer.check.timeoutMinutes"></a>
+- **`gitServer.check.timeoutMinutes`**: How long a push's check (the render and every node's evaluation, at the lowest CPU and disk priority) may take before the push is refused.
+  <br>*positive integer, meaning &gt;0*, default `45`
+<a id="gitServer.enable"></a>
+- **`gitServer.enable`**: Host this repository on a node of the lab, instead of GitHub or another git server: a bare repository you push to over SSH (&lt;user&gt;@&lt;its address&gt;:&lt;name&gt;.git; nixlab remote show), checked and rendered on that node before a push is taken (docs: Without GitHub). gitRepository then defaults to its read-only address, which the nodes and Argo CD or Flux read inside your LAN.
+  <br>*boolean*, default `false`
+<a id="gitServer.name"></a>
+- **`gitServer.name`**: The repository's name: &lt;name&gt;.git on the node.
+  <br>*string*, default `"lab"`
+<a id="gitServer.node"></a>
+- **`gitServer.node`**: The node that hosts it, by its key in nodes or its hostname (default: the first master). It needs its fixed address (nodes.&lt;name&gt;.address): the other nodes and the cluster read the repository there.
+  <br>*null or string*, default `the first master (by hostname)`
+<a id="gitServer.port"></a>
+- **`gitServer.port`**: The port of the read-only HTTP address (gitRepository), open to lan.subnet only.
+  <br>*16 bit unsigned integer; between 0 and 65535 (both inclusive)*, default `9418`
+<a id="gitServer.user"></a>
+- **`gitServer.user`**: The user you push as (git@&lt;node&gt;:&lt;name&gt;.git): only git commands, with your SSH key (clusterSshKey).
+  <br>*string*, default `"git"`
 
 
 <a id="metallb"></a>

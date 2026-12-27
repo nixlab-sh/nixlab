@@ -507,7 +507,7 @@ in
 
     gitRepository = mkOption {
       type = types.str;
-      description = "This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from.";
+      description = "This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from. With gitServer.enable: the lab-hosted repository's read-only address, by default (leave it out).";
     };
     renderedBranch = str "The branch the rendered manifests are committed to." "k8s-rendered";
 
