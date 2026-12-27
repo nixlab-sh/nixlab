@@ -14,6 +14,7 @@
   lib,
   master,
   mkTestLab,
+  testMail,
   twins,
   variants,
 }:
@@ -35,9 +36,12 @@ let
   # (kubernetes.enable flipped), here with monitoring and every channel on.
   # The catalog's apps on one machine...
   withMonitoring = lib.recursiveUpdate {
-    overrides.monitoring = {
-      enable = true;
-      alerts = allChannels;
+    overrides = {
+      mail = testMail;
+      monitoring = {
+        enable = true;
+        alerts = allChannels;
+      };
     };
   };
   # ...and two machines' native apps (one on the worker): native on both

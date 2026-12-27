@@ -151,7 +151,7 @@ in
           };
           edge.domains = null;
           backups.s3Endpoint = null;
-          monitoring.alerts.email.username = null;
+          monitoring.alerts.email.to = null;
           k3s.deadNodeTolerationSeconds = null;
           cloudflare.ddns.records = null;
           sso.clients = null;

@@ -1,10 +1,14 @@
 # Alertmanager's routing and receivers, the same on both runtimes
 # (core/monitoring/default.nix gives them to both). secretFile: where a
 # notification secret's file is, by its key in the Secret
-# alertmanager-notifications (each runtime's implementation says).
+# alertmanager-notifications (each runtime's implementation says). mail:
+# the lab-wide SMTP account (vars.nix's mail, null without one) email's
+# receiver sends through; its password is mail_password (modules/k8s/
+# secrets/default.nix), never monitoring's own.
 {
   lib,
   alerts,
+  mail,
   secretFile,
 }:
 
@@ -27,12 +31,18 @@ let
   }
   // lib.optionalAttrs a.email.enable {
     email_configs = [
-      {
-        inherit (a.email) to from smarthost;
-        auth_username = a.email.username;
-        auth_password_file = secretFile "smtp-password";
-        require_tls = true;
-      }
+      (
+        {
+          inherit (a.email) to;
+          inherit (mail) from;
+          smarthost = "${mail.host}:${toString mail.port}";
+          require_tls = true;
+        }
+        // lib.optionalAttrs (mail.user != null) {
+          auth_username = mail.user;
+          auth_password_file = secretFile "smtp-password";
+        }
+      )
     ];
   }
   // lib.optionalAttrs (a.webhook.enable || a.ntfy.enable) {
@@ -114,7 +124,7 @@ in
   secretKeys =
     lib.optional a.telegram.enable "telegram-bot-token"
     ++ lib.optional a.discord.enable "discord-webhook-url"
-    ++ lib.optional a.email.enable "smtp-password"
+    ++ lib.optional (a.email.enable && mail.user != null) "smtp-password"
     ++ lib.optional a.webhook.enable "webhook-url"
     ++ lib.optional a.ntfy.enable "ntfy-url"
     ++ lib.optional a.deadMansSwitch.enable "deadmans-switch-url";

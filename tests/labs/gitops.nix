@@ -16,6 +16,13 @@ let
     ntfy.enable = true;
     deadMansSwitch.enable = true;
   };
+  # email.enable needs the lab-wide mail (monitoring sends through it, not
+  # a setting of its own: modules/core/monitoring/alertmanager.nix).
+  testMail = {
+    host = "smtp.example.com";
+    from = "nixlab@example.com";
+    user = "nixlab@example.com";
+  };
 
   # The fresh-bootstrap VM test: Argo CD syncs every layer from a git
   # repository the machine serves itself (the rendered branch; the test
@@ -94,14 +101,20 @@ let
     };
     # The whole platform without Argo CD (k3s applies the manifests).
     no-gitops.overrides.gitops.enable = false;
-    monitoring.overrides.monitoring = {
-      enable = true;
-      alerts = allChannels;
+    monitoring.overrides = {
+      mail = testMail;
+      monitoring = {
+        enable = true;
+        alerts = allChannels;
+      };
     };
-    monitoring-full.overrides.monitoring = {
-      enable = true;
-      flavor = "full";
-      alerts = allChannels;
+    monitoring-full.overrides = {
+      mail = testMail;
+      monitoring = {
+        enable = true;
+        flavor = "full";
+        alerts = allChannels;
+      };
     };
     # Flux's metrics and alert, in both flavors.
     flux-monitoring.overrides = {
@@ -120,6 +133,7 @@ in
 {
   inherit
     allChannels
+    testMail
     bootstrapVm
     variants
     ;

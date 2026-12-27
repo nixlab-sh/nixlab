@@ -20,10 +20,10 @@
 
 let
   inherit (pkgs) lib;
-  previousVersion = "v0.41.0";
+  previousVersion = "v0.42.0";
   previous = builtins.fetchTarball {
     url = "https://github.com/nixlab-sh/nixlab/archive/refs/tags/${previousVersion}.tar.gz";
-    sha256 = "12alqadygvr14q3j9kp8083pcabjsqgk744mmmnpd5hivklc745z";
+    sha256 = "19gw2qwjh8kfb8h0bysljby8kni34g7v1hji913v2abcm1f4db45";
   };
   # The previous release's code, with today's inputs (what changes between
   # releases is nixlab's own render; inputs have their own update checks).

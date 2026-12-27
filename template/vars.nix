@@ -194,13 +194,12 @@
         chatId = 0;
       }; # monitoring_telegram_bot_token
       discord.enable = false; # monitoring_discord_webhook_url
+      # Through the lab-wide mail (vars.nix's mail: host, from, user;
+      # mail_password), not set here: see docs/configuration.md, "Settings
+      # for every app".
       email = {
-        # monitoring_smtp_password
         enable = false;
         to = "you@example.com";
-        from = "nixlab@example.com";
-        smarthost = "smtp.example.com:587";
-        username = "nixlab@example.com";
       };
       webhook.enable = false; # monitoring_webhook_url
       # Push to your phone with the ntfy app (docs: Monitoring & Alerts).

@@ -207,6 +207,32 @@ let
         }
       ];
 
+  # monitoring.alerts.email.{from,smarthost,username} were replaced by the
+  # lab-wide mail (monitoring sends its alert email through it now, like
+  # every other app): not a plain rename (smarthost splits into mail.host
+  # and mail.port, and mail may already be set), so by hand.
+  monitoringAlertsEmail = attrs ((attrs ((attrs (v.monitoring or { })).alerts or { })).email or { });
+  oldMonitoringEmailKeys = builtins.filter (k: monitoringAlertsEmail ? ${k}) [
+    "from"
+    "smarthost"
+    "username"
+  ];
+  monitoringEmail =
+    if oldMonitoringEmailKeys == [ ] then
+      [ ]
+    else
+      let
+        listed = builtins.concatStringsSep ", " oldMonitoringEmailKeys;
+        verb = if builtins.length oldMonitoringEmailKeys == 1 then "was" else "were";
+      in
+      [
+        {
+          id = "monitoring.alerts.email";
+          message = "monitoring.alerts.email's ${listed} ${verb} replaced by the lab-wide mail (monitoring sends its alert email through mail.host, mail.port, mail.from and mail.user now, its password mail_password)";
+          fix = "remove monitoring.alerts.email's ${listed}, set the lab-wide mail (host, from, and user if it needs a login: vars.nix's mail, like every other app's), and move its password to mail_password if it isn't already (nixlab secrets set mail_password)";
+        }
+      ];
+
   # Removed, with nothing to rename to: for you.
   removed =
     (
@@ -242,4 +268,5 @@ nextcloudUser
 ++ proxy "telegramProxy" "telegram-proxy"
 ++ timeZone
 ++ usersFold
+++ monitoringEmail
 ++ removed

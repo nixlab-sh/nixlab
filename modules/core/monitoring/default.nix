@@ -43,9 +43,9 @@
 #   enable, retention  whether it runs; how long Prometheus keeps samples
 #   alertmanager       { config; secretKeys; }: the routes (the Watchdog to
 #                      the dead man's switch, or nowhere), the receivers
-#                      (monitoring.alerts: Telegram, Discord, email,
-#                      webhook, ntfy), the inhibitions; the Secret's keys
-#                      they read
+#                      (monitoring.alerts: Telegram, Discord, email through
+#                      the lab-wide mail, webhook, ntfy), the inhibitions;
+#                      the Secret's keys they read
 #   secretName         that Secret's name (natively: the same SOPS file)
 #   sharedGroups       the rule groups both runtimes load, the same on both
 #   ruleGroups         every group this runtime's Prometheus loads
@@ -183,6 +183,7 @@ rec {
       alertmanager = import ./alertmanager.nix {
         inherit lib;
         inherit (derived.monitoring) alerts;
+        inherit (userVars) mail;
         inherit (impl) secretFile;
       };
       ruleGroups =
