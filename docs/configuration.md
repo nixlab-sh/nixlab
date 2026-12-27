@@ -353,7 +353,7 @@ firstAdmin.name = "egor";      # the account an app makes at its first start (de
 
 | Setting | What an app gets |
 |---|---|
-| `mail` | One SMTP account (`host`, `port`, `from`, `user`), for password resets, invitations and notifications. With `user`, its password is one of your secrets (`passwordSecret`, `mail_password` by default: `nixlab secrets set mail_password`), never in Nix: each app gets it in its own Secret, `<app>-mail`. |
+| `mail` | One SMTP account (`host`, `port`, `from`, `user`), for password resets, invitations and notifications. With `user`, its password is one of your secrets (`passwordSecret`, `mail_password` by default: `nixlab secrets set mail_password`), never in Nix: each app gets it in its own Secret, `<app>-mail`. Monitoring's alert email ([Monitoring & Alerts](./monitoring.md#notifications)) sends through it too. |
 | `signups` | Whether people make their own accounts: `"closed"` (the default: an admin makes them, or [single sign-on](./sso.md) does), `"open"` (anyone reaching the app), `"invite"` (only people invited, for an app that has invitations). |
 | `timeZone` | The lab's time zone: every node's, and every app's that takes one (its logs, its pages, its emails). |
 | `firstAdmin` | The admin account an app makes at its first start: its `name` (and `email`, for an app that signs in with one). Its password is generated, `nixlab secrets get <app>_admin_account_password`. Default: each app's own name (`admin`, `root`, ...). Only at its first start: renaming it later doesn't rename an account the app has already made. |

@@ -125,21 +125,12 @@ Prometheus, Alertmanager and (full flavor) Grafana (docs: Monitoring). More in t
 - **`monitoring.alerts.discord.enable`**: Send alerts there.
   <br>*boolean*, default `false`
 <a id="monitoring.alerts.email"></a>
-- **`monitoring.alerts.email`**: Email.
+- **`monitoring.alerts.email`**: Email, through the lab-wide mail (vars.nix's mail: host, from, user; its password mail_password).
 <a id="monitoring.alerts.email.enable"></a>
 - **`monitoring.alerts.email.enable`**: Send alerts there.
   <br>*boolean*, default `false`
-<a id="monitoring.alerts.email.from"></a>
-- **`monitoring.alerts.email.from`**: From this address.
-  <br>*string*, default `""`
-<a id="monitoring.alerts.email.smarthost"></a>
-- **`monitoring.alerts.email.smarthost`**: Through this SMTP server, host:port.
-  <br>*string*, default `""`
 <a id="monitoring.alerts.email.to"></a>
 - **`monitoring.alerts.email.to`**: To this address.
-  <br>*string*, default `""`
-<a id="monitoring.alerts.email.username"></a>
-- **`monitoring.alerts.email.username`**: Its login.
   <br>*string*, default `""`
 <a id="monitoring.alerts.ntfy"></a>
 - **`monitoring.alerts.ntfy`**: An ntfy topic (its URL in the secrets).

@@ -101,7 +101,7 @@ let
   inherit (storage) longhornVmOverrides appBackupsVm;
 
   gitops = import ./gitops.nix { inherit allLayersOff gatewayVmApp; };
-  inherit (gitops) allChannels bootstrapVm;
+  inherit (gitops) allChannels testMail bootstrapVm;
 
   catalog = import ./catalog.nix {
     inherit
@@ -228,6 +228,7 @@ in
     bootstrapVm
     appBackupsVm
     allChannels
+    testMail
     variants
     labs
     nativeNextcloudLab
