@@ -17,6 +17,11 @@ let
   # part of an `imports` list before the module system runs), this reaches
   # lib/ directly instead.
   modulesIn = import ../../../lib/helpers/modules-in.nix { inherit lib; };
+  # Monitoring's own NixOS module (core/monitoring/default.nix
+  # nixosModules: the native Prometheus/Alertmanager/node-exporter module,
+  # core/monitoring/prometheus) - not a provider listing (it has only the
+  # one native implementation).
+  monitoring = import ../../core/monitoring { inherit lib; };
 in
 {
   imports = [
@@ -27,11 +32,12 @@ in
   # (modulesIn, generalizing the provider folders' own readDir pattern
   # below to a flat folder of modules).
   ++ modulesIn ../native
-  # (DNS's, single sign-on's, the gateway's, the VPN's and monitoring's
-  # NixOS modules aren't here at all: they're on nixlab's top-level
-  # evaluation, whose NixOS modules every node gets alongside this one -
+  # (DNS's, single sign-on's, the gateway's and the VPN's NixOS modules
+  # aren't here at all: they're on nixlab's top-level evaluation, whose
+  # NixOS modules every node gets alongside this one -
   # lib/build/mk-nixlab.nix modulesFor, docs/architecture-direction.md
-  # step F.)
+  # step F. Monitoring's follows.)
+  ++ monitoring.nixosModules
   ++ [
     ../extras/tunnel
   ];

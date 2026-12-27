@@ -170,6 +170,7 @@ let
       ];
       monitoring = [
         "modules/core/monitoring/"
+        "modules/k8s/platform/core/monitoring.nix"
       ];
       vpn = [
         "modules/core/vpn/"

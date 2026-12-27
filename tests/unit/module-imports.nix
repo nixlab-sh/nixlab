@@ -41,14 +41,13 @@ let
   # node.nix's and nixidy.nix's real `imports`, called with just enough
   # (lazily, so nothing beyond `imports` is ever forced) to read that one
   # attribute. node.nix reaches lib/helpers/modules-in.nix directly (its
-  # own comment), so it needs no mock beyond the folders it already reads
-  # from disk; nixidy.nix's imports
+  # own comment), so it needs no mock beyond the monitoring aspect and
+  # the folders it already reads from disk; nixidy.nix's imports
   # also touch `unfinished`/`catalogApps.modules`, mocked through
-  # `nixlab`. (DNS, SSO, the gateway, GitOps, the network stack, the VPN
-  # and monitoring are in neither: they're on the top-level evaluation,
+  # `nixlab`. (DNS, SSO, the gateway, GitOps, the network stack and the
+  # VPN are in neither: they're on the top-level evaluation,
   # tests/unit/core-dns.nix, tests/unit/sso.nix, tests/unit/core-gateway.nix,
-  # tests/unit/gitops.nix, tests/unit/network.nix, tests/unit/core-vpn.nix
-  # and tests/unit/core-monitoring.nix.)
+  # tests/unit/gitops.nix, tests/unit/network.nix and tests/unit/core-vpn.nix.)
   nodeImports =
     (import ../../modules/nixos/base/node.nix {
       inherit lib;
@@ -98,11 +97,12 @@ in
           "edge.nix"
           "longhorn.nix"
           "metallb.nix"
+          "monitoring.nix"
           "secrets.nix"
           "web-uis.nix"
         ]
       )
-      "modules/k8s/platform/core/: its 7 files on disk (a file added here is also expected below; single sign-on's standalone providers, the gateway's dispatcher and monitoring's charts moved to the top-level evaluation, tests/unit/sso.nix, tests/unit/core-gateway.nix and tests/unit/core-monitoring.nix)"
+      "modules/k8s/platform/core/: its 8 files on disk (a file added here is also expected below; single sign-on's standalone providers and the gateway's dispatcher moved to the top-level evaluation, tests/unit/sso.nix and tests/unit/core-gateway.nix)"
     )
     (is (
       expectedIn appsDir == [

@@ -1,5 +1,5 @@
 # Monitoring on Kubernetes: the monitoring namespace's charts
-# (modules/core/monitoring/app.nix). The light flavor (the
+# (modules/k8s/platform/core/monitoring.nix). The light flavor (the
 # prometheus chart) loads nixlab's rules and the essentials
 # (rules-essential.nix); the full flavor (kube-prometheus-stack) has the
 # chart's standard rules instead, but nixlab's KubeJobFailed. Alertmanager

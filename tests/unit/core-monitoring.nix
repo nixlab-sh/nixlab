@@ -253,79 +253,6 @@ let
       ) "${name}: a native app's health is written on its node, whose node-exporter is scraped")
       (is (n.retention == k.retention) "${name}: the same retention")
     ];
-  # monitoring's lower-level modules reach the lab only through the top-level
-  # evaluation (step F, after DNS's pilot): its settings (options.nix), the native Prometheus module (prometheus/) and the charts on Kubernetes (app.nix) are
-  # nixlab.modules.{vars,nixos,nixidy}.monitoring there, and none of the
-  # files that used to import them (modules/nixos/base/node.nix,
-  # modules/k8s/nixidy.nix, modules/vars/options.nix) does any more - so
-  # removing them from the top-level evaluation would remove them
-  # everywhere, not leave a second way in.
-  top = (import ../../modules/core { inherit lib; }).top.config.nixlab;
-  underMonitoring =
-    p: builtins.isPath p && (lib.hasPrefix (toString ../../modules/core/monitoring) (toString p));
-  nodeImports =
-    (import ../../modules/nixos/base/node.nix {
-      inherit lib;
-      hostname = null;
-      userVars = null;
-      nodeVars = null;
-    }).imports;
-  nixidyImports =
-    (import ../../modules/k8s/nixidy.nix {
-      inherit lib;
-      vars = null;
-      config = { };
-      appsDir = null;
-      nixlab = {
-        modulesIn = import ../../lib/helpers/modules-in.nix { inherit lib; };
-        core = import ../../modules/core { inherit lib; };
-        unfinished = [ ];
-        catalogApps.modules = [ ];
-      };
-    }).imports;
-  topLevelChecks = [
-    (is
-      (
-        coreMonitoring.topLevelModules == [
-          ../../modules/core/monitoring/options.nix
-          ../../modules/core/monitoring/prometheus
-          ../../modules/core/monitoring/app.nix
-        ]
-      )
-      "modules/core/monitoring/default.nix's topLevelModules is exactly core/monitoring/options.nix, core/monitoring/prometheus, core/monitoring/app.nix"
-    )
-  ]
-  ++
-    map
-      (
-        class:
-        is (
-          top.modules.${class} ? monitoring
-        ) "the top-level evaluation has monitoring's ${class} modules (nixlab.modules.${class}.monitoring)"
-      )
-      [
-        "vars"
-        "nixos"
-        "nixidy"
-      ]
-  ++ [
-    (is (!lib.any underMonitoring nodeImports)
-      "modules/nixos/base/node.nix imports none of monitoring's files (its NixOS modules come only through the top-level evaluation)"
-    )
-    (is (!lib.any underMonitoring nixidyImports)
-      "modules/k8s/nixidy.nix imports none of monitoring's files (its nixidy modules come only through the top-level evaluation)"
-    )
-    (is
-      (
-        !lib.hasInfix "core/monitoring" (builtins.readFile ../../modules/nixos/base/node.nix)
-        && !lib.hasInfix "core/monitoring" (builtins.readFile ../../modules/k8s/nixidy.nix)
-        && !lib.hasInfix "../core/monitoring/options.nix" (builtins.readFile ../../modules/vars/options.nix)
-        && !builtins.pathExists ../../modules/k8s/platform/core/monitoring.nix
-      )
-      "node.nix, nixidy.nix and modules/vars/options.nix don't name monitoring's files, and platform/core/ has no monitoring module"
-    )
-  ];
-
 in
 {
   core-monitoring = expect "core-monitoring" (
@@ -374,6 +301,5 @@ in
       )
     ]
     ++ lib.concatLists (lib.mapAttrsToList parity pairs)
-    ++ topLevelChecks
   );
 }

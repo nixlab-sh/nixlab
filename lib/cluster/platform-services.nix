@@ -119,7 +119,7 @@
       icon = "backrest";
     };
     monitoring = {
-      file = "modules/core/monitoring/app.nix";
+      file = "modules/k8s/platform/core/monitoring.nix";
       apps = [ "monitoring" ];
       on = "monitoring";
       off = "default";
