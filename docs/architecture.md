@@ -311,7 +311,7 @@ Per runtime:
 
 | | Kubernetes (`kubernetes.nix`) | Native (`native.nix`) |
 |---|---|---|
-| Runs | the monitoring namespace's charts (`modules/k8s/platform/core/monitoring.nix`): the light flavor's prometheus chart, or kube-prometheus-stack | Prometheus and Alertmanager on `monitoring.node` (`modules/core/monitoring/prometheus`), the exporters on every node |
+| Runs | the monitoring namespace's charts (`modules/core/monitoring/app.nix`): the light flavor's prometheus chart, or kube-prometheus-stack | Prometheus and Alertmanager on `monitoring.node` (`modules/core/monitoring/prometheus`), the exporters on every node |
 | Its own rules | its flavor's own rules, plus the GitOps controller in use's alerts | `nixlab.nodes`: `NodeDown`, `NodeFilesystemAlmostFull`, the essentials' `NodeSystemdUnitFailed`, its `Watchdog` |
 | Secrets | the Secret, mounted at `/etc/alertmanager/secrets/alertmanager-notifications/` | systemd credentials |
 | Scrapes a node | node-exporter as a DaemonSet (the host's root at `/host/root`), smartctl at each Kubernetes node's address | each node's address (localhost on its own) |

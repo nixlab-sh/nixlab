@@ -17,13 +17,6 @@ let
   # part of an `imports` list before the module system runs), this reaches
   # lib/ directly instead.
   modulesIn = import ../../../lib/helpers/modules-in.nix { inherit lib; };
-  # The VPN's own NixOS module (core/vpn/default.nix nixosModules: the native
-  # WireGuard module, core/vpn/wireguard) and monitoring (core/monitoring/
-  # default.nix nixosModules: the native Prometheus/Alertmanager/
-  # node-exporter module, core/monitoring/prometheus) - neither a
-  # provider listing (both have only the one native implementation).
-  vpn = import ../../core/vpn { inherit lib; };
-  monitoring = import ../../core/monitoring { inherit lib; };
 in
 {
   imports = [
@@ -34,13 +27,11 @@ in
   # (modulesIn, generalizing the provider folders' own readDir pattern
   # below to a flat folder of modules).
   ++ modulesIn ../native
-  # (DNS's, single sign-on's and the gateway's NixOS modules aren't here at
-  # all: they're on nixlab's top-level evaluation, whose NixOS modules
-  # every node gets alongside this one - lib/build/mk-nixlab.nix
-  # modulesFor, docs/architecture-direction.md step F. The aspects below
-  # follow, one pull request each.)
-  ++ vpn.nixosModules
-  ++ monitoring.nixosModules
+  # (DNS's, single sign-on's, the gateway's, the VPN's and monitoring's
+  # NixOS modules aren't here at all: they're on nixlab's top-level
+  # evaluation, whose NixOS modules every node gets alongside this one -
+  # lib/build/mk-nixlab.nix modulesFor, docs/architecture-direction.md
+  # step F.)
   ++ [
     ../extras/tunnel
   ];

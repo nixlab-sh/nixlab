@@ -14,277 +14,289 @@
 #                  site, the in-cluster route to it
 # This file puts them together: the ConfigMap, the Deployment, the Services,
 # and single sign-on's clients (nixlab.sso.clients).
+#
+# A module of nixlab's top-level evaluation (modules/top-level.nix): its
+# nixidy module, nixlab.modules.nixidy.vpn, listed in modules/core/vpn's
+# topLevelModules (nixidy.nix no longer names it; its pieces below stay
+# plain functions this file applies).
 {
-  lib,
-  config,
-  vars,
-  nixlab,
-  ...
-}:
+  nixlab.modules.nixidy.vpn =
+    {
+      lib,
+      config,
+      ...
+    }:
 
-let
-  # Its fixed LAN address, the network stack's way (k8s/backends/network/).
-  lb = nixlab.network.lbService {
-    ip = vars.ipPools.wireguard;
-    sharingKey = "wireguard-svc";
-  };
+    let
+      # The lab, read from the top-level evaluation (this evaluation's own
+      # nixlab.top option: modules/top-level.nix), not from module arguments
+      # threaded in through extraSpecialArgs.
+      inherit (config.nixlab.top) lab;
+      vars = lab.settings._nixlab.derived;
+      nixlab = lab.library;
+      # Its fixed LAN address, the network stack's way (k8s/backends/network/).
+      lb = nixlab.network.lbService {
+        ip = vars.ipPools.wireguard;
+        sharingKey = "wireguard-svc";
+      };
 
-  # The VPN's shared values (core/vpn/).
-  vpn = nixlab.core.vpn.for {
-    derived = vars;
-    nixidy = config;
-    inherit (nixlab) net;
-  };
-  firewall = import ./firewall.nix { inherit vars vpn; };
-  inherit (nixlab) images;
-  wireguard = import ./wireguard.nix {
-    inherit
-      lib
-      vars
-      vpn
-      firewall
-      images
-      nixlab
-      ;
-  };
-  # Its provider (core/sso/: sso.provider), instead of this file asking
-  # which one it is - but only the VPN pod's own (contract.nix standalone =
-  # false, Dex's niche): a standalone provider (Authelia) deploys itself
-  # (its kubernetes.nix, a module of the top-level evaluation: core/sso/
-  # topLevelModules), never embedded here.
-  ssoProvider = nixlab.core.sso.providers.${vars.ssoProvider};
-  embedded = vpn.sso.enable && !ssoProvider.standalone;
-  sso =
-    if embedded then
-      ssoProvider.kubernetesModule {
+      # The VPN's shared values (core/vpn/).
+      vpn = nixlab.core.vpn.for {
+        derived = vars;
+        nixidy = config;
+        inherit (nixlab) net;
+      };
+      firewall = import ./firewall.nix { inherit vars vpn; };
+      inherit (nixlab) images;
+      wireguard = import ./wireguard.nix {
         inherit
           lib
           vars
           vpn
+          firewall
           images
+          nixlab
           ;
-        inherit (config.nixlab.sso) clients dexSecrets;
-        inherit (nixlab.core.sso) clientsAreFirstParty;
-        inherit (nixlab) net;
-      }
-    else
-      null;
-  caddy = import ./caddy.nix {
-    inherit
-      lib
-      vars
-      vpn
-      sso
-      images
-      embedded
-      ;
-  };
-
-  # ConfigMap with server template and client configs
-  configMapResource = {
-    apiVersion = "v1";
-    kind = "ConfigMap";
-    metadata = {
-      name = "wireguard-config";
-      namespace = vars.namespaces.wireguard;
-    };
-    data = {
-      "wg0.conf.template" = wireguard.serverConfig;
-    }
-    // lib.optionalAttrs caddy.enable {
-      "Caddyfile" = caddy.caddyfile;
-    }
-    // lib.optionalAttrs embedded {
-      "dex.yaml" = sso.dexConfig;
-    }
-    // wireguard.clientConfigs;
-  };
-
-  pvcResource = {
-    apiVersion = "v1";
-    kind = "PersistentVolumeClaim";
-    metadata = {
-      name = "wireguard-data";
-      namespace = vars.namespaces.wireguard;
-    };
-    spec = {
-      accessModes = [ "ReadWriteOnce" ];
-      storageClassName = vars.storageClass;
-      resources = {
-        requests = {
-          storage = "1Gi";
-        };
       };
-    };
-  };
+      # Its provider (core/sso/: sso.provider), instead of this file asking
+      # which one it is - but only the VPN pod's own (contract.nix standalone =
+      # false, Dex's niche): a standalone provider (Authelia) deploys itself
+      # (its kubernetes.nix, a module of the top-level evaluation: core/sso/
+      # topLevelModules), never embedded here.
+      ssoProvider = nixlab.core.sso.providers.${vars.ssoProvider};
+      embedded = vpn.sso.enable && !ssoProvider.standalone;
+      sso =
+        if embedded then
+          ssoProvider.kubernetesModule {
+            inherit
+              lib
+              vars
+              vpn
+              images
+              ;
+            inherit (config.nixlab.sso) clients dexSecrets;
+            inherit (nixlab.core.sso) clientsAreFirstParty;
+            inherit (nixlab) net;
+          }
+        else
+          null;
+      caddy = import ./caddy.nix {
+        inherit
+          lib
+          vars
+          vpn
+          sso
+          images
+          embedded
+          ;
+      };
 
-  # WireGuard deployment
-  deploymentResource = {
-    apiVersion = "apps/v1";
-    kind = "Deployment";
-    metadata = {
-      name = "wireguard";
-      namespace = vars.namespaces.wireguard;
-    };
-    spec = {
-      replicas = 1;
-      strategy = {
-        type = "Recreate";
-      };
-      selector = {
-        matchLabels = {
-          app = "wireguard";
-        };
-      };
-      template = {
+      # ConfigMap with server template and client configs
+      configMapResource = {
+        apiVersion = "v1";
+        kind = "ConfigMap";
         metadata = {
-          labels = {
-            app = "wireguard";
-          };
-          # Peers and the Caddyfile are only read at pod start; roll the pod
-          # whenever they change.
-          annotations."checksum/config" = builtins.hashString "sha256" (
-            builtins.toJSON configMapResource.data
-          );
+          name = "wireguard-config";
+          namespace = vars.namespaces.wireguard;
+        };
+        data = {
+          "wg0.conf.template" = wireguard.serverConfig;
+        }
+        // lib.optionalAttrs caddy.enable {
+          "Caddyfile" = caddy.caddyfile;
+        }
+        // lib.optionalAttrs embedded {
+          "dex.yaml" = sso.dexConfig;
+        }
+        // wireguard.clientConfigs;
+      };
+
+      pvcResource = {
+        apiVersion = "v1";
+        kind = "PersistentVolumeClaim";
+        metadata = {
+          name = "wireguard-data";
+          namespace = vars.namespaces.wireguard;
         };
         spec = {
-          initContainers = [ wireguard.initContainer ];
-          containers = [
-            wireguard.container
-          ]
-          ++ lib.optional caddy.enable caddy.container
-          ++ lib.optional embedded sso.container;
-          volumes = [
-            {
-              name = "wireguard-data";
-              persistentVolumeClaim = {
-                claimName = "wireguard-data";
-              };
-            }
-            {
-              name = "config-template";
-              configMap = {
-                name = "wireguard-config";
-              };
-            }
-            {
-              name = "wireguard-secrets";
-              secret = {
-                secretName = vpn.keySecret;
-              };
-            }
-            {
-              name = "lib-modules";
-              hostPath = {
-                path = "/lib/modules";
-                # NixOS has no /lib/modules (modules live in the Nix store); the node
-                # loads the wireguard module itself (nixos/cluster/k3s.nix), so an
-                # empty directory is enough here.
-                type = "DirectoryOrCreate";
-              };
-            }
-          ]
-          ++ lib.optional embedded sso.volume
-          ++ lib.optionals caddy.enable caddy.volumes;
-        };
-      };
-    };
-  };
-
-  # The LoadBalancer Service: WireGuard's port at vpn.address.
-  serviceResource = {
-    apiVersion = "v1";
-    kind = "Service";
-    metadata = {
-      name = "wireguard";
-      namespace = vars.namespaces.wireguard;
-      inherit (lb) annotations;
-    };
-    spec = {
-      type = "LoadBalancer";
-      inherit (lb) loadBalancerIP;
-      selector = {
-        app = "wireguard";
-      };
-      ports = [
-        {
-          name = "wireguard";
-          inherit (vpn) port;
-          targetPort = vpn.port;
-          protocol = "UDP";
-        }
-      ];
-    };
-  };
-
-in
-{
-  config.docs.services.vpn.summary =
-    "WireGuard: your own VPN, per-user and per-group access, and single sign-on's Dex.";
-
-  # Single sign-on's clients (sso.enable): your own (vars.nix sso.clients)
-  # and the catalog apps' (each registers its own).
-  options.nixlab.sso.clients = lib.mkOption {
-    type = lib.types.attrsOf (
-      lib.types.submodule (
-        { name, ... }:
-        {
-          options = {
-            name = lib.mkOption {
-              type = lib.types.str;
-              default = name;
-              description = "The name Dex shows.";
-            };
-            redirectURIs = lib.mkOption {
-              type = lib.types.listOf lib.types.str;
-              description = "Where Dex may send the browser back with a code.";
-            };
-            public = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-              description = "No client secret (an app that signs in with PKCE). Otherwise nixlab generates one: the Secret sso-<id>, key client-secret, in `namespace`.";
-            };
-            namespace = lib.mkOption {
-              type = lib.types.str;
-              default = name;
-              description = "Where the app reads its client secret (the Secret sso-<id>).";
+          accessModes = [ "ReadWriteOnce" ];
+          storageClassName = vars.storageClass;
+          resources = {
+            requests = {
+              storage = "1Gi";
             };
           };
-        }
-      )
-    );
-    default = { };
-    description = "OIDC clients registered with the selected identity provider, by client id.";
-  };
+        };
+      };
 
-  config.nixlab.sso.clients = lib.mkIf vars.features.sso (
-    lib.listToAttrs (
-      map (
-        c:
-        lib.nameValuePair c.id (
-          {
-            inherit (c) redirectURIs;
-            public = c.public or false;
-          }
-          // lib.optionalAttrs (c ? name) { inherit (c) name; }
-          // lib.optionalAttrs (c ? namespace) { inherit (c) namespace; }
+      # WireGuard deployment
+      deploymentResource = {
+        apiVersion = "apps/v1";
+        kind = "Deployment";
+        metadata = {
+          name = "wireguard";
+          namespace = vars.namespaces.wireguard;
+        };
+        spec = {
+          replicas = 1;
+          strategy = {
+            type = "Recreate";
+          };
+          selector = {
+            matchLabels = {
+              app = "wireguard";
+            };
+          };
+          template = {
+            metadata = {
+              labels = {
+                app = "wireguard";
+              };
+              # Peers and the Caddyfile are only read at pod start; roll the pod
+              # whenever they change.
+              annotations."checksum/config" = builtins.hashString "sha256" (
+                builtins.toJSON configMapResource.data
+              );
+            };
+            spec = {
+              initContainers = [ wireguard.initContainer ];
+              containers = [
+                wireguard.container
+              ]
+              ++ lib.optional caddy.enable caddy.container
+              ++ lib.optional embedded sso.container;
+              volumes = [
+                {
+                  name = "wireguard-data";
+                  persistentVolumeClaim = {
+                    claimName = "wireguard-data";
+                  };
+                }
+                {
+                  name = "config-template";
+                  configMap = {
+                    name = "wireguard-config";
+                  };
+                }
+                {
+                  name = "wireguard-secrets";
+                  secret = {
+                    secretName = vpn.keySecret;
+                  };
+                }
+                {
+                  name = "lib-modules";
+                  hostPath = {
+                    path = "/lib/modules";
+                    # NixOS has no /lib/modules (modules live in the Nix store); the node
+                    # loads the wireguard module itself (nixos/cluster/k3s.nix), so an
+                    # empty directory is enough here.
+                    type = "DirectoryOrCreate";
+                  };
+                }
+              ]
+              ++ lib.optional embedded sso.volume
+              ++ lib.optionals caddy.enable caddy.volumes;
+            };
+          };
+        };
+      };
+
+      # The LoadBalancer Service: WireGuard's port at vpn.address.
+      serviceResource = {
+        apiVersion = "v1";
+        kind = "Service";
+        metadata = {
+          name = "wireguard";
+          namespace = vars.namespaces.wireguard;
+          inherit (lb) annotations;
+        };
+        spec = {
+          type = "LoadBalancer";
+          inherit (lb) loadBalancerIP;
+          selector = {
+            app = "wireguard";
+          };
+          ports = [
+            {
+              name = "wireguard";
+              inherit (vpn) port;
+              targetPort = vpn.port;
+              protocol = "UDP";
+            }
+          ];
+        };
+      };
+
+    in
+    {
+      config.docs.services.vpn.summary =
+        "WireGuard: your own VPN, per-user and per-group access, and single sign-on's Dex.";
+
+      # Single sign-on's clients (sso.enable): your own (vars.nix sso.clients)
+      # and the catalog apps' (each registers its own).
+      options.nixlab.sso.clients = lib.mkOption {
+        type = lib.types.attrsOf (
+          lib.types.submodule (
+            { name, ... }:
+            {
+              options = {
+                name = lib.mkOption {
+                  type = lib.types.str;
+                  default = name;
+                  description = "The name Dex shows.";
+                };
+                redirectURIs = lib.mkOption {
+                  type = lib.types.listOf lib.types.str;
+                  description = "Where Dex may send the browser back with a code.";
+                };
+                public = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = "No client secret (an app that signs in with PKCE). Otherwise nixlab generates one: the Secret sso-<id>, key client-secret, in `namespace`.";
+                };
+                namespace = lib.mkOption {
+                  type = lib.types.str;
+                  default = name;
+                  description = "Where the app reads its client secret (the Secret sso-<id>).";
+                };
+              };
+            }
+          )
+        );
+        default = { };
+        description = "OIDC clients registered with the selected identity provider, by client id.";
+      };
+
+      config.nixlab.sso.clients = lib.mkIf vars.features.sso (
+        lib.listToAttrs (
+          map (
+            c:
+            lib.nameValuePair c.id (
+              {
+                inherit (c) redirectURIs;
+                public = c.public or false;
+              }
+              // lib.optionalAttrs (c ? name) { inherit (c) name; }
+              // lib.optionalAttrs (c ? namespace) { inherit (c) namespace; }
+            )
+          ) vars.sso.clients
         )
-      ) vars.sso.clients
-    )
-  );
+      );
 
-  config.applications.wireguard = lib.mkIf vars.layers.vpn {
-    namespace = vars.namespaces.wireguard;
-    syncWave = 4;
-    yamls = map builtins.toJSON (
-      [
-        configMapResource
-        pvcResource
-        deploymentResource
-        serviceResource
-      ]
-      ++ caddy.certificates
-      ++ lib.optionals embedded sso.resources
-    );
-  };
+      config.applications.wireguard = lib.mkIf vars.layers.vpn {
+        namespace = vars.namespaces.wireguard;
+        syncWave = 4;
+        yamls = map builtins.toJSON (
+          [
+            configMapResource
+            pvcResource
+            deploymentResource
+            serviceResource
+          ]
+          ++ caddy.certificates
+          ++ lib.optionals embedded sso.resources
+        );
+      };
+    };
 }
