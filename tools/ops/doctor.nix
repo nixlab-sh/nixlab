@@ -150,7 +150,7 @@ mkTool {
       findings+=("$(jq -n --arg id "$step_name-$step_n" --arg message "$1" \
         '{id: $id, severity: "info", message: $message, fix: null, fixableBy: null}')")
     }
-    step() { printf '\n%s\n' "$*"; step_name=$(sed -E 's/ .*//; s/[^A-Za-z0-9]//g' <<<"$*" | tr 'A-Z' 'a-z'); step_n=0; }
+    step() { printf '\n%s\n' "$*"; step_name=$(sed -E 's/ .*//; s/[^A-Za-z0-9]//g' <<<"$*" | tr '[:upper:]' '[:lower:]'); step_n=0; }
 
     step "Keys"
     if [[ -r "$AGE_KEY" ]]; then
