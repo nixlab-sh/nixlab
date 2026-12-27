@@ -23,7 +23,8 @@ in
   enable = derived: !derived.kube;
 
   # Every native app with a host and a route (exposure = "none": no route,
-  # no name, no certificate), then the status page (core/status/) and, with
+  # no name, no certificate), the external routes (vars.nix routes), then
+  # the status page (core/status/) and, with
   # apps behind it, the login (oauth2-proxy on the gateway's node, as
   # reachable as the most reachable of them), proxied to where the
   # gateway's node reaches them (localhost for its own).
@@ -43,7 +44,9 @@ in
       apps = lib.filter (a: a.host != null && a.exposure != "none") (
         lib.attrValues nixidy.nixlab.nativeApps
       );
-      protected = lib.filter (a: a.auth) apps;
+      # vars.nix routes.<name>: services outside the lab (./routes.nix).
+      external = derived.routes;
+      protected = lib.filter (a: a.auth) (apps ++ external);
     in
     map (a: {
       inherit (a)
@@ -60,8 +63,28 @@ in
         app = a.name;
         inherit (a) port;
       };
+      upstreamTls = null;
       target = "${addressOf a}:${toString a.port}";
     }) apps
+    ++ map (e: {
+      inherit (e)
+        host
+        exposure
+        vpnGroups
+        auth
+        setting
+        ;
+      app = e.name;
+      responseHeaders = { };
+      platform = false;
+      upstream = {
+        app = e.name;
+        inherit (e) port;
+      };
+      upstreamTls = e.tls;
+      # (https://: Caddy speaks TLS to it, ./caddy.)
+      target = "${lib.optionalString (e.tls != null) "https://"}${e.address}:${toString e.port}";
+    }) external
     ++ lib.optional (status.implementations.native.enable { inherit userVars; }) {
       inherit (page) host exposure;
       app = "status";
@@ -74,6 +97,7 @@ in
         app = "status";
         inherit (web) port;
       };
+      upstreamTls = null;
       target = "${web.address}:${toString web.port}";
     }
     ++ lib.optional (protected != [ ]) {
@@ -89,6 +113,7 @@ in
         app = "oauth2-proxy";
         inherit (loginAt) port;
       };
+      upstreamTls = null;
       target = "${loginAt.address}:${toString loginAt.port}";
     };
 

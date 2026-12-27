@@ -51,6 +51,7 @@ let
         "vpn"
         "wireguardUsers"
         "edge"
+        "routes"
       ];
     }
     {
@@ -116,6 +117,7 @@ let
     vpn = "../wireguard.md";
     wireguardUsers = "../wireguard.md";
     edge = "../services.md";
+    routes = "../coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it";
     gitops = "../architecture.md#kubernetes-deployment-gitops";
     sso = "../sso.md";
     mail = "../configuration.md#settings-for-every-app";

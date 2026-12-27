@@ -15,9 +15,11 @@
 #   enable      derived -> whether this runtime's gateway runs
 #   routes      { derived, nixidy, userVars, net } -> the routes, one per host:
 #               [{ host; app; exposure; vpnGroups; responseHeaders; auth;
-#               setting; platform; upstream; target; }] (upstream, logical:
-#               { app; port; }, the Service's or the native app's; target:
-#               where this runtime proxies to; auth: behind a login
+#               setting; platform; upstream; upstreamTls; target; }]
+#               (upstream, logical: { app; port; }, the Service's, the native
+#               app's or an external route's (routes.nix); upstreamTls: null,
+#               or { serverName; skipVerify; } for an upstream that speaks
+#               HTTPS; target: where this runtime proxies to; auth: behind a login
 #               (an app's auth = true: the login at login.<domain>, a
 #               route itself; on Kubernetes also a web UI behind
 #               adminLogin); platform: one of nixlab's own pages,
@@ -85,6 +87,9 @@ rec {
     ./options.nix
     ./caddy
     ./dispatcher.nix
+    # External routes (vars.nix routes.<name>): their settings and their
+    # Kubernetes objects; natively Caddy serves them (native.nix routes).
+    ./routes.nix
   ];
   # What serves the Gateway API on Kubernetes (gateway.implementation),
   # its catalog-facing data only (title, description, homepage, icon:

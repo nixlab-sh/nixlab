@@ -306,6 +306,13 @@
                   type = lib.types.bool;
                   default = false;
                 };
+                # Its backend speaks HTTPS (an external route's scheme =
+                # "https": ./routes.nix): { serverName; skipVerify; }, else
+                # null.
+                backendTls = lib.mkOption {
+                  type = lib.types.nullOr (lib.types.attrsOf lib.types.raw);
+                  default = null;
+                };
                 # exposure = "vpn": who the VPN's Caddy lets in (null: every VPN
                 # user).
                 vpnGroups = lib.mkOption {

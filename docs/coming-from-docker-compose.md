@@ -111,6 +111,43 @@ You don't configure any of that per app. Delete, from your old setup, once the a
 4. Keep the old container or VM around, stopped but not deleted, until nixlab has backed the app up at least once (`nixlab status` shows it). Switching back, if you need to, is just pointing DNS at the old address again.
 5. Only then remove the old compose service and its data.
 
+## Adopt step by step
+
+You don't have to move everything at once. nixlab's gateway can sit in front of the Docker box you already have, and the apps move over one at a time, each when you're ready.
+
+### Keep your Docker box, put nixlab in front of it
+
+A route (`routes.<name>` in `vars.nix`) makes nixlab's gateway serve something that runs outside the lab, at `https://<name>.<domain>`, with the same certificate, DNS record, exposure levels and login as an app:
+
+```nix
+# vars.nix
+routes = {
+  # Paperless on the old Docker box, at https://paperless.<domain>, LAN and VPN only (the default)
+  paperless = { address = "192.168.1.50"; port = 8000; };
+  # Its Jellyfin, for everyone, behind nixlab's login
+  jellyfin = { address = "192.168.1.50"; port = 8096; exposure = "public"; auth = true; };
+  # A NAS's own web UI, which only speaks HTTPS, for VPN users of the family group
+  nas = {
+    address = "192.168.1.60";
+    port = 5001;
+    scheme = "https";
+    tlsServerName = "nas.home.arpa";
+    exposure = "vpn";
+    vpnGroups = [ "family" ];
+  };
+};
+```
+
+- **`address` and `port`:** where it runs now. With Kubernetes the address must be an IPv4 address (the gateway reaches it through an EndpointSlice); without Kubernetes, a name works too.
+- **`exposure`, `vpnGroups`, `auth`, `host`:** the same as an app's: `"lan"` by default, `"public"` or `"vpn"`; `auth = true` puts nixlab's login in front of it ([Adding Apps](./apps.md)).
+- **`scheme = "https"`:** for a service that only speaks HTTPS. The gateway checks its certificate against your system's certificate authorities, for `tlsServerName` (the name the certificate is for; needed on Kubernetes, where the Gateway API's BackendTLSPolicy does the check). A self-signed certificate: `insecureSkipVerify = true`, without Kubernetes only, and only if you accept that anyone between the gateway and that box could read and change the traffic.
+
+Your old reverse proxy's entry for it can go once the route answers; the box itself keeps running as it is. Its port only has to be reachable from the gateway (the node running Caddy, or your cluster's nodes): your router doesn't forward anything new.
+
+### Move one app over
+
+When an app is ready to move, do it in one change to `vars.nix` and `apps/`: delete its route and turn on the app of the same name (from the catalog, or `nixlab.composeApp` from its compose file, as above), then copy its data over ([Data](#data)). nixlab refuses a route and an app with the same name, so the name can't point at both. Keep the container on the old box stopped, not deleted, until nixlab has backed the app up ([Cut-over and rollback](#cut-over-and-rollback)); rolling back is the route again.
+
 ## A worked example
 
 Say this is what you're running today, two unrelated services in one compose file, as many homelabs keep them, behind a reverse proxy at `vault.example.com` and `bookmarks.example.com`:

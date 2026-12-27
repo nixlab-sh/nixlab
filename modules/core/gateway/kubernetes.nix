@@ -41,8 +41,10 @@
             app = e.backend.name;
             inherit (e.backend) port;
           };
+          upstreamTls = e.backendTls;
           target = net.serviceUrl {
             inherit (e.backend) name namespace port;
+            scheme = if e.backendTls != null then "https" else "http";
           };
         }) e.hosts
       ) (lib.filterAttrs (_: e: e.exposure != "none") nixidy.nixlab.gateway.exposures)
