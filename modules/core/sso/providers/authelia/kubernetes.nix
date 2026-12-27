@@ -2,8 +2,8 @@
 # own Deployment at auth.<domain> (nixlab.webApp), not the VPN pod's (Dex's
 # niche, modules/k8s/platform/vpn/).
 #
-# Its accounts are the VPN's own users (wireguardUsers, the same identity
-# Dex would vouch for: usersSource "vpn"), each with a generated password
+# Its accounts are the lab's people (users.<name>: contract.nix's users),
+# each with a generated password
 # (sops, never in git) and a second factor of their own (TOTP or
 # WebAuthn/passkeys, registered from Authelia's own portal: capabilities.mfa,
 # capabilities.passkeys). Its OIDC clients are the same list every provider
@@ -54,15 +54,10 @@
       # "alice" -> "ALICE"; "sso-forgejo" -> "SSO_FORGEJO" (an env var's name).
       envName = id: lib.toUpper (builtins.replaceStrings [ "-" "." ] [ "_" "_" ] id);
 
-      # Who's signing in: the VPN's enabled users, by the identity single
-      # sign-on gives them (vars.sso.identityOf) - several devices may share
-      # one, so each identity gets one account.
-      rawUsers = lib.mapAttrsToList (n: u: {
-        id = vars.sso.identityOf n u;
-        admin = (u.group or null) == "admin";
-      }) (lib.filterAttrs (_: u: u.enabled or false) vars.wireguardUsers);
-      identities = lib.unique (map (u: u.id) rawUsers);
-      adminIdentities = lib.unique (map (u: u.id) (lib.filter (u: u.admin) rawUsers));
+      # Who's signing in: the lab's people (users.<name>), as single sign-on
+      # gives them to apps (vars.sso.users): an account each.
+      inherit (vars.sso) users;
+      identities = lib.attrNames users;
       passwordKey = id: "password-${id}";
 
       # Every OIDC client (nixlab.sso.clients: your own, the catalog's apps
@@ -104,11 +99,11 @@
             id:
             lib.nameValuePair id (
               {
-                displayname = id;
+                displayname = users.${id}.displayName;
                 password = userToken id;
-                email = "${id}@${host}";
+                inherit (users.${id}) email;
               }
-              // lib.optionalAttrs (lib.elem id adminIdentities) { groups = [ "admins" ]; }
+              // lib.optionalAttrs (users.${id}.groups != [ ]) { inherit (users.${id}) groups; }
             )
           ) identities
         );

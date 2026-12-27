@@ -6,7 +6,7 @@
 # (like every other multi-setting option in options.nix): takes only the
 # settings below, any other one is a mistake, not silently ignored.
 #
-# wireguardUsers stays in modules/vars/options.nix: it's the VPN's peers,
+# The VPN's devices are their people's (users.<name>.vpn, modules/users/): the VPN's peers,
 # not its placement (docs: WireGuard); vpn.groups.<name> is open on
 # purpose (any shape is allowed), checked in derived.nix.
 {

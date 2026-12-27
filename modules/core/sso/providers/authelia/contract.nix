@@ -1,7 +1,7 @@
 # Authelia (sso.provider = "authelia"), on each runtime (over
 # kubernetes.nix's and native.nix's fields): a real identity provider, not
-# Dex's zero-click VPN vouching. The same VPN users (wireguardUsers,
-# identityOf) sign in with a password of their own (generated, sops) and a
+# Dex's zero-click VPN vouching. The lab's people (users.<name>, `users`
+# below) sign in with a password of their own (generated, sops) and a
 # second factor of their own (TOTP or WebAuthn/passkeys): capabilities,
 # below, say so as data instead of nixlab asking whether a provider "is
 # Authelia". No admin UI (its configuration is files, like Dex's), standalone
@@ -74,10 +74,27 @@ in
       }
     else
       "http://127.0.0.1:${toString s.port}${s.forwardAuthPath}";
-  # Who's signing in: the VPN's own peers (wireguardUsers), the same identity
-  # Dex would vouch for (identityOf) - here, with a password and a second
-  # factor of their own, instead of vouching by address.
-  usersSource = "vpn";
+  # The lab's people (users.<name>: lib/catalog/users.nix, core/sso's
+  # `users`): every one an account in its users file (users_database.yml,
+  # native.nix and kubernetes.nix), with their name, email and groups (an
+  # admin's with the admins group), and a password generated for them
+  # (the Secret authelia, key password-<name>); a second factor of their
+  # own, registered from its portal.
+  users = {
+    provisions = true;
+    how = "an account each in its users file";
+    carries = [
+      "displayName"
+      "email"
+      "groups"
+      "admin"
+    ];
+    # Its users file is generated, so a user no longer declared isn't in
+    # it: their login is refused. Nothing of theirs is deleted: the second
+    # factors they registered stay in its database (declared again, they
+    # have them again), and their accounts in apps are the apps'.
+    removed = "left out of its users file: their login is refused; the second factors they registered stay in its database";
+  };
   # Not the VPN pod's own (Dex's niche, kubernetesModule's Dex-shaped
   # consumer, modules/k8s/platform/vpn/): a standalone deployment, picked up
   # generically (core/sso/default.nix topLevelModules) instead of every
@@ -91,8 +108,8 @@ in
   # capabilities.native: true, unlike Dex's.
   nativeModule = import ./native.nix;
   # sso.enable needs none of these (modules/vars/derived/assertions.nix):
-  # unlike Dex, Authelia isn't the VPN pod's own (wireguardUsers is only
-  # its users' identities, read as data, not a live VPN) and its own TLS
+  # unlike Dex, Authelia isn't the VPN pod's own (its users are the lab's
+  # people, read as data, not a live VPN) and its own TLS
   # is cert-manager's listener certificate on Kubernetes (optional: its
   # route still works, over HTTP, without one) or the native gateway's own
   # (native.nix, Caddy's internal CA) - never a hard requirement.

@@ -1,8 +1,9 @@
 # Commands that finish the job: what they change is committed and pushed
 # (here to a bare repository standing in for GitHub), --no-commit leaves it
-# for you, and they run from anywhere in the repo. add-wg-user writes the
-# user into vars.nix itself, --show prints the config again, --remove takes
-# the user out, and an edit it can't make safely is refused. Also: nixlab.sh
+# for you, and they run from anywhere in the repo. add-wg-user writes a
+# user's VPN device into vars.nix itself (users.<name>.vpn.<device>),
+# --show prints the config again, --remove takes the device out (its user
+# stays), and an edit it can't make safely is refused. Also: nixlab.sh
 # doctor runs the repo's doctor. (add-node, replace-node: lifecycle.nix;
 # rekey: rekey.nix.)
 {
@@ -45,19 +46,24 @@ in
       printf 'pw-test-1\npw-test-1\n' | nixlab-init >/dev/null
       # (The sandbox has no /usr/bin/env, for the leak guard init turned on.)
       sed -i "1s|.*|#!$(command -v bash)|" .githooks/pre-commit
+      # The lab's people: a device is always one of theirs.
+      sed -i 's/^  users = {$/  users = {\n    alice = { email = "alice@example.org"; displayName = "Alice"; admin = true; };\n    bob = { email = "bob@example.org"; displayName = "Bob"; };/' vars.nix
+      [ "$(${eval "users.alice.email"})" = '"alice@example.org"' ]
       git add -A && git commit -qm init
       git init -q --bare ../remote.git && git remote add origin ../remote.git && git push -q -u origin main
       export ${key}
     '';
     steps = [
       {
-        desc = "add-wg-user writes the user into vars.nix (group and address), stores the keys, commits exactly that and pushes";
+        desc = "add-wg-user writes the device into vars.nix under its user (group and address), stores the keys, commits exactly that and pushes";
         succeed = ''
           nixlab-add-wg-user alice --group admin > alice.out
-          [ "$(${eval "wireguardUsers.alice.ip"})" = '"10.0.100.2"' ]
-          [ "$(${eval "wireguardUsers.alice.group"})" = '"admin"' ]
-          [ "$(${eval "wireguardUsers.alice.publicKeySecret"})" = '"alice_wg_public_key"' ]
-          [ "$(${eval "wireguardUsers.alice.enabled"})" = true ]
+          [ "$(${eval "users.alice.vpn.alice.ip"})" = '"10.0.100.2"' ]
+          [ "$(${eval "users.alice.vpn.alice.group"})" = '"admin"' ]
+          [ "$(${eval "users.alice.vpn.alice.publicKeySecret"})" = '"alice_wg_public_key"' ]
+          [ "$(${eval "users.alice.vpn.alice.enabled"})" = true ]
+          # Its user's own settings are still there.
+          [ "$(${eval "users.alice.email"})" = '"alice@example.org"' ]
           sops -d secrets/k8s/wireguard-system/wireguard-secrets.yaml | grep -c '^    alice_wg_public_key: ' >/dev/null
           sops -d secrets.yaml | grep -c '^alice_wg_private_key: ' >/dev/null
           [ "$(git log -1 --format=%s)" = "VPN: add alice" ]
@@ -87,8 +93,8 @@ in
           nixlab-add-wg-user bob --no-commit > ../../bob.out
           cd ../..
           test -f apps/sub/bob.conf
-          [ "$(${eval "wireguardUsers.bob.ip"})" = '"10.0.100.3"' ]
-          [ "$(${eval "wireguardUsers.bob.group"})" = '"family"' ]
+          [ "$(${eval "users.bob.vpn.bob.ip"})" = '"10.0.100.3"' ]
+          [ "$(${eval "users.bob.vpn.bob.group"})" = '"family"' ]
           [ "$(git log -1 --format=%s)" = "VPN: add alice" ]
           grep -c 'Not committed (--no-commit)' bob.out >/dev/null
           ! git diff --quiet -- vars.nix
@@ -96,21 +102,30 @@ in
         '';
       }
       {
-        desc = "an existing user is refused, nothing changed";
+        desc = "an existing device is refused, nothing changed";
         succeed = ''
           before=$(sha256sum vars.nix secrets.yaml)
           ! nixlab-add-wg-user alice 2>err
-          grep -c 'alice is already in vars.nix wireguardUsers' err >/dev/null
+          grep -c 'alice is already a VPN device in vars.nix' err >/dev/null
           [ "$(sha256sum vars.nix secrets.yaml)" = "$before" ]
         '';
       }
       {
-        desc = "a wireguardUsers it doesn't know how to edit is refused, nothing changed";
+        desc = "a device of someone who isn't one of the lab's users is refused, nothing changed";
         succeed = ''
-          sed -i 's/^  wireguardUsers = {$/  wireguardUsers = { } \/\/ {/' vars.nix
           before=$(sha256sum vars.nix secrets.yaml)
           ! nixlab-add-wg-user carol 2>err
-          grep -c "Can't find wireguardUsers" err >/dev/null
+          grep -c "carol isn't one of the lab's users: declare users.carol" err >/dev/null
+          [ "$(sha256sum vars.nix secrets.yaml)" = "$before" ]
+        '';
+      }
+      {
+        desc = "a users block it doesn't know how to edit is refused, nothing changed";
+        succeed = ''
+          sed -i 's/^  users = {$/  users = { } \/\/ {/' vars.nix
+          before=$(sha256sum vars.nix secrets.yaml)
+          ! nixlab-add-wg-user carol --user bob 2>err
+          grep -c "Can't find users" err >/dev/null
           [ "$(sha256sum vars.nix secrets.yaml)" = "$before" ]
           git checkout -q -- vars.nix
         '';
@@ -119,7 +134,7 @@ in
         desc = "an unknown group or a taken address is refused";
         succeed = ''
           ! nixlab-add-wg-user carol --group nosuch 2>err && grep -c 'not a VPN group' err >/dev/null
-          ! nixlab-add-wg-user carol --ip 10.0.100.2 2>err && grep -c 'another user has it' err >/dev/null
+          ! nixlab-add-wg-user carol --user bob --ip 10.0.100.2 2>err && grep -c 'another device has it' err >/dev/null
           git diff --quiet
         '';
       }
@@ -138,10 +153,11 @@ in
         fail = "nixlab-add-wg-user --show nobody >/dev/null 2>&1";
       }
       {
-        desc = "--remove takes the user out of vars.nix and the secrets, deletes the config, commits and pushes";
+        desc = "--remove takes the device out of vars.nix and the secrets (its user stays), deletes the config, commits and pushes";
         succeed = ''
           nixlab-add-wg-user --remove alice > rm.out
-          [ "$(${eval "wireguardUsers ? alice"})" = false ]
+          [ "$(${eval "users.alice.vpn or { } ? alice"})" = false ]
+          [ "$(${eval "users ? alice"})" = true ]
           ! sops -d secrets.yaml | grep -c alice_wg_private_key >/dev/null
           ! sops -d secrets/k8s/wireguard-system/wireguard-secrets.yaml | grep -c alice_wg_public_key >/dev/null
           ! test -e alice.conf

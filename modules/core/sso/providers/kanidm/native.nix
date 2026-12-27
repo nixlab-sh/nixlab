@@ -42,7 +42,7 @@
       inherit (lab.settings._nixlab) derived;
       nixlab = lab.library;
       inherit (lab) secretsDir;
-      service = (import ./contract.nix { inherit lib; }).service derived;
+      service = contract.service derived;
       inherit (service) port;
       here =
         derived.core.gateway.node == hostname && derived.ssoProvider == "kanidm" && derived.features.sso;
@@ -94,11 +94,11 @@
       # hostname/certificate checks (kanidm/tools' own --ca, KANIDM_CA_PATH).
       kanidmCli = "${package}/bin/kanidm --url ${cli} --ca ${tlsDir}/cert.pem";
 
-      identities = lib.unique (
-        lib.mapAttrsToList (n: u: derived.sso.identityOf n u) (
-          lib.filterAttrs (_: u: u.enabled or false) derived.wireguardUsers
-        )
-      );
+      # The lab's people (users.<name>), as single sign-on gives them to
+      # apps (derived.sso.users): a person each (contract.nix's usersStep).
+      inherit (derived.sso) users;
+      identities = lib.attrNames users;
+      contract = import ./contract.nix { inherit lib; };
       passwordSecret = id: "nixlab-kanidm-password-${lib.toLower id}";
 
       # nixlab.sso.clients, keyed by id - never a plain list (the same as
@@ -306,16 +306,14 @@
             # this unit instead of leaving it "succeeded" with no credential
             # ever set - the VM test's own readiness gate (waitForUnit on this
             # unit) depends on that.
+            # Every person, their name, email, groups and validity (a user
+            # no longer declared expires: contract.nix's usersStep, the same
+            # on Kubernetes), then each one's generated password.
+            ${contract.usersStep {
+              cli = kanidmCli;
+              inherit users;
+            }}
             ${lib.concatMapStrings (id: ''
-              # `person get` on a name that doesn't exist is still Ok(None)
-              # to the CLI (tools/cli/src/cli/person.rs) - "No matching
-              # entries", exit 0, in every --output mode: never a failing
-              # exit status, so `||` alone never ran `person create`.
-              # Grepping for its own text is this CLI's only way to tell
-              # the two apart.
-              if ${kanidmCli} person get ${lib.escapeShellArg id} --output json 2>&1 | grep -q 'No matching entries'; then
-                ${kanidmCli} person create ${lib.escapeShellArg id} ${lib.escapeShellArg id}
-              fi
               token=$(${kanidmCli} person credential create-reset-token ${lib.escapeShellArg id} --ttl 600 \
                 | sed -n 's/.*use-reset-token //p' | tr -d '[:space:]')
               intent=$(jq -n --arg t "$token" '$t')

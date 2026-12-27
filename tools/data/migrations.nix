@@ -156,6 +156,57 @@ let
         }
       ];
 
+  # wireguardUsers and nas.users -> users.<name> (the lab's people, once:
+  # docs/people.md). Not a plain rename (each person needs an email and a
+  # name, which neither list had), so for you: the message spells out the
+  # users block to paste, from what vars.nix has (a device's person is its
+  # ssoUser, else its own name; an admin is a person with a device in the
+  # admin group; the NAS's users join theirs).
+  wgUsers = attrs (v.wireguardUsers or { });
+  nasUsers = (attrs (v.nas or { })).users or [ ];
+  personOf =
+    d:
+    let
+      u = attrs wgUsers.${d};
+    in
+    u.ssoUser or u.nextcloudUser or d;
+  people = builtins.foldl' (acc: p: acc // { ${p} = (acc.${p} or [ ]); }) (builtins.foldl' (
+    acc: d: acc // { ${personOf d} = (acc.${personOf d} or [ ]) ++ [ d ]; }
+  ) { } (names wgUsers)) nasUsers;
+  domain = if builtins.isString (v.domain or null) then v.domain else "example.org";
+  # A device's settings, as Nix (the ones it had, but ssoUser).
+  deviceText =
+    d:
+    let
+      u = attrs wgUsers.${d};
+      keep = builtins.filter (k: k != "ssoUser" && k != "nextcloudUser" && lit u.${k} != null) (names u);
+    in
+    "vpn.${builtins.toJSON d} = { ${
+      builtins.concatStringsSep " " (map (k: "${k} = ${lit u.${k}};") keep)
+    } };";
+  personText =
+    p:
+    let
+      devices = people.${p};
+      admin = builtins.any (d: ((attrs wgUsers.${d}).group or null) == "admin") devices;
+    in
+    "  ${builtins.toJSON p} = { email = \"${p}@${domain}\"; displayName = \"${p}\";${
+        if admin then " admin = true;" else ""
+      } ${builtins.concatStringsSep " " (map deviceText devices)} };";
+  usersFold =
+    if !(v ? wireguardUsers) && nasUsers == [ ] then
+      [ ]
+    else
+      [
+        {
+          id = "users";
+          message = "wireguardUsers and nas.users were folded into users.<name>, the lab's people declared once (each VPN device under its person: users.<name>.vpn.<device>; the NAS's accounts are the users its shares name): ${builtins.concatStringsSep ", " (names people)}";
+          fix = "replace wireguardUsers${
+            if nasUsers != [ ] then " and nas.users" else ""
+          } with this, then put in each person's real email and name (docs/people.md): users = { ${builtins.concatStringsSep " " (map personText (names people))} };";
+        }
+      ];
+
   # Removed, with nothing to rename to: for you.
   removed =
     (
@@ -190,4 +241,5 @@ nextcloudUser
 ++ proxy "signalProxy" "signal-proxy"
 ++ proxy "telegramProxy" "telegram-proxy"
 ++ timeZone
+++ usersFold
 ++ removed

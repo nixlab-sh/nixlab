@@ -1,4 +1,4 @@
-# The VPN (vpn.*, wireguardUsers), one interface for both runtimes: the core
+# The VPN (vpn.*, the users' devices: users.<name>.vpn), one interface for both runtimes: the core
 # services' pattern (docs/architecture.md, "Core services behind one
 # interface"). Who the VPN's peers are, what each may reach, what their
 # client configs say and which sites only VPN users get is decided here,
@@ -27,11 +27,12 @@
 #
 # `for` puts the shared values together (the interface's other side: what
 # both runtimes' VPN is given):
-#   users     the enabled users, by name: [{ name; address; group; admin;
-#             networks; key; allowedIPs; ssoUser; }] (networks: their
-#             group's allowedNetworks; key: their public key's reference,
-#             { secret; key; } in wireguard-secrets; ssoUser: the identity
-#             single sign-on vouches for)
+#   users     the enabled devices (users.<name>.vpn), by device name:
+#             [{ name; address; group; admin; networks; key; allowedIPs;
+#             ssoUser; email; }] (networks: their group's allowedNetworks;
+#             key: their public key's reference, { secret; key; } in
+#             wireguard-secrets; ssoUser: the identity single sign-on
+#             vouches for, their user's name; email: their user's)
 #   peers     the server's peers: [{ name; group; key; allowedIPs; }]
 #   firewall  the per-peer rules as data: { dns; admins; restricted; }:
 #             admins reach everything; every other peer only DNS (dns, both
@@ -160,6 +161,8 @@ rec {
           key = u.publicKeySecret;
         };
         ssoUser = derived.sso.identityOf name u;
+        # The email single sign-on gives them: their user's own.
+        inherit (derived.sso.users.${u.user}) email;
       }) (lib.filterAttrs (_: u: u.enabled) derived.wireguardUsers);
       dnsRule = protocol: {
         destination = vpn.dns;

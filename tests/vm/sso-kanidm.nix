@@ -54,7 +54,7 @@ let
     challenge=$(printf "$esc" | base64 | tr '+/' '-_' | tr -d '=\n')
   '';
 
-  # alice (tests/labs.nix' baseVars wireguardUsers): its generated
+  # alice (tests/labs/base.nix' baseVars users): her generated
   # password, fetched from its Secret (never a fixture: nixlab generates
   # one per-install, docs/secrets.md) - kanidm-set-passwords has already
   # given it to Kanidm by the time the subtest below waits on its own

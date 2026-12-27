@@ -281,6 +281,14 @@ in
     ];
     sources = vm "app-settings.nix";
   };
+  vm-users = {
+    definitions = catalog [ "jellyfin" ];
+    sources = vm "users.nix" ++ [
+      "lib/catalog/users.nix"
+      "modules/users/options.nix"
+      "modules/core/sso/providers/authelia/native.nix"
+    ];
+  };
   # The import contract's own generated test (tests/generate/catalog-
   # import.nix): its sources too, since a change there can change either.
   vm-catalog-import-vaultwarden = {

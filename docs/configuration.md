@@ -211,23 +211,22 @@ NodePorts are forwarded to pods before the firewall's input rules see them, so t
 
 `vpn.enable` (on by default) runs the WireGuard server. `vpn.subnet` (`"10.0.100.0/24"`) is the VPN's own `/24`: the server is `.1`, users `.2` to `.254`, and everything VPN-related follows it. Pick one that doesn't overlap your LAN or networks your devices roam on.
 
-Users go in `wireguardUsers`; `nixlab add-wg-user <name>` adds one, with the next free address and their keys stored:
+Its devices are your users' ([People](./people.md)), under `users.<name>.vpn`; `nixlab add-wg-user <device> --user <name>` adds one, with the next free address and its keys stored:
 
 ```nix
 # vars.nix
-wireguardUsers.alice = {
+users.alice.vpn.alice-laptop = {
   ip = "10.0.100.2";
-  group = "admin"; # what they may reach (below)
-  publicKeySecret = "alice_wg_public_key";
-  allowedIPs = "0.0.0.0/0"; # what their client sends through the tunnel
-  ssoUser = "alice"; # optional: single sign-on identity, shared by her devices
+  group = "admin"; # what it may reach (below)
+  publicKeySecret = "alice-laptop_wg_public_key";
+  allowedIPs = "0.0.0.0/0"; # what its client sends through the tunnel
   description = "Alice's laptop";
   enabled = true; # false: off, without removing the entry
 };
 ```
 
 - **`group`** is enforced by the server: `admin` peers reach everything; any other group only Pi-hole, the VPN proxy and its `allowedNetworks`.
-- **`ssoUser`** (optional) is who the peer is to [single sign-on](./sso.md), by default its name: give a person's devices the same one, and every app sees one account. Not `admin` or `nixlab`.
+- A device is its user to [single sign-on](./sso.md): all of a person's devices sign in as them, and every app sees one account.
 - **`allowedIPs`** should stay within what the group allows: a full tunnel (`"0.0.0.0/0"`) only makes sense for `admin`, since other peers' internet traffic would be dropped. See [Choosing AllowedIPs](./wireguard.md#choosing-allowedips).
 
 ### `vpn.groups`
@@ -357,8 +356,9 @@ firstAdmin.name = "egor";      # the account an app makes at its first start (de
 | `signups` | Whether people make their own accounts: `"closed"` (the default: an admin makes them, or [single sign-on](./sso.md) does), `"open"` (anyone reaching the app), `"invite"` (only people invited, for an app that has invitations). |
 | `timeZone` | The lab's time zone: every node's, and every app's that takes one (its logs, its pages, its emails). |
 | `firstAdmin` | The admin account an app makes at its first start: its `name` (and `email`, for an app that signs in with one). Its password is generated, `nixlab secrets get <app>_admin_account_password`. Default: each app's own name (`admin`, `root`, ...). Only at its first start: renaming it later doesn't rename an account the app has already made. |
+| `users` | An account for each of the lab's people ([People](./people.md): `users.<name>`, declared once, not here), for an app without single sign-on that makes them: its first password generated (`nixlab secrets get <app>_user_<name>_password`), a user no longer declared disabled, never deleted. `apps.<name>.users = [ "alice" ];` for some of them. |
 
-The [App Catalog](./catalog.md)'s Lab-wide column says which ones each app takes (`signups` with the modes it has, `firstAdmin` with its own default name). One app's own goes over the lab's: `apps.vaultwarden.signups = "invite";`, `apps.forgejo.mail = { ... };`. Nothing is ignored silently: a lab-wide setting an app you run doesn't take (or a sign-up mode it doesn't have, which leaves it `"closed"`) is a warning at build time, naming the app; one of its own it doesn't take is refused.
+The [App Catalog](./catalog.md)'s Lab-wide column says which ones each app takes (`signups` with the modes it has, `firstAdmin` with its own default name, `users` for an app making your users' accounts). One app's own goes over the lab's: `apps.vaultwarden.signups = "invite";`, `apps.forgejo.mail = { ... };`. Nothing is ignored silently: a lab-wide setting an app you run doesn't take (but `users`: most apps sign them in with single sign-on, or have one account) (or a sign-up mode it doesn't have, which leaves it `"closed"`) is a warning at build time, naming the app; one of its own it doesn't take is refused.
 
 `apps.<name>.native` and `apps.<name>.kubernetes` still win over all of these, in each app's own words.
 

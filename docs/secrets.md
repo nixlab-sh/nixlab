@@ -77,7 +77,7 @@ Everything else is generated, so these are the only values you ever type:
 |---|---|
 | `cloudflare_token` | with `cloudflare.enable` (`Zone:DNS:Edit` on your domain) |
 | `wireguard_server_endpoint` | without Cloudflare: the public IP or DNS name VPN clients connect to (with Cloudflare it's `vpn.<domain>`) |
-| `<user>_wg_public_key` | one per VPN user (`nixlab add-wg-user` stores it) |
+| `<device>_wg_public_key` | one per VPN device (`nixlab add-wg-user` stores it) |
 | `auth_client_id`, `auth_client_secret` | apps with `auth = true`: the OAuth client at your login provider ([Adding Apps](./adding-charts.md#requiring-a-login)) |
 | `backup_s3_access_key_id`, `backup_s3_secret_access_key` | an S3 backup target or off-site copy ([backups](./backups.md)); with `backups.appendOnly`, a key that can't delete |
 | `backup_prune_s3_access_key_id`, `backup_prune_s3_secret_access_key` | `backups.appendOnly`: the key that prunes old backups, with delete rights. It goes in `secrets.yaml`, for the master only, never in `secrets/k8s/` ([Backups the cluster can't delete](./backups.md#append-only-keys)) |

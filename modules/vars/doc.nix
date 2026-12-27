@@ -20,9 +20,10 @@ let
     {
       file = "machines";
       title = "Machines and access";
-      intro = "Who you are on the nodes, which machines make up the lab, and how they're kept up to date.";
+      intro = "Who you are on the nodes, the lab's people, which machines make up the lab, and how they're kept up to date.";
       settings = [
         "username"
+        "users"
         "timeZone"
         "clusterSshKey"
         "profile"
@@ -49,7 +50,6 @@ let
         "metallbPool"
         "lanGatewayIp"
         "vpn"
-        "wireguardUsers"
         "edge"
       ];
     }
@@ -114,7 +114,7 @@ let
     k3s = "../configuration.md#k3s";
     autoUpgrade = "../updates.md";
     vpn = "../wireguard.md";
-    wireguardUsers = "../wireguard.md";
+    users = "../people.md";
     edge = "../services.md";
     gitops = "../architecture.md#kubernetes-deployment-gitops";
     sso = "../sso.md";
