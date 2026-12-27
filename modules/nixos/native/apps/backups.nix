@@ -4,7 +4,12 @@
 # nixlab-restore-app for doing it, and undoing it, by hand.
 #
 # A plain value (not a NixOS module/import): see ./assertions.nix for why.
-args@{ lib, pkgs, ... }:
+args@{
+  lib,
+  pkgs,
+  config,
+  ...
+}:
 
 let
   shared = import ./common.nix args;

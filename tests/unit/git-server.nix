@@ -73,6 +73,7 @@ in
       && lib.hasInfix "restrict" key
       && lib.hasSuffix baseVars.clusterSshKey key
     ) "the push user: your SSH key, git's own commands only, no forwarding")
+    (is (lib.elem "git" m.nix.settings.allowed-users) "the check may use the node's Nix")
     (is (!(w.users.users ? git) && !(w.systemd.services ? nixlab-git-http)) "only its node hosts it")
     (is (lib.elem "/var/lib/nixlab-git" (dirs m)) "the repository is kept across reboots")
     (is (

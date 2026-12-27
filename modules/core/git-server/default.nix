@@ -44,7 +44,9 @@ rec {
     nodes: vars:
     let
       cfg = vars.gitServer;
-      node = if cfg.node == null then nodes.firstMaster vars else nodes.byRef vars cfg.node;
+      # (Typed settings leave an unset one out: node null.)
+      ref = cfg.node or null;
+      node = if ref == null then nodes.firstMaster vars else nodes.byRef vars ref;
       address =
         if node == null then
           ""

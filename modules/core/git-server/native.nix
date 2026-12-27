@@ -70,6 +70,9 @@
           ];
         };
         users.groups.${cfg.user} = { };
+        # The check builds the render with the node's Nix (its daemon lets
+        # only the admin in otherwise: modules/nixos/base/nix.nix).
+        nix.settings.allowed-users = [ cfg.user ];
 
         nixlab.persist.directories.${d.dir} = {
           inherit (cfg) user;
