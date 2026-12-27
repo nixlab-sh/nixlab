@@ -24,6 +24,7 @@
     {
       lib,
       config,
+      options,
       nixlab,
       ...
     }:
@@ -32,7 +33,7 @@
       inherit (lib) mkOption types;
       inherit (nixlab) net names;
       d = config._nixlab.derived;
-      hostOf = name: r: if r.host != null then r.host else "${name}.${config.domain}";
+      hostOf = (import ./external.nix { inherit lib; }).hostOf config.domain;
       checks =
         name: r:
         let
@@ -142,39 +143,9 @@
         description = "Services that run outside the lab, served by its gateway at https://<name>.<domain> (HTTPS, a DNS name, an exposure level, the login), on Kubernetes or natively.";
       };
 
-      options._nixlab.derived.routes = mkOption {
-        type = types.listOf types.raw;
-        readOnly = true;
-        internal = true;
-        description = "The external routes (routes.<name>), each { name; host; exposure; vpnGroups; auth; setting; address; port; tls; }: its level resolved, tls null for plain HTTP, else { serverName; skipVerify; }.";
-      };
-
-      config = {
-        _nixlab.derived.routes = lib.mapAttrsToList (
-          name: r:
-          let
-            host = hostOf name r;
-          in
-          {
-            inherit name host;
-            exposure = d.exposure.of host r.exposure;
-            inherit (r)
-              vpnGroups
-              auth
-              address
-              port
-              ;
-            setting = "routes.${name}.exposure";
-            tls =
-              if r.scheme == "https" then
-                {
-                  serverName = r.tlsServerName;
-                  skipVerify = r.insecureSkipVerify;
-                }
-              else
-                null;
-          }
-        ) config.routes;
+      # (Only in the full vars evaluation, with modules/vars/derived's
+      # checks: the settings-only one, for the docs, has no assertions.)
+      config = lib.optionalAttrs (options ? assertions) {
         assertions = lib.concatLists (lib.mapAttrsToList checks config.routes);
       };
     };
@@ -194,7 +165,8 @@
       inherit (config.nixlab.top) lab;
       vars = lab.settings._nixlab.derived;
       nixlab = lab.library;
-      inherit (vars) routes;
+      # (./external.nix: each with its level resolved.)
+      routes = (import ./external.nix { inherit lib; }).routesOf lab.settings;
       objects =
         r:
         let

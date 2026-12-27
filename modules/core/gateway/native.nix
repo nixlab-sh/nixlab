@@ -45,7 +45,7 @@ in
         lib.attrValues nixidy.nixlab.nativeApps
       );
       # vars.nix routes.<name>: services outside the lab (./routes.nix).
-      external = derived.routes;
+      external = (import ./external.nix { inherit lib; }).routesOf userVars;
       protected = lib.filter (a: a.auth) (apps ++ external);
     in
     map (a: {
