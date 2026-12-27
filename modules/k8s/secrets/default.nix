@@ -84,7 +84,7 @@ lib.optional (dnsAdmin != null && (vars.layers.dns || vars.core.dns.node != null
 ++ lib.optionals vars.monitoring.enable (
   let
     inherit (vars.monitoring) alerts;
-    mail = userVars.mail;
+    inherit (userVars) mail;
     notify =
       enabled: key: sops:
       lib.optional enabled (entry ns.monitoring notificationsSecret key sops);
