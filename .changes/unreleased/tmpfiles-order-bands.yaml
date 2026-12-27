@@ -1,0 +1,12 @@
+kind: Under the hood
+body: |-
+  **`systemd.tmpfiles.rules` has explicit merge-order bands**, like the
+  firewall's extra rules and k3s' `preStart` already do
+  (`lib/helpers/order.nix`): nixlab's writers (k3s, impermanence,
+  monitoring's native module, the native apps' containers, a catalog
+  entry's own NixOS module) each declare where their rules go, so moving
+  a module can't reorder `/lib/tmpfiles.d/00-nixos.conf`. Nothing you
+  write or deploy changes:
+    - the bands give today's order exactly;
+    - a catalog entry now also gets `order` (the bands) as an argument,
+      next to `lib` and `images`.

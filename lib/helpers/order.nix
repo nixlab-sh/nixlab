@@ -30,4 +30,31 @@
   # modules/nixos/base/*: base/configuration.nix's own config (merged in
   # with lib.mkMerge, not a separate `imports` entry), so last.
   base = 400;
+
+  # systemd.tmpfiles.rules, the same idea for a list: its rules are
+  # written to /lib/tmpfiles.d/00-nixos.conf in merge order, so a writer
+  # moving in the import graph would reorder the file. Each of nixlab's
+  # own writers wraps its list in `lib.mkOrder tmpfiles.<layer>`, in the
+  # order the file has them today (the deepest writer in the graph first,
+  # as above). Every band is below the default priority (1000), so
+  # nixlab's rules stay ahead of NixOS's own and of any a lab or a test
+  # adds unbanded (both shallower in the graph, so after them already),
+  # and above mkBefore's (500), so whatever goes first still does.
+  tmpfiles = {
+    # A native app's own NixOS module: a catalog entry's native.extra
+    # (catalog/<name>.nix, given these bands as its `order` argument),
+    # under the app's deferred module (lib/build/mk-nixlab.nix
+    # modulesFor), the deepest writer.
+    apps = 910;
+    # modules/nixos/cluster/*: k3s' own files and directories.
+    cluster = 920;
+    # modules/nixos/base/*: impermanence's /var/lib/private.
+    base = 930;
+    # A core service's native module (modules/core/<service>): monitoring's
+    # textfile directory.
+    services = 940;
+    # modules/nixos/native/apps: the native apps' runtime (Podman
+    # containers' data and volume directories).
+    native = 950;
+  };
 }

@@ -191,7 +191,10 @@ in
         chmod 0600 /etc/rancher/node/password
       '';
     };
-    systemd.tmpfiles.rules = [
+    # mkOrder config.nixlab.order.tmpfiles.cluster: explicit merge order
+    # (lib/helpers/order.nix) for systemd.tmpfiles.rules, written from
+    # several files.
+    systemd.tmpfiles.rules = mkOrder config.nixlab.order.tmpfiles.cluster [
       "L+ /usr/local/bin - - - - /run/current-system/sw/bin/"
       # Graceful node shutdown: the kubelet stops pods (critical ones last)
       # before the node goes down, e.g. on a UPS power-off or a nightly
