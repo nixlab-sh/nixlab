@@ -284,15 +284,18 @@ rec {
       // (m.firstAdmin.defaults or { })
       // values.firstAdmin
       // keyOf "firstAdmin";
-      peopleHere = lib.mapAttrs (
-        n: u:
-        u
-        // {
-          secret = people.secretOf n;
-          passwordFile = file (people.secretOf n) people.secretKey;
-          passwordRef = ref (people.secretOf n) people.secretKey;
-        }
-      ) (lib.filterAttrs (n: _: !(m ? firstAdmin) || n != firstAdmin.name) (values.users or { }));
+      peopleHere =
+        lib.mapAttrs
+          (
+            n: u:
+            u
+            // {
+              secret = people.secretOf n;
+              passwordFile = file (people.secretOf n) people.secretKey;
+              passwordRef = ref (people.secretOf n) people.secretKey;
+            }
+          )
+          (lib.filterAttrs (n: _: !(m ? firstAdmin) || n != (firstAdmin.name or null)) (values.users or { }));
     in
     lib.optionalAttrs (m ? mail) {
       mail =
