@@ -68,7 +68,7 @@ let
       -H 'Authorization: ${client}' -H 'Content-Type: application/json' \
       -d "$(jq -n --arg p "$(cat /run/secrets/nixlab-jellyfin-admin-account-password)" '{Username: "admin", Pw: $p}')" \
       | jq -r .AccessToken)
-    curl -sf ${jellyfin}/Users -H "Authorization: ${client}, Token=\"$token\""
+    curl -sf ${jellyfin}/Users -H 'Authorization: ${client}, Token="'"$token"'"'
   '';
   # Where the test keeps bob's passwords: his secrets go with him.
   kept = "/tmp/bob";
@@ -199,7 +199,8 @@ mkVmTest {
         {
           desc = "bob's Jellyfin account is still there (his data with it), disabled";
           succeed = ''
-            [ "$(${jellyfinUsers} | jq -r '.[] | select(.Name == "bob") | .Policy.IsDisabled')" = true ]
+            u=$(${jellyfinUsers})
+            [ "$(printf '%s' "$u" | jq -r '.[] | select(.Name == "bob") | .Policy.IsDisabled')" = true ]
           '';
         }
         {
