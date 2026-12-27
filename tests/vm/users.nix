@@ -19,6 +19,7 @@
 }:
 
 let
+  inherit (pkgs) lib;
   domain = "yourdomain.example.com";
   authHost = "auth.${domain}";
   rootCa = "/var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt";
@@ -92,6 +93,16 @@ mkVmTest {
           lab = labs.alice;
         };
         etc = "alice";
+        # A native app's NixOS module is imported from the lab's render
+        # when the machine is built (lib/build/mk-nixlab.nix), not through
+        # the module arguments alsoSystem swaps: the system without bob
+        # takes his lab's own Jellyfin accounts step, as a deploy of that
+        # lab would build it.
+        extraModules = [
+          {
+            systemd.services.jellyfin-users.script = lib.mkForce labs.alice.nixosConfigurations.tmaster.config.systemd.services.jellyfin-users.script;
+          }
+        ];
       })
     ];
     system.switch.enable = true;
