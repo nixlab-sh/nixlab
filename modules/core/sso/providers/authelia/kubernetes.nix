@@ -64,6 +64,9 @@
       # with meta.sso, the web UIs' login), the same list Dex would read.
       inherit (config.nixlab.sso) clients;
       confidentialIds = lib.attrNames (lib.filterAttrs (_: c: !c.public) clients);
+      # Its OIDC provider only with a client of it (native.nix's oidcOn:
+      # Authelia refuses to start with one and no client).
+      oidcOn = clients != { };
       # Each confidential client's generated secret is already a Secret in its
       # own namespace (modules/k8s/platform/core/secrets.nix ssoAppSecrets, for
       # the app); Authelia's own init container (configInit, below) reads a
@@ -316,6 +319,8 @@
             args = [
               "--config"
               "/config/configuration.yml"
+            ]
+            ++ lib.optionals oidcOn [
               "--config"
               "/config/jwks.yml"
               "--config"
@@ -329,8 +334,10 @@
               # the value it wants.
               AUTHELIA_SESSION_SECRET_FILE = "/secrets/session-secret";
               AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE = "/secrets/storage-encryption-key";
-              AUTHELIA_IDENTITY_PROVIDERS_OIDC_HMAC_SECRET_FILE = "/secrets/oidc-hmac-secret";
               AUTHELIA_IDENTITY_VALIDATION_RESET_PASSWORD_JWT_SECRET_FILE = "/secrets/reset-password-jwt-secret";
+            }
+            // lib.optionalAttrs oidcOn {
+              AUTHELIA_IDENTITY_PROVIDERS_OIDC_HMAC_SECRET_FILE = "/secrets/oidc-hmac-secret";
             };
             # Every secret Authelia needs: its own Secret (its name, the four
             # above - read as files - and each user's password, hashed by the

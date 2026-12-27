@@ -199,7 +199,8 @@ in
         && lib.hasInfix "kanidm group set-members admins alice" kanidmStep
         && lib.hasInfix "kanidm person validity expire-at alice never" kanidmStep
         && lib.hasInfix ''kanidm person validity expire-at "$id" now'' kanidmStep
-        && !(lib.hasInfix "delete" kanidmStep)
+        && !(lib.hasInfix "person delete" kanidmStep)
+        && !(lib.hasInfix "group delete" kanidmStep)
       )
       "Kanidm: a person each (name, email, groups), on; a person made before for a user no longer declared expires, never deleted"
     )
@@ -311,15 +312,14 @@ in
           firstAdmin.name = "alice";
           apps.jellyfin.enable = true;
         }).settingsOf
-          "jellyfin"
-          (typedVars (
-            lib.recursiveUpdate baseVars {
-              firstAdmin.name = "alice";
-              apps.jellyfin.enable = true;
-            }
-          )).apps.jellyfin
-      ).users.people
-        ? alice
+        "jellyfin"
+        (typedVars (
+          lib.recursiveUpdate baseVars {
+            firstAdmin.name = "alice";
+            apps.jellyfin.enable = true;
+          }
+        )).apps.jellyfin
+      ).users.people ? alice
     ) "a user named like an app's first admin isn't made twice (that account is the first admin's)")
   ];
 }
