@@ -9,9 +9,9 @@
 #                to address:port
 #   Kubernetes   a Service without a selector and an EndpointSlice at
 #                address:port (as native apps' are: modules/k8s/native-apps.nix),
-#                routed like an app (lib/apps/common.nix routeFor); with
-#                scheme = "https", a BackendTLSPolicy (the Gateway API's
-#                own) checking its certificate against the system's CAs
+#                routed like an app (lib/apps/common.nix routeFor); plain
+#                HTTP only for now (scheme = "https" is refused where the
+#                gateway's meta.nix says upstreamTls = false)
 # Moving it over is the next step: delete the route and enable the app of
 # the same name in one change (the two together are refused, below).
 #
@@ -33,6 +33,13 @@
       inherit (lib) mkOption types;
       inherit (nixlab) net names;
       d = config._nixlab.derived;
+      # The gateway that serves the routes, as data (its meta.nix): Caddy
+      # natively, gateway.implementation's provider on Kubernetes.
+      gateway =
+        if d.kube then
+          nixlab.core.gateway.providers.${config.gateway.implementation}
+        else
+          nixlab.core.gateway.nativeMeta;
       hostOf = (import ./external.nix { inherit lib; }).hostOf config.domain;
       checks =
         name: r:
@@ -66,12 +73,8 @@
             message = "${what}: tlsServerName and insecureSkipVerify are for an upstream that speaks HTTPS: set scheme = \"https\", or remove them.";
           }
           {
-            assertion = !d.kube || r.scheme != "https" || r.tlsServerName != null;
-            message = "${what}: scheme = \"https\" on Kubernetes needs tlsServerName, the name its certificate is for: the gateway checks it (BackendTLSPolicy), and an address isn't one.";
-          }
-          {
-            assertion = !d.kube || !r.insecureSkipVerify;
-            message = "${what}: insecureSkipVerify isn't available on Kubernetes: the Gateway API has no way to skip checking an upstream's certificate. Give it one your system's CAs trust (and tlsServerName), or use scheme = \"http\".";
+            assertion = r.scheme != "https" || gateway.upstreamTls;
+            message = "${what}: scheme = \"https\" is served natively only for now (kubernetes.enable = false): ${gateway.title}, this lab's gateway, doesn't serve an upstream that speaks HTTPS yet. Use scheme = \"http\" (the service's plain HTTP port), or run the lab without Kubernetes.";
           }
         ];
     in
@@ -96,12 +99,12 @@
                   "https"
                 ];
                 default = "http";
-                description = "How the gateway talks to it: \"http\", or \"https\" (its certificate checked against the system's CAs, for tlsServerName).";
+                description = "How the gateway talks to it: \"http\", or \"https\" (natively only for now, refused on Kubernetes: its certificate checked against the system's CAs, for tlsServerName).";
               };
               tlsServerName = mkOption {
                 type = types.nullOr types.str;
                 default = null;
-                description = "With scheme = \"https\": the name its certificate is for, when it isn't address (needed on Kubernetes).";
+                description = "With scheme = \"https\": the name its certificate is for, when it isn't address.";
               };
               insecureSkipVerify = mkOption {
                 type = types.bool;
@@ -151,7 +154,7 @@
     };
 
   # On Kubernetes: each route's Service (no selector), its EndpointSlice at
-  # the outside address, its BackendTLSPolicy (https), its HTTPRoute
+  # the outside address, its HTTPRoute
   # (routeFor: the listener, the certificate, the lan allow-list, the
   # login's middleware); natively none (Caddy serves it: ../native.nix).
   nixlab.modules.nixidy.gateway =
@@ -171,10 +174,9 @@
         r:
         let
           labels."app.kubernetes.io/name" = r.name;
-          portName = if r.tls != null then "https" else "http";
           ports = [
             {
-              name = portName;
+              name = "http";
               inherit (r) port;
               protocol = "TCP";
             }
@@ -213,28 +215,6 @@
             ];
           }
         ]
-        ++ lib.optional (r.tls != null) {
-          apiVersion = "gateway.networking.k8s.io/v1";
-          kind = "BackendTLSPolicy";
-          metadata = {
-            inherit (r) name;
-            namespace = r.name;
-            annotations."argocd.argoproj.io/sync-options" = "SkipDryRunOnMissingResource=true";
-          };
-          spec = {
-            targetRefs = [
-              {
-                group = "";
-                kind = "Service";
-                inherit (r) name;
-              }
-            ];
-            validation = {
-              hostname = r.tls.serverName;
-              wellKnownCACertificates = "System";
-            };
-          };
-        }
         ++ (routing r).objects;
       # Its route, as an app's (lib/apps/common.nix routeFor), to its
       # Service; auth = true: through the login, as native apps' (and
@@ -305,9 +285,7 @@
               }
             ) routes
           );
-          nixlab.gateway.exposures = lib.mkMerge (
-            map (r: lib.mapAttrs (_: e: e // { backendTls = r.tls; }) (routing r).gateway.exposures) routes
-          );
+          nixlab.gateway.exposures = lib.mkMerge (map (r: (routing r).gateway.exposures) routes);
         })
         # Behind the login (modules/k8s/apps/auth.nix): on Kubernetes its
         # middleware in the route's namespace, natively the login's Secret

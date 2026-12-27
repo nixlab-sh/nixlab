@@ -126,7 +126,8 @@ routes = {
   paperless = { address = "192.168.1.50"; port = 8000; };
   # Its Jellyfin, for everyone, behind nixlab's login
   jellyfin = { address = "192.168.1.50"; port = 8096; exposure = "public"; auth = true; };
-  # A NAS's own web UI, which only speaks HTTPS, for VPN users of the family group
+  # A NAS's own web UI, which only speaks HTTPS (without Kubernetes only, for now),
+  # for VPN users of the family group
   nas = {
     address = "192.168.1.60";
     port = 5001;
@@ -140,7 +141,7 @@ routes = {
 
 - **`address` and `port`:** where it runs now. With Kubernetes the address must be an IPv4 address (the gateway reaches it through an EndpointSlice); without Kubernetes, a name works too.
 - **`exposure`, `vpnGroups`, `auth`, `host`:** the same as an app's: `"lan"` by default, `"public"` or `"vpn"`; `auth = true` puts nixlab's login in front of it ([Adding Apps](./apps.md)).
-- **`scheme = "https"`:** for a service that only speaks HTTPS. The gateway checks its certificate against your system's certificate authorities, for `tlsServerName` (the name the certificate is for; needed on Kubernetes, where the Gateway API's BackendTLSPolicy does the check). A self-signed certificate: `insecureSkipVerify = true`, without Kubernetes only, and only if you accept that anyone between the gateway and that box could read and change the traffic.
+- **`scheme = "https"`:** for a service that only speaks HTTPS, without Kubernetes only for now (with Kubernetes it's refused: use the service's plain HTTP port). Caddy checks its certificate against your system's certificate authorities, for `tlsServerName` (the name the certificate is for, when it isn't `address`). A self-signed certificate: `insecureSkipVerify = true`, only if you accept that anyone between the gateway and that box could read and change the traffic.
 
 Your old reverse proxy's entry for it can go once the route answers; the box itself keeps running as it is. Its port only has to be reachable from the gateway (the node running Caddy, or your cluster's nodes): your router doesn't forward anything new.
 

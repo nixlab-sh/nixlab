@@ -20,9 +20,8 @@
 #   name      what it's called in messages
 #   enable    derived -> whether this runtime runs the VPN
 #   sites     { derived, nixidy, userVars } -> the VPN-only sites (apps with
-#             exposure = "vpn"): [{ host; upstream; upstreamTls; vpnGroups; }]
-#             (upstream: where this runtime's Caddy proxies to; upstreamTls:
-#             the route's, core/gateway/)
+#             exposure = "vpn"): [{ host; upstream; vpnGroups; }] (upstream:
+#             where this runtime's Caddy proxies to)
 #   sso       derived -> whether single sign-on rides on the VPN (Kubernetes
 #             only)
 #

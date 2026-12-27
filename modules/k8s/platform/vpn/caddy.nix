@@ -23,14 +23,6 @@ let
   # INPUT, which the per-peer chain doesn't filter), so its remote_ip matcher
   # is what lets in only VPN users (or, with vpnGroups, those groups' users).
   vpnApps = vpn.sites;
-  # An upstream that speaks HTTPS (an external route's scheme = "https":
-  # modules/core/gateway/routes.nix; its upstream https://), checked for
-  # its tlsServerName (Kubernetes never skips the check).
-  upstreamTransport =
-    tls:
-    lib.optionalString (
-      tls != null && tls.serverName != null
-    ) "\n  transport http {\n    tls_server_name ${tls.serverName}\n  }";
   tlsOf = secret: "tls /certs/${secret}/tls.crt /certs/${secret}/tls.key";
   vpnSites = concatStringsSep "\n" (
     map (a: ''
@@ -41,7 +33,7 @@ let
         @vpn_users remote_ip ${concatStringsSep " " a.sources}
         handle @vpn_users {
           reverse_proxy ${a.upstream} {
-            header_up X-Real-IP {remote_host}${upstreamTransport (a.upstreamTls or null)}
+            header_up X-Real-IP {remote_host}
           }
         }
       ''}

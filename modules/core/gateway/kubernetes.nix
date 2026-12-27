@@ -41,10 +41,11 @@
             app = e.backend.name;
             inherit (e.backend) port;
           };
-          upstreamTls = e.backendTls;
+          # (Plain HTTP: an external route's HTTPS upstream is native-only,
+          # providers/<p>/meta.nix upstreamTls.)
+          upstreamTls = null;
           target = net.serviceUrl {
             inherit (e.backend) name namespace port;
-            scheme = if e.backendTls != null then "https" else "http";
           };
         }) e.hosts
       ) (lib.filterAttrs (_: e: e.exposure != "none") nixidy.nixlab.gateway.exposures)

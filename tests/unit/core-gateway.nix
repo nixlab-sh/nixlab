@@ -423,8 +423,9 @@ let
     };
   };
   routes = twins routesLab;
-  # ...and ones that speak HTTPS: checked for their tlsServerName (a lan
-  # and a VPN-only one), and natively one not checked at all.
+  # ...and, natively (Kubernetes' gateways refuse them: their meta.nix
+  # upstreamTls), ones that speak HTTPS: checked for their tlsServerName (a
+  # lan and a VPN-only one), and one not checked at all.
   httpsLab = lib.recursiveUpdate variants.no-kubernetes-multi {
     overrides.routes = {
       nas = outside // {
@@ -440,7 +441,6 @@ let
       };
     };
   };
-  https = twins httpsLab;
   httpsNative = mkTestLab (
     lib.recursiveUpdate httpsLab {
       overrides.routes.selfsigned = {
@@ -508,26 +508,20 @@ let
     ) "on Kubernetes the VPN's Caddy serves a VPN-only route, to its Service")
     (is
       (
-        let
-          policy = object https.kube "nas" "BackendTLSPolicy" "nas";
-        in
-        policy.spec.validation == {
-          hostname = "nas.home.arpa";
-          wellKnownCACertificates = "System";
-        }
-        && (lib.head policy.spec.targetRefs).name == "nas"
-        && object routes.kube "oldbox" "BackendTLSPolicy" "oldbox" == null
-        && lib.hasInfix "reverse_proxy ${
-          net.serviceUrl {
-            name = "files";
-            namespace = "files";
-            port = 5443;
-            scheme = "https";
-          }
-        } {" (vpnCaddyfile https.kube)
-        && lib.hasInfix "tls_server_name nas.home.arpa" (vpnCaddyfile https.kube)
+        coreGateway.nativeMeta.upstreamTls
+        && lib.all (
+          p:
+          coreGateway.providers.${p}.upstreamTls
+          || saysIn "is served natively only for now" (routeErrors {
+            gateway.implementation = p;
+            routes.oldbox = outside // {
+              scheme = "https";
+              tlsServerName = "oldbox.home.arpa";
+            };
+          })
+        ) (lib.attrNames coreGateway.providers)
       )
-      "scheme = \"https\" on Kubernetes: a BackendTLSPolicy for its tlsServerName (the VPN's Caddy checks it too)"
+      "scheme = \"https\": natively served (Caddy), refused on a Kubernetes gateway whose meta.nix says it can't (upstreamTls)"
     )
     (is
       (
@@ -559,18 +553,6 @@ let
         address = "oldbox.home.arpa";
       };
     })) "on Kubernetes an external route's address is an address")
-    (is (saysIn "isn't available on Kubernetes" (routeErrors {
-      routes.oldbox = outside // {
-        scheme = "https";
-        tlsServerName = "oldbox.home.arpa";
-        insecureSkipVerify = true;
-      };
-    })) "insecureSkipVerify: natively only")
-    (is (saysIn "needs tlsServerName" (routeErrors {
-      routes.oldbox = outside // {
-        scheme = "https";
-      };
-    })) "scheme = \"https\" on Kubernetes needs tlsServerName")
     (is (saysIn "for an upstream that speaks HTTPS" (routeErrors {
       routes.oldbox = outside // {
         insecureSkipVerify = true;
@@ -1212,7 +1194,7 @@ in
   # it (over plain HTTP, the apps answering with what reached them), asked
   # what Gateway API says each request gets.
   # External routes' Caddy config (an https one's transport) as Caddy
-  # itself reads it: natively each site, on Kubernetes the VPN's Caddyfile.
+  # itself reads it: natively each site.
   core-gateway-routes-caddy =
     pkgs.runCommand "core-gateway-routes-caddy" { nativeBuildInputs = [ pkgs.caddy ]; }
       ''
@@ -1224,7 +1206,7 @@ in
               (host "nas")
               (host "selfsigned")
             ]
-        } ${builtins.toFile "Caddyfile" (vpnCaddyfile https.kube)}; do
+        }; do
           caddy adapt --config "$f" --adapter caddyfile >/dev/null
         done
         touch $out

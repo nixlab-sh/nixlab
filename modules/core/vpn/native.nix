@@ -20,7 +20,7 @@ in
   sites =
     args:
     map (r: {
-      inherit (r) host vpnGroups upstreamTls;
+      inherit (r) host vpnGroups;
       upstream = r.target;
     }) (lib.filter (r: r.exposure == "vpn") (gateway.implementations.native.routes args));
 

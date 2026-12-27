@@ -18,4 +18,10 @@
   # native side's, ../../caddy/meta.nix). A test checks exactly one per
   # runtime is core (tests/unit/core-gateway.nix).
   tier = "core";
+  # Whether it serves an external route whose upstream speaks HTTPS
+  # (vars.nix routes.<name>.scheme = "https": modules/core/gateway/routes.nix
+  # refuses it otherwise, by this flag). Not yet: the Gateway API's
+  # BackendTLSPolicy would do it, but nixlab hasn't proven it with this
+  # provider (no VM test), so it isn't offered.
+  upstreamTls = false;
 }

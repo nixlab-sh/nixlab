@@ -198,10 +198,10 @@ Services that run outside the lab, served by its gateway at https://&lt;name&gt;
 - **`routes.<name>.port`**: The port it listens on there.
   <br>*16 bit unsigned integer; between 0 and 65535 (both inclusive)*
 <a id="routes.<name>.scheme"></a>
-- **`routes.<name>.scheme`**: How the gateway talks to it: "http", or "https" (its certificate checked against the system's CAs, for tlsServerName).
+- **`routes.<name>.scheme`**: How the gateway talks to it: "http", or "https" (natively only for now, refused on Kubernetes: its certificate checked against the system's CAs, for tlsServerName).
   <br>*one of "http", "https"*, default `"http"`
 <a id="routes.<name>.tlsServerName"></a>
-- **`routes.<name>.tlsServerName`**: With scheme = "https": the name its certificate is for, when it isn't address (needed on Kubernetes).
+- **`routes.<name>.tlsServerName`**: With scheme = "https": the name its certificate is for, when it isn't address.
   <br>*null or string*, default `null`
 <a id="routes.<name>.vpnGroups"></a>
 - **`routes.<name>.vpnGroups`**: With exposure = "vpn": only the users of these VPN groups get in. Default: every VPN user.

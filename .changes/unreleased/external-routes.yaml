@@ -10,9 +10,10 @@ body: |-
   Also:
     - natively Caddy proxies to it; on Kubernetes a Service without a
       selector and an EndpointSlice at its address, routed like an app's;
-    - `scheme = "https"` for a service that only speaks HTTPS, its
-      certificate checked (`tlsServerName`; Kubernetes uses the Gateway
-      API's BackendTLSPolicy), `insecureSkipVerify = true` natively only;
+    - `scheme = "https"` for a service that only speaks HTTPS, without
+      Kubernetes only for now (refused on Kubernetes' gateways), its
+      certificate checked (`tlsServerName`), or not with
+      `insecureSkipVerify = true`;
     - a route and an app of the same name are refused: moving an app over
       is deleting its route in the same change that enables the app.
     - VM-tested on both runtimes (`vm-routes`, `vm-routes-native`): a plain
