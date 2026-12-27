@@ -173,8 +173,8 @@ in
   # engine's (gitops.enable, gitops.engine, gitops.ui) and the network
   # stack's (network.stack) are the same, under modules/k8s/backends/
   # (Kubernetes backends, not core services). The features already on
-  # nixlab's top-level evaluation (DNS, single sign-on, the gateway, GitOps
-  # and the network stack so far: modules/top-level.nix,
+  # nixlab's top-level evaluation (DNS, single sign-on, the gateway, GitOps,
+  # the network stack and the VPN so far: modules/top-level.nix,
   # docs/architecture-direction.md step F) aren't named here at all: their
   # settings come with every feature's vars modules
   # (nixlab.core.top's nixlab.modules.vars), the rest by their file until
@@ -183,7 +183,6 @@ in
     ../core/backups/options.nix
     ../core/monitoring/options.nix
     ../core/storage/options.nix
-    ../core/vpn/options.nix
   ]
   ++ lib.attrValues nixlab.core.top.config.nixlab.modules.vars;
   options = {
@@ -437,8 +436,8 @@ in
           };
     };
     # vpn.enable, vpn.node, vpn.address, vpn.subnet and vpn.groups: the
-    # VPN's own settings, declared in modules/core/vpn/options.nix
-    # (imported above), not here.
+    # VPN's own settings, declared in modules/core/vpn/options.nix (a
+    # module of the top-level evaluation), not here.
     wireguardUsers = mkOption {
       type = types.attrsOf (
         # Only these settings: a misspelled one (enable for enabled) is a

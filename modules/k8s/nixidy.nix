@@ -107,15 +107,14 @@ in
   ++ nixlab.modulesIn ./platform/core
   # (DNS's nixidy modules - its providers', ExternalDNS, Cloudflare DDNS -,
   # single sign-on's standalone providers', the gateway's dispatcher, the
-  # GitOps engines' controllers and the network stacks' apps aren't here
-  # at all: all are on nixlab's top-level evaluation, whose nixidy modules
-  # the render gets alongside this one - lib/build/mk-nixlab.nix,
-  # docs/architecture-direction.md step F.)
+  # GitOps engines' controllers, the network stacks' apps and the VPN's
+  # pod aren't here at all: all are on nixlab's top-level evaluation,
+  # whose nixidy modules the render gets alongside this one -
+  # lib/build/mk-nixlab.nix, docs/architecture-direction.md step F.)
   ++ [
     ../core/tls/cert-manager.nix
     # The internal CA's certificate to download (https://ca.<domain>).
     ../core/tls/ca-page.nix
-    ./platform/vpn
   ]
   # Built-in optional apps (modules/k8s/apps/): status-page, auth today,
   # lexically sorted - no hand list to keep in sync with apps/.
