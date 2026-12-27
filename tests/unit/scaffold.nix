@@ -58,8 +58,7 @@ let
       # What's left unfinished, as mkNixlab finds it (nixlab.unfinished).
       nixlab.unfinished = import ./lib/build/unfinished.nix { inherit lib; };
       # The core services (nixlab.core), as mkNixlab gives it too: the
-      # GitOps and network aspects' own nixidy modules
-      # (kubernetesModules).
+      # GitOps aspect (its engines, which nixidy.nix reads).
       nixlab.core = nlCore;
       config = { };
       appsDir = null;

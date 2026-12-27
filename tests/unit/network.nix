@@ -38,6 +38,81 @@
       )) "every stack has its own stacks/<stack>/<stack>.nix contract")
     ];
 
+  # The network stack's lower-level modules reach the lab only through the
+  # top-level evaluation (step F, after DNS's pilot): its settings
+  # (options.nix) and every stack's own <stack>-app.nix (in stacks/'s lexical order)
+  # are nixlab.modules.{vars,nixidy}.network there (no NixOS modules:
+  # Kubernetes only), and neither file that used to import them
+  # (modules/k8s/nixidy.nix, modules/vars/options.nix) does any more - so
+  # removing them from the top-level evaluation would remove them
+  # everywhere, not leave a second way in.
+  network-top-level =
+    let
+      dir = ../../modules/k8s/backends/network;
+      top = (import ../../modules/core { inherit lib; }).top.config.nixlab;
+      under = p: builtins.isPath p && lib.hasPrefix (toString dir) (toString p);
+      nixidyImports =
+        (import ../../modules/k8s/nixidy.nix {
+          inherit lib;
+          vars = null;
+          config = { };
+          appsDir = null;
+          nixlab = {
+            modulesIn = import ../../lib/helpers/modules-in.nix { inherit lib; };
+            core = import ../../modules/core { inherit lib; };
+            unfinished = [ ];
+            catalogApps.modules = [ ];
+          };
+        }).imports;
+    in
+    expect "network-top-level" (
+      [
+        (is
+          (
+            (import dir { inherit lib; }).topLevelModules == [ (dir + "/options.nix") ]
+            ++
+              lib.concatMap
+                (
+                  s:
+                  lib.optional (builtins.pathExists (dir + "/stacks/${s}/${s}-app.nix")) (
+                    dir + "/stacks/${s}/${s}-app.nix"
+                  )
+                )
+                (
+                  lib.sort lib.lessThan (
+                    lib.attrNames (lib.filterAttrs (_: t: t == "directory") (builtins.readDir (dir + "/stacks")))
+                  )
+                )
+          )
+          "modules/k8s/backends/network/default.nix's topLevelModules is exactly options.nix, then every stack's own <stack>-app.nix (in stacks/'s lexical order)"
+        )
+      ]
+      ++
+        map
+          (
+            class:
+            is (top.modules.${class} ? network)
+              "the top-level evaluation has the network stack's ${class} modules (nixlab.modules.${class}.network)"
+          )
+          [
+            "vars"
+            "nixidy"
+          ]
+      ++ [
+        (is (!(top.modules.nixos ? network)) "the network stack has no NixOS modules (Kubernetes only)")
+        (is (!lib.any under nixidyImports)
+          "modules/k8s/nixidy.nix imports nothing from modules/k8s/backends/network/ (the network stack's nixidy modules come only through the top-level evaluation)"
+        )
+        (is
+          (
+            !lib.hasInfix "kubernetesModules" (builtins.readFile ../../modules/k8s/nixidy.nix)
+            && !lib.hasInfix "backends/network/options.nix" (builtins.readFile ../../modules/vars/options.nix)
+          )
+          "nixidy.nix imports no aspect's kubernetesModules and modules/vars/options.nix doesn't name the network stack's options.nix"
+        )
+      ]
+    );
+
   # Several masters, and nodes found by address rather than mDNS.
   ha =
     let
