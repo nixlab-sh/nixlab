@@ -780,7 +780,7 @@ mkTool {
           valuesArr=()
           while IFS= read -r name; do
             src=$(jq -r --arg n "$name" '.values[$n].source | if .generate then "generated" elif .default then "default" else "external" end' <<<"$data")
-            state=set
+            state="set"
             filesArr=()
             while IFS=$'\t' read -r file key; do
               has_key "$file" "$key" || state=MISSING
@@ -795,7 +795,7 @@ mkTool {
             while IFS= read -r name; do
               kind=$(node_kind "$name")
               src=$(jq -r 'if .generate then "generated" elif .hash then "hashed" elif .refuse then "split-key" else "external" end' <<<"$kind")
-              if node_has "$name"; then state=set; else state=MISSING; fi
+              if node_has "$name"; then state="set"; else state=MISSING; fi
               nodeValuesArr+=("$(jq -n --arg name "$name" --arg source "$src" --arg state "$state" \
                 --argjson nodes "$(jq -c --arg k "$name" '.[$k] // []' <<<"$nodes")" \
                 '{name: $name, source: $source, state: $state, nodes: $nodes}')")
@@ -821,7 +821,7 @@ mkTool {
         printf '%-32s %-12s %-8s %s\n' VALUE SOURCE STATE "SECRETS (secrets/k8s/...)"
         while IFS= read -r name; do
           src=$(jq -r --arg n "$name" '.values[$n].source | if .generate then "generated" elif .default then "default" else "external" end' <<<"$data")
-          state=set files=""
+          state="set" files=""
           while IFS=$'\t' read -r file key; do
             has_key "$file" "$key" || state=MISSING
             if [[ $file == @nodes ]]; then files="$files ($SECRETS: the nodes only)"; else files="$files $file"; fi
