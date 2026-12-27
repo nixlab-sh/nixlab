@@ -74,7 +74,7 @@ in
         desc = "the settings are written";
         succeed = lib.concatStringsSep " && " [
           "grep -q '^  username = \"egor\";' vars.nix"
-          "grep -q '^  timezone = \"Asia/Almaty\";' vars.nix"
+          "grep -q '^  timeZone = \"Asia/Almaty\";' vars.nix"
           "grep -q '^  domain = \"home.arpa\";' vars.nix"
           "grep -q '^  cloudflare.enable = false;' vars.nix"
           "grep -q '^  gitRepository = \"https://github.com/someone/lab.git\";' vars.nix"

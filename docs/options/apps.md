@@ -4,6 +4,9 @@ The apps nixlab ships, and the App Catalog's (apps.&lt;name&gt;.enable). Your ow
 
 <!-- Generated from modules/vars/options.nix (nix build .#options-doc): don't edit by hand. -->
 
+<a id="signups"></a>
+- **`signups`**: Whether people can make their own account in the apps: "closed" (the default: an admin makes them, or single sign-on does), "open" (anyone reaching the app), or "invite" (only invited people: for the apps that have invitations). apps.&lt;name&gt;.signups for one app.
+  <br>*one of "closed", "open", "invite"*, default `"closed"`
 
 <a id="apps"></a>
 ## `apps`
@@ -25,6 +28,14 @@ Apps from nixlab's catalog (docs: App Catalog), each on with apps.&lt;name&gt;.e
 <a id="apps.<name>.exposure"></a>
 - **`apps.<name>.exposure`**: Who can reach it: "public" (anyone; a public DNS record with Cloudflare), "lan" (your LAN and the VPN, by client address), "vpn" (only VPN users, through the VPN: needs vpn.enable), "none" (no route). Default: the catalog entry's (most are "lan"), or "public" for a host under one of edge.domains.
   <br>*null or one of "public", "lan", "vpn", "none"*, default `null`
+<a id="apps.<name>.firstAdmin"></a>
+- **`apps.<name>.firstAdmin`**: Its own first admin account's name or email, over the lab-wide firstAdmin. Only at its first start: renaming it later doesn't rename an account the app made already.
+<a id="apps.<name>.firstAdmin.email"></a>
+- **`apps.<name>.firstAdmin.email`**: Its email, for an app that has one for it (some sign in with it). Default: each app's own.
+  <br>*null or string*, default `null`
+<a id="apps.<name>.firstAdmin.name"></a>
+- **`apps.<name>.firstAdmin.name`**: Its name. Default: each app's own (the catalog page's Lab-wide column).
+  <br>*null or string*, default `null`
 <a id="apps.<name>.fresh"></a>
 - **`apps.<name>.fresh`**: Switching its runtime doesn't carry its data: each side starts with what it has (its data on the other side stays). Needed to switch an entry whose data can't be carried (move.enable = false); quiets the warning for an app without per-app backups. Default: false (with per-app backups to S3, the side it leaves hands its data over and the side it reaches takes it before the app starts: docs, Switching an app between Kubernetes and native).
   <br>*null or boolean*, default `null`
@@ -43,6 +54,23 @@ Apps from nixlab's catalog (docs: App Catalog), each on with apps.&lt;name&gt;.e
 <a id="apps.<name>.kubernetes"></a>
 - **`apps.<name>.kubernetes`**: Your settings for the app's Kubernetes side of its own (the catalog's Runs column), over its entry's: Helm values for a chart; for an image, nixlab.webApp arguments (env, args, resources, ...). Merged, lists replaced. Warned about when it runs natively, or has no Kubernetes side of its own, where it doesn't apply.
   <br>*attribute set of anything*, default `{ }`
+<a id="apps.<name>.mail"></a>
+- **`apps.<name>.mail`**: Its own SMTP account, instead of the lab-wide mail (same fields). For an app with mail in the catalog's Lab-wide column.
+<a id="apps.<name>.mail.from"></a>
+- **`apps.<name>.mail.from`**: The address the apps send from.
+  <br>*string*
+<a id="apps.<name>.mail.host"></a>
+- **`apps.<name>.mail.host`**: The SMTP server.
+  <br>*string*
+<a id="apps.<name>.mail.passwordSecret"></a>
+- **`apps.<name>.mail.passwordSecret`**: With user: the name of its password among your secrets (`nixlab secrets set mail_password`). Each app taking mail gets it in its own Secret, &lt;app&gt;-mail (key password).
+  <br>*string*, default `"mail_password"`
+<a id="apps.<name>.mail.port"></a>
+- **`apps.<name>.mail.port`**: Its port: 587 (STARTTLS) or 465 (TLS from the first byte).
+  <br>*16 bit unsigned integer; between 0 and 65535 (both inclusive)*, default `587`
+<a id="apps.<name>.mail.user"></a>
+- **`apps.<name>.mail.user`**: Its login, when it needs one. Its password is one of your secrets (passwordSecret), never in Nix.
+  <br>*null or string*, default `null`
 <a id="apps.<name>.native"></a>
 - **`apps.<name>.native`**: Your NixOS settings for the app, over its entry's native side (e.g. services.vaultwarden.config.SMTP_HOST): when it runs natively, and on Kubernetes in its NixOS image (apps.&lt;name&gt;.nixosImage). Warned about when it runs on a Kubernetes side of its own (a chart or an image), where it doesn't apply.
   <br>*attribute set of anything*, default `{ }`
@@ -55,9 +83,15 @@ Apps from nixlab's catalog (docs: App Catalog), each on with apps.&lt;name&gt;.e
 <a id="apps.<name>.runtime"></a>
 - **`apps.<name>.runtime`**: How it runs: "kubernetes" (a pod, with failover and replicated storage) or "native" (its NixOS module on a node). Default: kubernetes when the lab runs k3s (kubernetes.enable), else native.
   <br>*null or one of "native", "kubernetes"*, default `null`
+<a id="apps.<name>.signups"></a>
+- **`apps.<name>.signups`**: Its own sign-ups, instead of the lab-wide signups: "closed", "open" or "invite", as far as the app has them (the catalog's Lab-wide column).
+  <br>*null or one of "closed", "open", "invite"*, default `null`
 <a id="apps.<name>.sso"></a>
 - **`apps.<name>.sso`**: Single sign-on for the app, for those with an SSO column in the catalog (docs: SSO): its OIDC client registered with the selected provider (sso.provider) and its login set up. Default: on with sso.enable, on Kubernetes. false: off.
   <br>*null or boolean*, default `null`
+<a id="apps.<name>.timeZone"></a>
+- **`apps.<name>.timeZone`**: Its own time zone, instead of the lab-wide timeZone.
+  <br>*null or time zone (Region/City like "Europe/Berlin", or UTC: timedatectl list-timezones lists them)*, default `null`
 <a id="apps.<name>.vpnGroups"></a>
 - **`apps.<name>.vpnGroups`**: With exposure = "vpn": only the users of these VPN groups (wireguardUsers.&lt;name&gt;.group) get in, everyone else gets 403. Default: every VPN user.
   <br>*null or (list of string)*, default `null`
@@ -66,7 +100,7 @@ Apps from nixlab's catalog (docs: App Catalog), each on with apps.&lt;name&gt;.e
 <a id="apps.forgejo"></a>
 - **`apps.forgejo`**: forgejo from the catalog: its own settings.
 <a id="apps.forgejo.mirrors"></a>
-- **`apps.forgejo.mirrors`**: Repositories to keep mirrored, as clone URLs. They're owned by the account "nixlab", whose password is `nixlab secrets get forgejo_admin_account_password`.
+- **`apps.forgejo.mirrors`**: Repositories to keep mirrored, as clone URLs. They're owned by its first admin (firstAdmin, "nixlab" by default), whose password is `nixlab secrets get forgejo_admin_account_password`.
   <br>*list of string*, default `[ ]`
 <a id="apps.home-assistant"></a>
 - **`apps.home-assistant`**: home-assistant from the catalog: its own settings.
@@ -100,6 +134,41 @@ Apps from nixlab's catalog (docs: App Catalog), each on with apps.&lt;name&gt;.e
 - **`apps.vaultwarden`**: vaultwarden from the catalog: its own settings.
 
 
+<a id="mail"></a>
+## `mail`
+
+The SMTP account every app that sends email uses (password reset, invitations, notifications): host, port, from, and user (its password: `nixlab secrets set mail_password`). apps.&lt;name&gt;.mail for one of its own. Null: none. More in the [guide](../configuration.md#settings-for-every-app).
+
+<a id="mail.from"></a>
+- **`mail.from`**: The address the apps send from.
+  <br>*string*
+<a id="mail.host"></a>
+- **`mail.host`**: The SMTP server.
+  <br>*string*
+<a id="mail.passwordSecret"></a>
+- **`mail.passwordSecret`**: With user: the name of its password among your secrets (`nixlab secrets set mail_password`). Each app taking mail gets it in its own Secret, &lt;app&gt;-mail (key password).
+  <br>*string*, default `"mail_password"`
+<a id="mail.port"></a>
+- **`mail.port`**: Its port: 587 (STARTTLS) or 465 (TLS from the first byte).
+  <br>*16 bit unsigned integer; between 0 and 65535 (both inclusive)*, default `587`
+<a id="mail.user"></a>
+- **`mail.user`**: Its login, when it needs one. Its password is one of your secrets (passwordSecret), never in Nix.
+  <br>*null or string*, default `null`
+
+
+<a id="firstAdmin"></a>
+## `firstAdmin`
+
+The admin account an app makes at its first start (for the apps that have one), its password generated: `nixlab secrets get &lt;app&gt;_admin_account_password`. apps.&lt;name&gt;.firstAdmin for one app. More in the [guide](../configuration.md#settings-for-every-app).
+
+<a id="firstAdmin.email"></a>
+- **`firstAdmin.email`**: Its email, for an app that has one for it (some sign in with it). Default: each app's own.
+  <br>*null or string*, default `null`
+<a id="firstAdmin.name"></a>
+- **`firstAdmin.name`**: Its name. Default: each app's own (the catalog page's Lab-wide column).
+  <br>*null or string*, default `null`
+
+
 <a id="sso"></a>
 ## `sso`
 
@@ -112,8 +181,11 @@ Single sign-on (OIDC) at https://auth.&lt;domain&gt; (docs: SSO). More in the [g
 - **`sso.enable`**: Run single sign-on.
   <br>*boolean*, default `false`
 <a id="sso.provider"></a>
-- **`sso.provider`**: Which identity provider: Authelia (the default: your own password and a second factor, MFA and passkeys; Kubernetes or native) or Dex (automatic login over the VPN, no password, Kubernetes only). Switching is config only (docs/choices.md, Login). See modules/core/sso/.
-  <br>*one of "authelia", "dex"*, default `"authelia"`
+- **`sso.provider`**: Which identity provider: Authelia (the default: your own password and a second factor, MFA and passkeys; Kubernetes or native), Dex (automatic login over the VPN, no password, Kubernetes only) or Kanidm (the same as Authelia's, with passkeys as a credential of their own, every OIDC client public). Switching is config only (docs/choices.md, Login). See modules/core/sso/.
+  <br>*one of "authelia", "dex", "kanidm"*, default `"authelia"`
+<a id="sso.requireMfa"></a>
+- **`sso.requireMfa`**: Kanidm only (sso.provider = "kanidm"): require a second factor (passkey or TOTP), not a password alone, to sign in (its own credential_type_minimum = "mfa"). false relaxes it to a password alone ("any") - the test lab's own relaxation; leave it on for a real lab.
+  <br>*boolean*, default `true`
 
 
 <a id="statusPage"></a>

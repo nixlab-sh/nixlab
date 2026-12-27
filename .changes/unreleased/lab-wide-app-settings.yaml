@@ -1,0 +1,14 @@
+kind: New
+body: |-
+  **Settings for every app, set once for the lab**: `mail` (one SMTP
+  account: `host`, `port`, `from`, `user`, its password a secret,
+  `nixlab secrets set mail_password`), `signups` (`"closed"` by default,
+  `"open"`, or `"invite"` where an app has invitations), `timeZone` (the
+  nodes' and the apps') and `firstAdmin` (the account an app makes at its
+  first start: its name, its password generated). Each catalog app maps
+  them to its own options on both runtimes, natively and on Kubernetes,
+  and `apps.<name>.mail` / `.signups` / `.timeZone` / `.firstAdmin` set
+  one app's own. The App Catalog's new Lab-wide column says which ones
+  each app takes; a lab-wide setting an app you run doesn't take is a
+  warning at build time naming it, never silently ignored. See
+  "Settings for every app" in the configuration guide.

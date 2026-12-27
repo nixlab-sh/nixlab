@@ -36,11 +36,6 @@ let
       # isolation do.
       ROCKET_ADDRESS = "0.0.0.0";
       ROCKET_PORT = port;
-      # No sign-ups: anyone who finds the page could otherwise make an
-      # account. For your first one: SIGNUPS_ALLOWED = true on the side it
-      # runs on (apps.vaultwarden.native.services.vaultwarden.config, or
-      # apps.vaultwarden.kubernetes.env), push, sign up, then remove it.
-      SIGNUPS_ALLOWED = false;
     }
     // lib.optionalAttrs (sso != null) {
       # Signing in through SSO; new accounts still follow sign-ups.
@@ -50,6 +45,28 @@ let
       SSO_AUTHORITY = sso.issuer;
       SSO_CLIENT_ID = sso.clientId;
     };
+  # The lab-wide settings it takes (labSettings below), as its own settings
+  # (both sides: natively its NixOS module's config, on Kubernetes its
+  # environment). Sign-ups: "closed" (the default) lets nobody make an
+  # account (anyone finding the page could otherwise; for your first one,
+  # apps.vaultwarden.signups = "invite" or "open", push, sign up, then
+  # remove it), "invite" only those an organization invites, "open" anyone.
+  signupsOf = signups: {
+    SIGNUPS_ALLOWED = signups == "open";
+    INVITATIONS_ALLOWED = signups != "closed";
+  };
+  # Its email (mail): STARTTLS, or TLS from the first byte on port 465. The
+  # password, with a user, is a file (Vaultwarden reads any setting from
+  # <NAME>_FILE natively) or the Secret's key (on Kubernetes).
+  mailOf =
+    mail:
+    {
+      SMTP_HOST = mail.host;
+      SMTP_PORT = mail.port;
+      SMTP_FROM = mail.from;
+      SMTP_SECURITY = if mail.port == 465 then "force_tls" else "starttls";
+    }
+    // lib.optionalAttrs (mail.user != null) { SMTP_USERNAME = mail.user; };
   # A setting as the environment has it.
   str = v: if builtins.isBool v then lib.boolToString v else toString v;
   # The defaults the two sides share (parity): the settings above, the
@@ -59,6 +76,8 @@ let
     "ROCKET_ADDRESS"
     "ROCKET_PORT"
     "SIGNUPS_ALLOWED"
+    "INVITATIONS_ALLOWED"
+    "TZ"
     "SSO_ENABLED"
     "SSO_AUTHORITY"
     "SSO_CLIENT_ID"
@@ -74,6 +93,44 @@ in
   # nixpkgs' vaultwarden is the source of truth (the default): the image's
   # tag is its version (set by `nix run .#fix`, never bumped by Renovate).
   version.follows = "nixpkgs";
+  # The lab-wide settings it takes (docs/configuration.md, "Settings for
+  # every app"), on both sides (signupsOf and mailOf above). Its time zone:
+  # TZ, its logs' and its emails' times.
+  labSettings = {
+    signups = {
+      can = [
+        "closed"
+        "invite"
+        "open"
+      ];
+      native = app: { services.vaultwarden.config = signupsOf app.signups; };
+      kubernetes = app: { env = signupsOf app.signups; };
+    };
+    mail = {
+      native =
+        app:
+        {
+          services.vaultwarden.config =
+            mailOf app.mail
+            // lib.optionalAttrs (app.mail.user != null) {
+              SMTP_PASSWORD_FILE = "/run/credentials/vaultwarden.service/smtp-password";
+            };
+        }
+        // lib.optionalAttrs (app.mail.user != null) {
+          systemd.services.vaultwarden.serviceConfig.LoadCredential = [
+            "smtp-password:${app.mail.passwordFile}"
+          ];
+        };
+      kubernetes = app: {
+        env = mailOf app.mail;
+        secretEnv = lib.optionalAttrs (app.mail.user != null) { SMTP_PASSWORD = app.mail.passwordRef; };
+      };
+    };
+    timeZone = {
+      native = app: { services.vaultwarden.config.TZ = app.timeZone; };
+      kubernetes = app: { env.TZ = app.timeZone; };
+    };
+  };
   meta = {
     category = "Security";
     title = "Vaultwarden";
@@ -161,7 +218,8 @@ in
         // lib.optionalAttrs (sso != null) { SSO_CLIENT_SECRET_FILE = sso.secretFile; };
     };
   volumes = { inherit data; };
-  # Both sides: the same URL, port and sign-in settings, sign-ups off, the
+  # Both sides: the same URL, port and sign-in settings, sign-ups and time
+  # zone (the lab's: closed by default), the
   # admin page closed (no admin token, here or in a file of settings), and
   # the port reached only through the gateway (natively the module doesn't
   # open it in the firewall, nor serve it with its own nginx: the platform

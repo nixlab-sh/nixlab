@@ -112,6 +112,7 @@ in
   # (tests/vm/sso.nix).
   vm-sso = callTest ./sso.nix { };
   vm-sso-authelia = callTest ./sso-authelia.nix { };
+  vm-sso-kanidm = callTest ./sso-kanidm.nix { };
   # NixOS VM test: three masters, no mDNS, losing one (tests/vm/ha.nix).
   vm-ha = callTest ./ha.nix { };
   # A master and a worker: cross-node pod traffic, Services, DNS, kubelet.
@@ -143,12 +144,17 @@ in
   # without reinstalling it: it becomes the first master, a second machine
   # joins, and its app moves onto Kubernetes with its data (tests/vm/grow.nix).
   vm-grow = callTest ./grow.nix { };
+  # A cluster shrunk to one machine without reinstalling it: its app leaves
+  # Kubernetes with its data, the other machine goes, Kubernetes off
+  # (tests/vm/shrink.nix).
+  vm-shrink = callTest ./shrink.nix { };
   vm-auth = callTest ./auth.nix { };
   vm-tunnel = callTest ./tunnel.nix { };
   vm-native-vpn = callTest ./native-vpn.nix { };
   vm-no-kubernetes = callTest ./no-kubernetes.nix { };
   vm-native-auth = callTest ./native-auth.nix { };
   vm-sso-authelia-native = callTest ./sso-authelia-native.nix { };
+  vm-sso-kanidm-native = callTest ./sso-kanidm-native.nix { };
   vm-devices = callTest ./devices.nix { };
   vm-compose-native = callTest ./compose-native.nix { };
   # The app catalog, in groups (tests/vm/catalog.nix).
@@ -223,6 +229,10 @@ in
   # The catalog's Forgejo the same way, from its chart on Kubernetes
   # (tests/vm/catalog-forgejo.nix).
   vm-catalog-forgejo = callTest ./catalog-forgejo.nix { };
+  # The settings for every app (mail, signups, timeZone, firstAdmin) set
+  # once for the lab: a native app and two on Kubernetes get them
+  # (tests/vm/app-settings.nix).
+  vm-app-settings = callTest ./app-settings.nix { };
   # The catalog's Nextcloud from its chart on Kubernetes, opt-in
   # (apps.nextcloud.kubernetesSide = "chart"): up through the gateway, the
   # admin account, a restart. A fresh install, no runtime switch

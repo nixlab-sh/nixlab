@@ -5,7 +5,7 @@
 {
   firstSteps = [
     ''`apps.nextcloud.enable = true;` brings it up at `https://nextcloud.<domain>`, reachable only through the VPN by default (`exposure = "vpn"`).''
-    "Sign in as `admin`, for emergencies: get its password with `nixlab secrets get nextcloud_admin_account_password`. With single sign-on, VPN users sign in with \"Log in with VPN\" instead."
+    "Sign in as its first admin (the lab's `firstAdmin.name`, `admin` by default), for emergencies: get its password with `nixlab secrets get nextcloud_admin_account_password`. With single sign-on, VPN users sign in with \"Log in with VPN\" instead."
   ];
   notes = [
     "See [nextcloud](./nextcloud.md) for its backups and moving from another instance."

@@ -71,10 +71,10 @@ mkTool {
     if grep -q '^  username = "youruser";' "$vars"; then
       ask NIXLAB_USERNAME "Your user name on the machines:" "''${USER:-admin}"; set_var username "\"$reply\""
       tz=$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || echo UTC)
-      ask NIXLAB_TIMEZONE "Time zone:" "$tz"; set_var timezone "\"$reply\""
+      ask NIXLAB_TIMEZONE "Time zone:" "$tz"; set_var timeZone "\"$reply\""
     fi
     user=$(grep -oP '^  username = "\K[^"]+' "$vars")
-    say "OK: $user, $(grep -oP '^  timezone = "\K[^"]+' "$vars")"
+    say "OK: $user, $(grep -oP '^  timeZone = "\K[^"]+' "$vars")"
 
     # --- the lab's shape ---------------------------------------------------
     step "Your lab"

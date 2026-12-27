@@ -14,7 +14,9 @@ apps.vaultwarden.enable = true;
 ## Getting started
 
 1. `apps.vaultwarden.enable = true;` brings it up at `https://vaultwarden.<domain>`, reachable only through the VPN by default (`exposure = "vpn"`).
-2. Point the Bitwarden apps at it as a self-hosted server. With single sign-on, VPN users sign in through it.
+2. Sign-ups follow the lab's `signups`: `"closed"` by default (nobody makes an account), `"invite"` (only people an organization invites), or `"open"`. For your first account: `apps.vaultwarden.signups = "open";`, push, sign up, then remove it.
+3. Its email (invitations, verification, hints) is the lab's `mail`, its time zone the lab's `timeZone`: see [Settings for every app](../configuration.md#settings-for-every-app).
+4. Point the Bitwarden apps at it as a self-hosted server. With single sign-on, VPN users sign in through it.
 
 ## Settings every app has
 
@@ -31,10 +33,17 @@ apps.vaultwarden.enable = true;
 | [`isolation`](../options/apps.html#apps.<name>.isolation) | null or boolean | `null` (this app: `true`) | On Kubernetes: false lets every pod in the cluster connect to the app's namespace (no isolation), for an app that something unusual must reach. Default: isolated (networkPolicies.enable). |
 | [`keepOldData`](../options/apps.html#apps.<name>.keepOldData) | null or boolean | `null` (this app: `true`) | When its runtime changes, keep the data on the side it left (and, when it comes back, set it aside in .nixlab-retired-&lt;id&gt;/ next to the data it gets). false: the side it left deletes it once the other side has taken it over. Default: true. |
 | [`kubernetes`](../options/apps.html#apps.<name>.kubernetes) | attribute set of anything | `{ }` | Your settings for the app's Kubernetes side of its own (the catalog's Runs column), over its entry's: Helm values for a chart; for an image, nixlab.webApp arguments (env, args, resources, ...). Merged, lists replaced. Warned about when it runs natively, or has no Kubernetes side of its own, where it doesn't apply. |
+| [`mail.from`](../options/apps.html#apps.<name>.mail.from) | string |  | The address the apps send from. |
+| [`mail.host`](../options/apps.html#apps.<name>.mail.host) | string |  | The SMTP server. |
+| [`mail.passwordSecret`](../options/apps.html#apps.<name>.mail.passwordSecret) | string | `"mail_password"` | With user: the name of its password among your secrets (`nixlab secrets set mail_password`). Each app taking mail gets it in its own Secret, &lt;app&gt;-mail (key password). |
+| [`mail.port`](../options/apps.html#apps.<name>.mail.port) | 16 bit unsigned integer; between 0 and 65535 (both inclusive) | `587` | Its port: 587 (STARTTLS) or 465 (TLS from the first byte). |
+| [`mail.user`](../options/apps.html#apps.<name>.mail.user) | null or string | `null` | Its login, when it needs one. Its password is one of your secrets (passwordSecret), never in Nix. |
 | [`native`](../options/apps.html#apps.<name>.native) | attribute set of anything | `{ }` | Your NixOS settings for the app, over its entry's native side (e.g. services.vaultwarden.config.SMTP_HOST): when it runs natively, and on Kubernetes in its NixOS image (apps.&lt;name&gt;.nixosImage). Warned about when it runs on a Kubernetes side of its own (a chart or an image), where it doesn't apply. |
 | [`node`](../options/apps.html#apps.<name>.node) | null or string | `null` | The node it runs on, by hostname (default: natively, the first master; on Kubernetes, wherever it's scheduled). |
 | [`runtime`](../options/apps.html#apps.<name>.runtime) | null or one of "native", "kubernetes" | `native, kubernetes` | How it runs: "kubernetes" (a pod, with failover and replicated storage) or "native" (its NixOS module on a node). Default: kubernetes when the lab runs k3s (kubernetes.enable), else native. |
+| [`signups`](../options/apps.html#apps.<name>.signups) | null or one of "closed", "open", "invite" | `null` | Its own sign-ups, instead of the lab-wide signups: "closed", "open" or "invite", as far as the app has them (the catalog's Lab-wide column). |
 | [`sso`](../options/apps.html#apps.<name>.sso) | null or boolean | `null` (this app: `true`) | Single sign-on for the app, for those with an SSO column in the catalog (docs: SSO): its OIDC client registered with the selected provider (sso.provider) and its login set up. Default: on with sso.enable, on Kubernetes. false: off. |
+| [`timeZone`](../options/apps.html#apps.<name>.timeZone) | null or time zone (Region/City like "Europe/Berlin", or UTC: timedatectl list-timezones lists them) | `null` | Its own time zone, instead of the lab-wide timeZone. |
 | [`vpnGroups`](../options/apps.html#apps.<name>.vpnGroups) | null or (list of string) | `null` | With exposure = "vpn": only the users of these VPN groups (wireguardUsers.&lt;name&gt;.group) get in, everyone else gets 403. Default: every VPN user. |
 
 ## Its data

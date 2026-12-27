@@ -130,6 +130,32 @@ let
         }
       ];
 
+  # timezone -> timeZone (the lab-wide app settings: every node's time zone,
+  # and every app's that takes one). A plain rename, unless both are set.
+  timeZone =
+    if !(v ? timezone) then
+      [ ]
+    else if v ? timeZone then
+      [
+        {
+          id = "timezone";
+          message = "timezone was renamed to timeZone (the nodes' and the apps' time zone), and vars.nix sets both";
+          fix = "keep one: remove timezone, keeping timeZone";
+        }
+      ]
+    else
+      [
+        {
+          id = "timezone";
+          message = "timezone was renamed to timeZone (the nodes' and the apps' time zone)";
+          fix = "rename timezone to timeZone (same value)";
+          sed = "s/^([[:space:]]*)timezone([[:space:]]*=)/\\1timeZone\\2/";
+          check =
+            "!(v ? timezone) && v ? timeZone"
+            + (if lit v.timezone == null then "" else " && v.timeZone == ${lit v.timezone}");
+        }
+      ];
+
   # Removed, with nothing to rename to: for you.
   removed =
     (
@@ -163,4 +189,5 @@ nextcloudUser
 ++ appsNixos
 ++ proxy "signalProxy" "signal-proxy"
 ++ proxy "telegramProxy" "telegram-proxy"
+++ timeZone
 ++ removed

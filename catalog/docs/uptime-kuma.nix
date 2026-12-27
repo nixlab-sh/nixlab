@@ -5,6 +5,6 @@
 {
   firstSteps = [
     "`apps.uptime-kuma.enable = true;` brings it up at `https://uptime-kuma.<domain>`."
-    "Sign in as `admin`, made at its first start: get its password with `nixlab secrets get uptime_kuma_admin_account_password` (change it in its settings after, if you like), then add what you want watched."
+    "Sign in as its first admin (the lab's `firstAdmin.name`, `admin` by default), made at its first start: get its password with `nixlab secrets get uptime_kuma_admin_account_password` (change it in its settings after, if you like), then add what you want watched."
   ];
 }

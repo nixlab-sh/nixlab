@@ -32,6 +32,14 @@
 #     <app>_<secret>_<key> (nixlab secrets get), generated like the
 #     platform's (or one you set, by its name). Its NixOS form reads each
 #     key's file at app.secretFiles.<secret>.<key> (root's: LoadCredential).
+#   labSettings ? { <setting> = { native ? app: <NixOS settings>;
+#                                 kubernetes ? app: <its Kubernetes side's>;
+#                                 can ? [ <sign-up modes> ];
+#                                 defaults ? { name; email; }; }; }:
+#     the settings for every app it takes (mail, signups, timeZone,
+#     firstAdmin: lib/catalog/app-settings.nix), mapped to its own options
+#     on both sides; app.<setting> has the value (yours over the lab's).
+#     A first admin's password is the contract's own Secret, <app>-admin-account.
 #   volumes ? { <volume> = { size; native ? <path natively>;
 #                            kubernetes ? <path on Kubernetes, default native's>;
 #                            backup ? true; }; } (or app: { ... }):

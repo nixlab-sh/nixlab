@@ -54,6 +54,10 @@
     lab = labs.sso-authelia-vm;
     extraImages = [ ];
   };
+  vm-sso-kanidm = {
+    lab = labs.sso-kanidm-vm;
+    extraImages = [ ];
+  };
   vm-ha = {
     lab = labs.ha;
     extraImages = [ testImages.whoami ];
@@ -79,6 +83,7 @@
       "vm-devices"
       "vm-gitops-switch"
       "vm-grow"
+      "vm-shrink"
       "vm-handover-chart"
       "vm-handover-resume"
       "vm-nas-app"
@@ -137,6 +142,7 @@
     usedBy = [
       "vm-exposure"
       "vm-grow"
+      "vm-shrink"
       "vm-handover-chart"
       "vm-handover-resume"
       "vm-native-auth"
@@ -159,6 +165,7 @@
       images.vaultwarden
       testImages.alpine
     ];
+    usedBy = [ "vm-app-settings" ];
   };
   # Uptime Kuma from its image, the same way.
   vm-catalog-uptime-kuma = {
@@ -171,6 +178,7 @@
       images.uptime-kuma
       testImages.alpine
     ];
+    usedBy = [ "vm-app-settings" ];
   };
   # Jellyfin from its image, the same way.
   vm-catalog-jellyfin = {

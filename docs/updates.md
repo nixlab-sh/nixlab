@@ -80,7 +80,7 @@ To run the CI job now: Actions → **Weekly updates** → Run workflow.
 
 Every node runs NixOS' `system.autoUpgrade` against `main` of `gitRepository`: it builds its own configuration from the repo and switches to it. It runs **one node at a time**, masters first: the first at `autoUpgrade.time` (default 03:30), then each next node `autoUpgrade.spacingMinutes` (15) later, so the cluster never loses several nodes at once.
 
-A node **reboots only when its kernel or initrd changed**, and only inside `autoUpgrade.rebootWindow` (03:00–06:00, in the nodes' local time, `timezone`). [Backups](./backups.md) run before it by default, at 02:00 in the same time zone; if you move `backups.schedule`, keep it out of the window. Longhorn keeps every volume on 3 replicas, so one node rebooting doesn't take data offline.
+A node **reboots only when its kernel or initrd changed**, and only inside `autoUpgrade.rebootWindow` (03:00–06:00, in the nodes' local time, `timeZone`). [Backups](./backups.md) run before it by default, at 02:00 in the same time zone; if you move `backups.schedule`, keep it out of the window. Longhorn keeps every volume on 3 replicas, so one node rebooting doesn't take data offline.
 
 ```nix
 # vars.nix
@@ -199,9 +199,9 @@ Nodes then fetch from it, trusting only what its key signed, and build only what
 
 ## nixlab's own versions
 
-Your `flake.nix` pins nixlab to a release tag (`github:nixlab-sh/nixlab/v0.41.0`). Renovate opens a pull request for each new release: patch releases merge by themselves once CI passes, minor releases wait for you (labelled `nixlab-release`); its branch updates `flake.lock` to match. The weekly update keeps the tag; there, moving to a newer release is changing the tag, then `nix flake update nixlab`.
+Your `flake.nix` pins nixlab to a release tag (`github:nixlab-sh/nixlab/v0.42.0`). Renovate opens a pull request for each new release: patch releases merge by themselves once CI passes, minor releases wait for you (labelled `nixlab-release`); its branch updates `flake.lock` to match. The weekly update keeps the tag; there, moving to a newer release is changing the tag, then `nix flake update nixlab`.
 
-A repo made before v0.32 may have no tag in its nixlab URL (just `nixlab-sh/nixlab`), which follows nixlab's `main` between releases. Pin it to a release (`github:nixlab-sh/nixlab/v0.41.0`, then `nix flake update nixlab`) to get tested releases and their pull requests instead.
+A repo made before v0.32 may have no tag in its nixlab URL (just `nixlab-sh/nixlab`), which follows nixlab's `main` between releases. Pin it to a release (`github:nixlab-sh/nixlab/v0.42.0`, then `nix flake update nixlab`) to get tested releases and their pull requests instead.
 
 nixlab is before 1.0: it's still finding its shape, so a minor release may ask something of you. The numbers say what to expect:
 

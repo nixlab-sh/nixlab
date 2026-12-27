@@ -48,6 +48,7 @@ If the NixOS module uses one of these, give it a static user on Kubernetes inste
 |---|---|
 | `meta` | `category`, `description`, `homepage`, `health` (a path that answers when the app is up: the status page and tests use it), `exposure` (who reaches it by default: `"lan"`, `"vpn"`, ...), `tier` (`"popular"` or `"standard"`, required - see [Catalog tiers](./catalog-entries.md#catalog-tiers); `nix run .#new` writes `"standard"`), `sso.redirectPaths` (it can sign in through [single sign-on](./sso.md)), `guide` (an extra page in the docs, beyond its own generated `docs/apps/<name>.md`), `title` (its display name, e.g. `"Uptime Kuma"`; default its name), `icon` (its name in `pins/default.nix` `icons.names`, an icon of [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons); default none, its initial instead). |
 | `settings` | nixlab's own settings for the app, as module options (below). |
+| `labSettings` | which [settings for every app](./configuration.md#settings-for-every-app) it takes (`mail`, `signups`, `timeZone`, `firstAdmin`), each mapped to its own options on both sides (below). |
 | `secrets` | the app's own secrets, generated like the platform's: `{ <secret>.<key> = { generate = 24; }; }` (below). |
 | `native` | `port`, `nixos = app: { ... }` (its NixOS settings), `unit` (its main systemd service, without `.service`, when its module has none named like the app or with its volumes: what its backup stops, its env goes to and `nixlab logs` shows; a test checks each entry's exists), `extra = app: { pkgs, ... }: { ... }` (a module of its own, for what needs `pkgs` or `config`). |
 | `kubernetes` | `app: { image = ...; ... }` or `app: { chart = ...; values = ...; ... }` (below). |
@@ -59,7 +60,7 @@ If the NixOS module uses one of these, give it a static user on Kubernetes inste
 
 An entry can also be a function, `{ lib, ... }: { ... }`, for `lib.mkOption` and the like. It gets what it asks for of `lib` and `images` (the pinned images, `images.<name>`), so `{ lib, images, ... }:` works too.
 
-`app` is the app's settings with their defaults filled in: `host`, `node`, `runtime`, `proxies` (where its requests come from: the gateway's addresses, for an app that trusts `X-Forwarded-For` from them), `sso` (with single sign-on: `issuer`, `clientId`, `secretFile`, `caFile`, and on a [Kubernetes side](./glossary.md#kubernetes-side) also `secretName` and `secretKey`, the client secret's Secret), `secretFiles` (with `secrets`: each key's file, `app.secretFiles.<secret>.<key>`), and the entry's own `settings`.
+`app` is the app's settings with their defaults filled in: the lab-wide settings its `labSettings` takes (`app.mail`, `app.signups`, `app.timeZone`, `app.firstAdmin`: below), `host`, `node`, `runtime`, `proxies` (where its requests come from: the gateway's addresses, for an app that trusts `X-Forwarded-For` from them), `sso` (with single sign-on: `issuer`, `clientId`, `secretFile`, `caFile`, and on a [Kubernetes side](./glossary.md#kubernetes-side) also `secretName` and `secretKey`, the client secret's Secret), `secretFiles` (with `secrets`: each key's file, `app.secretFiles.<secret>.<key>`), and the entry's own `settings`.
 
 ### Its display name and icon
 
@@ -86,11 +87,13 @@ With single sign-on, an image gets its client secret mounted at `app.sso.secretF
 A password or key the app needs is declared, not made by a unit at its first start, so its users read it with `nixlab secrets get` and it's kept in your repository, encrypted, with the [lab](./glossary.md#lab)'s other secrets:
 
 ```nix
-secrets.admin-account.password.generate = 24; # 24 random bytes, as hex
+secrets.api.token.generate = 24; # 24 random bytes, as hex
 native.nixos = app: {
-  services.nextcloud.config.adminpassFile = app.secretFiles.admin-account.password;
+  services.myapp.apiTokenFile = app.secretFiles.api.token;
 };
 ```
+
+(An admin account's password isn't one: it's the first admin's, `labSettings.firstAdmin` below.)
 
 Each `<secret>` is the Kubernetes Secret `<app>-<secret>` in the app's namespace, in a file of its own (`secrets/k8s/<app>/<app>-<secret>.yaml`), so the [render](./glossary.md#render) workflow generates it on the next push to `main` (or `nixlab secrets sync` now). Each key is a value named `<app>_<secret>_<key>` (`-` as `_`: `nextcloud_admin_account_password`), for `nixlab secrets get`, `set` and `list`. Instead of `{ generate = <bytes>; }`, a key can name a value you set yourself (`"myapp_api_token"`: `nixlab secrets sync` asks for it).
 
@@ -104,7 +107,7 @@ Both sides start from the same behaviour, set by the entry: the NixOS module's a
 
 Users change an app per [runtime](./glossary.md#runtime), in that side's own vocabulary, over the entry's values:
 
-- `apps.<name>.native`: NixOS settings (natively, and in its NixOS image on Kubernetes), e.g. `apps.vaultwarden.native.services.vaultwarden.config.SIGNUPS_ALLOWED = true;`.
+- `apps.<name>.native`: NixOS settings (natively, and in its NixOS image on Kubernetes), e.g. `apps.vaultwarden.native.services.vaultwarden.config.SHOW_PASSWORD_HINT = true;`.
 - `apps.<name>.kubernetes`: Helm values for a chart, `nixlab.webApp` arguments for an image, e.g. `apps.whoami.kubernetes.env.WHOAMI_NAME = "mine";`.
 
 So an app knob that's just a module option or a chart value isn't a setting of the entry: it's a default in `native` and in `kubernetes`, overridden there. An override for the side an app doesn't run on is kept, because it applies after a switch, and the build warns that it won't apply yet.
@@ -126,6 +129,38 @@ So an app knob that's just a module option or a chart value isn't a setting of t
 ```
 
 They're `apps.<name>.<setting>` in `vars.nix`, type-checked: a typo or a wrong type is refused. They're listed in the [Settings Reference](./options/apps.md) and on the catalog page. Everything else goes through the overrides above.
+
+### Settings for every app: `labSettings`
+
+What most apps have under names of their own (sign-ups, email, a time zone, a first admin account) is one [setting for every app](./configuration.md#settings-for-every-app), set once for the lab (`mail`, `signups`, `timeZone`, `firstAdmin`) or for one app (`apps.<name>.signups`, ...). Their contract is `lib/catalog/app-settings.nix`; an entry says which it takes, and maps each to its own options, as data:
+
+```nix
+labSettings = {
+  signups = {
+    can = [ "closed" "open" ];   # its modes: "closed" always, "invite" only if it has invitations
+    native = app: { services.myapp.settings.registration = app.signups == "open"; };
+    kubernetes = app: { env.MYAPP_REGISTRATION = app.signups == "open"; };
+  };
+  mail = {
+    native = app: { services.myapp.settings.smtp = { inherit (app.mail) host port from; }; };
+    kubernetes = app: {
+      env.MYAPP_SMTP_HOST = app.mail.host;
+      # Its password, with a user: app.mail.passwordFile (a file where it runs),
+      # or app.mail.passwordRef ({ secret; key; }: the Secret <app>-mail's key).
+      secretEnv = lib.optionalAttrs (app.mail.user != null) { MYAPP_SMTP_PASSWORD = app.mail.passwordRef; };
+    };
+  };
+  timeZone.kubernetes = app: { env.TZ = app.timeZone; };
+  # Its sides make the account at its first start, from app.firstAdmin
+  # ({ name; email; passwordFile; passwordRef; }): its password generated in
+  # the Secret <app>-admin-account (no `secrets` of its own for it).
+  firstAdmin.defaults.name = "admin";
+};
+```
+
+- `native` is merged with the entry's own NixOS settings (natively, and in its NixOS image), `kubernetes` over its Kubernetes side (an image's `nixlab.webApp` arguments, a chart's `values`); the user's `apps.<name>.native` and `.kubernetes` still win over both. A `native` that needs `config` (e.g. only with its service on: a unit with nothing but an environment is refused) is a module of its own: `app: { config, lib, ... }: lib.mkIf config.services.myapp.enable { ... }`.
+- Both are optional: an entry's own sides can read the value (`app.signups`, ...) themselves, as the first admin's always do. Declaring the setting is what says the app takes it (the catalog page's Lab-wide column; a lab-wide setting an app doesn't take is warned about, one of its own refused). `mail` is `null` when none is set: its fragments only apply with one.
+- Its `parity` sees the result on both sides: put the security-relevant ones (sign-ups) in it.
 
 ### Parity
 

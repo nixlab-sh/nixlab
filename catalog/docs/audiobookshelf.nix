@@ -5,7 +5,7 @@
 {
   firstSteps = [
     "`apps.audiobookshelf.enable = true;` brings it up at `https://audiobookshelf.<domain>`."
-    "Sign in as `root`: get its password with `nixlab secrets get audiobookshelf_admin_account_password`. With single sign-on, use its OpenId login instead."
+    "Sign in as its first admin (the lab's `firstAdmin.name`, `root` by default): get its password with `nixlab secrets get audiobookshelf_admin_account_password`. With single sign-on, use its OpenId login instead."
     "Add your audiobooks and podcasts as libraries from its own UI, pointed at folders of your own: nixlab doesn't import one itself, only runs it."
   ];
   notes = [

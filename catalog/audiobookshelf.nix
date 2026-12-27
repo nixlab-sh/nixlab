@@ -14,6 +14,7 @@ let
   # catalog/jellyfin.nix's is: unlike Jellyfin's wizard, a second "/init"
   # just answers 500, "there's an account already", so losing the race
   # costs nothing but a log line).
+  # Its name: the lab's first admin's (app.firstAdmin), "root" by default.
   rootUsername = "root";
   # Its data: everything under its config and metadata directories.
   # Natively both are under /var/lib/audiobookshelf (the module's own
@@ -55,7 +56,14 @@ let
   # curl nor jq: images.curl-jq instead, looping the same way
   # catalog/immich.nix's own ops sidecar does).
   adminStep =
-    { passwordFile, sso }:
+    {
+      name,
+      passwordFile,
+      sso,
+    }:
+    let
+      user = lib.escapeShellArg name;
+    in
     ''
       base=http://127.0.0.1:${toString port}
       for _ in $(seq 1 150); do
@@ -64,9 +72,9 @@ let
       done
       code=$(curl -s -o /tmp/audiobookshelf-init.json -w '%{http_code}' -X POST "$base/init" \
         -H 'Content-Type: application/json' \
-        -d "$(jq -n --arg u ${lib.escapeShellArg rootUsername} --arg p "$(cat ${passwordFile})" '{newRoot:{username:$u,password:$p}}')") || code=000
+        -d "$(jq -n --arg u ${user} --arg p "$(cat ${passwordFile})" '{newRoot:{username:$u,password:$p}}')") || code=000
       if [ "$code" = 200 ]; then
-        echo 'audiobookshelf admin: made the account "${rootUsername}"'
+        echo "audiobookshelf admin: made the account \""${user}"\""
       elif [ "$code" = 500 ]; then
         : # a root account is there already
       else
@@ -74,7 +82,7 @@ let
       fi
       ${lib.optionalString (sso != null) ''
         token=$(curl -sf -X POST "$base/login" -H 'Content-Type: application/json' \
-          -d "$(jq -n --arg u ${lib.escapeShellArg rootUsername} --arg p "$(cat ${passwordFile})" '{username:$u,password:$p}')" \
+          -d "$(jq -n --arg u ${user} --arg p "$(cat ${passwordFile})" '{username:$u,password:$p}')" \
           | jq -r '.user.accessToken') || token=""
         if [ -n "$token" ] && [ "$token" != "null" ]; then
           secret=$(cat ${sso.secretFile})
@@ -88,7 +96,7 @@ let
             && echo "audiobookshelf sso: its single sign-on is set" \
             || echo "audiobookshelf sso: couldn't set its auth settings" >&2
         else
-          echo "audiobookshelf sso: couldn't log in as ${rootUsername}" >&2
+          echo "audiobookshelf sso: couldn't log in as "${user} >&2
         fi
       ''}
     '';
@@ -101,7 +109,7 @@ in
     category = "Media";
     title = "Audiobookshelf";
     icon = "audiobookshelf";
-    description = "Your audiobook and podcast server. Its account \"${rootUsername}\" is made at its first start: its password is `nixlab secrets get audiobookshelf_admin_account_password`.";
+    description = "Your audiobook and podcast server. Its account (the lab's firstAdmin, \"${rootUsername}\" by default) is made at its first start: its password is `nixlab secrets get audiobookshelf_admin_account_password`.";
     homepage = "https://www.audiobookshelf.org";
     health = "/healthcheck";
     exposure = "lan";
@@ -111,10 +119,27 @@ in
     # Single sign-on (sso.enable): its own "Login with OpenId" button.
     sso.redirectPaths = [ "/auth/openid/callback" ];
   };
-  # The root account's password: generated (the Secret
+  # The lab-wide settings it takes (docs/configuration.md, "Settings for
+  # every app"): sign-ups closed (it has none: its root account makes
+  # users), its time zone (TZ, on both sides), and its first admin
+  # (adminStep above), whose password is generated (the Secret
   # audiobookshelf-admin-account, the value
-  # audiobookshelf_admin_account_password).
-  secrets.admin-account.password.generate = 24;
+  # audiobookshelf_admin_account_password: the contract's,
+  # lib/catalog/app-settings.nix).
+  labSettings = {
+    signups.can = [ "closed" ];
+    timeZone = {
+      # (Only with the service on, as BACKUP_PATH below.)
+      native =
+        app:
+        { config, lib, ... }:
+        lib.mkIf config.services.audiobookshelf.enable {
+          systemd.services.audiobookshelf.environment.TZ = lib.mkDefault app.timeZone;
+        };
+      kubernetes = app: { env.TZ = app.timeZone; };
+    };
+    firstAdmin.defaults.name = rootUsername;
+  };
   volumes.data = data;
   native = {
     inherit port;
@@ -161,10 +186,11 @@ in
           ];
           serviceConfig = {
             Type = "oneshot";
-            LoadCredential = "admin-password:${app.secretFiles.admin-account.password}";
+            LoadCredential = "admin-password:${app.firstAdmin.passwordFile}";
             TimeoutStartSec = "10min";
           };
           script = adminStep {
+            inherit (app.firstAdmin) name;
             passwordFile = ''"$CREDENTIALS_DIRECTORY/admin-password"'';
             sso = app.sso or null;
           };
@@ -197,7 +223,7 @@ in
             ''
               while true; do
                 ${adminStep {
-                  passwordFile = "/nixlab/secrets/admin-account/password";
+                  inherit (app.firstAdmin) name passwordFile;
                   inherit sso;
                 }}
                 sleep 3600

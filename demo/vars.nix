@@ -8,7 +8,7 @@
 # ============================================================
 {
   username = "demo";
-  timezone = "UTC";
+  timeZone = "UTC";
 
   # Not a real key (nothing logs in with it): well-formed so nixlab accepts it.
   # The email suffix is just this file's own domain (below), spelled out

@@ -25,8 +25,8 @@ The settings are in the [Settings Reference](./options/index.md). [Interfaces Re
 | Catalog apps | as containers built from their NixOS module | as their NixOS service |
 | Network isolation | NetworkPolicies: apps can't reach each other unless allowed | none needed: native apps have no pods, only the gateway reaches their ports |
 | A login in front of your own app (`auth = true`) | yes, Traefik's forward-auth | yes too, Caddy's `forward_auth` (the native oauth2-proxy, or Authelia's own endpoint) |
-| Single sign-on (`sso.enable`) | Authelia (default) or Dex | Authelia only (`sso.provider = "authelia"`); Dex needs Kubernetes |
-| Catalog apps' own single sign-on (`apps.<name>.sso`) | yes | yes too, with Authelia (`sso.provider = "authelia"`); refused with Dex (Kubernetes only) |
+| Single sign-on (`sso.enable`) | Authelia (default), Dex or Kanidm | Authelia or Kanidm only (`sso.provider`); Dex needs Kubernetes |
+| Catalog apps' own single sign-on (`apps.<name>.sso`) | yes | yes too, with Authelia or Kanidm (`sso.provider`); refused with Dex (Kubernetes only) |
 | Monitoring | light or full (Grafana, the Prometheus operator) | Prometheus and Alertmanager only: no Grafana |
 
 **Default:** Kubernetes, for failover and the full platform. **Pick no Kubernetes** for one small machine, or a few machines where you're fine placing apps yourself. Several machines without Kubernetes are VM-tested (`vm-no-kubernetes-multi`). See [Without Kubernetes](./without-kubernetes.md) and [Single Sign-On](./sso.md).
@@ -41,7 +41,7 @@ The settings are in the [Settings Reference](./options/index.md). [Interfaces Re
 | Service addresses | MetalLB | k3s' own load balancer, on the node's address |
 | GitOps | Argo CD (or Flux) | none: k3s applies the manifests |
 
-**Pick `single`** for one machine with Kubernetes: fewer moving parts. Each of these can still be turned back on by itself. **Switching:** one machine to a cluster, live: `nixlab grow` adds the second machine and your first becomes the cluster's first master in place, its apps' data carried along (VM-tested: `vm-grow`; [From one machine to a cluster](./adding-nodes.md#from-one-machine-to-a-cluster)). A cluster back to one machine: with downtime for now (see Storage and GitOps below for what moves).
+**Pick `single`** for one machine with Kubernetes: fewer moving parts. Each of these can still be turned back on by itself. **Switching:** one machine to a cluster, live: `nixlab grow` adds the second machine and your first becomes the cluster's first master in place, its apps' data carried along (VM-tested: `vm-grow`; [From one machine to a cluster](./adding-nodes.md#from-one-machine-to-a-cluster)). A cluster back to one machine, live too: `nixlab shrink` brings every app to the first master with its data, then turns Kubernetes off and removes the other machines (VM-tested: `vm-shrink`; [From a cluster to one machine](./adding-nodes.md#from-a-cluster-to-one-machine)).
 
 ## GitOps: Argo CD, Flux, or none
 
@@ -165,8 +165,8 @@ They can be combined. See [Remote Access](./remote-access.md).
 
 ## Login: SSO or per-app login
 
-- **`sso.enable`:** single sign-on (OpenID Connect) at `auth.<domain>`, for apps that speak OIDC. **`sso.provider`** picks who runs it: Authelia (the default; core: your own password and a second factor, MFA and passkeys; Kubernetes or native) or Dex (standard: automatic login over the VPN, no password, Kubernetes only).
-- **`auth = true`** on an app: a login page in front of an app that has none, through the gateway: Traefik on Kubernetes, Caddy without it (native apps too). With `sso.provider = "authelia"`, that's Authelia's own forward-auth; otherwise oauth2-proxy, with a public identity provider of your own.
+- **`sso.enable`:** single sign-on (OpenID Connect) at `auth.<domain>`, for apps that speak OIDC. **`sso.provider`** picks who runs it: Authelia (the default; core: your own password and a second factor, MFA and passkeys; Kubernetes or native), Dex (standard: automatic login over the VPN, no password, Kubernetes only) or Kanidm (standard: the same as Authelia's, with passkeys as a credential of their own, not only a second factor; every OIDC client public).
+- **`auth = true`** on an app: a login page in front of an app that has none, through the gateway: Traefik on Kubernetes, Caddy without it (native apps too). With `sso.provider = "authelia"`, that's Authelia's own forward-auth; otherwise oauth2-proxy, with a public identity provider of your own (Kanidm has none of its own either, like Dex).
 
 **Switching:** config only; see [Single Sign-On](./sso.md).
 
