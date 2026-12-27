@@ -41,6 +41,9 @@
             app = e.backend.name;
             inherit (e.backend) port;
           };
+          # (Plain HTTP: an external route's HTTPS upstream is native-only,
+          # providers/<p>/meta.nix upstreamTls.)
+          upstreamTls = null;
           target = net.serviceUrl {
             inherit (e.backend) name namespace port;
           };
