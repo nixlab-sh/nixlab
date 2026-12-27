@@ -189,7 +189,7 @@
     kanidm-tools = "docker.io/kanidm/tools:1.12.4@sha256:230db50c0567e77b4c2258e1a8e9e98d6e5dacf38e0759003056754074bf0bfa";
     kiwigrid-k8s-sidecar = {
       from = "chart:prometheus-community/kube-prometheus-stack";
-      ref = "quay.io/kiwigrid/k8s-sidecar:2.19.0@sha256:5d45a588f541d2bd6c1009c790f3e8c26d50c50a97c34ac4aac22cb66cce8d73";
+      ref = "quay.io/kiwigrid/k8s-sidecar:2.20.0@sha256:938a2115249efe1b4505444844760222303ea0965f6a640944f83612c819006a";
     };
     ksops = "docker.io/viaductoss/ksops:v4.5.1@sha256:4def9fdd4e2f850265740ebe9592c5455d19b76891e88e602df8b52d74b95334";
     kube-state-metrics = {
