@@ -4,7 +4,7 @@ This part is for you if you already run a homelab somewhere else and want to mov
 
 ## How a move works
 
-1. **Try it first, without touching your current setup.** Run nixlab in a virtual machine (see [Before you install](./getting-started.md#before-you-install)), or on a spare machine. Your current setup keeps running the whole time.
+1. **Try it first, without touching your current setup.** `sh nixlab.sh try` runs a whole demo lab on your computer, and `sh nixlab.sh try --keep <folder>` then makes it your real lab ([Try it](./try.md)). Or run nixlab in a virtual machine (see [Before you install](./getting-started.md#before-you-install)), or on a spare machine. Your current setup keeps running the whole time.
 2. **Take stock of what you run.** List your apps, where each one keeps its data, which use a database, and the addresses and DNS names you rely on.
 3. **Map each app to nixlab.**
    - **It's in the [App Catalog](./catalog.md):** turn it on with one line, such as `apps.jellyfin.enable = true;`.

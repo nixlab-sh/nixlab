@@ -37,6 +37,25 @@ Five chapters, each with something to do and a real command that checks it worke
 
 Run `sh nixlab.sh try` again any time: it reuses the same lab, VM, git server and S3, and skips chapters it already checked off. To redo a chapter you've completed, delete its mark from `nixlab-try/state` (or remove that file to redo all of them) without rebuilding the lab.
 
+## Keeping it
+
+Liked it? Turn the demo into your own, real lab instead of starting over: the tour offers it as its last step, or any time after:
+
+```
+sh nixlab.sh try --keep mylab
+```
+
+(`nixlab keep mylab` inside the demo lab's folder is the same command.) It makes a new lab in `mylab`, a new folder, and asks before anything leaves your machine:
+
+- **Starts from nixlab's template**, as [`nixlab start`](./getting-started.md#the-guided-way-nixlab-start) does. None of the demo's files come along: not its published age key, its secrets, its VM's machine, its local git server and S3, or its history.
+- **Keeps your apps**: the ones you left enabled in the demo's `vars.nix`, as you left them (Vaultwarden's runtime switch included).
+- **Asks the rest the way `nixlab start` does**, with the same questions: your user name and time zone, the lab's shape (the demo's, with Kubernetes, unless you pick the simpler one), your network, your domain, and where its repo lives: a GitHub repo (`owner/name`) or any git URL (Forgejo, Gitea, your own server).
+- **Makes its keys and secrets afresh** (`nixlab init`): your own age key (the one you already have, or a new one), never the demo's; `secrets.yaml` and the cluster's Secrets generated again and encrypted for it; and a paper backup of the key offered (`nixlab secrets backup-key`, any time later too). It refuses to go on while `SOPS_AGE_KEY_FILE` points at the demo's key.
+- **Commits it, and pushes only once you say so**: to the git URL you gave, or to GitHub (creating the repo with `gh`, as `nixlab start` does).
+- **Then says how to install your machine** when it's ready: `nixlab add-node <name> root@<its address> --master`, in your new lab's folder (its entry in `vars.nix`, then `nixlab install`, which erases its disk: [Step 6: Install](./getting-started.md#step-6-install)).
+
+The demo lab and its VM are left as they are (if a `try` is still running it, `--keep` asks whether to stop it). `--dry-run` shows every step without doing any. It refuses outside a demo lab, and a folder that already holds a lab or anything else.
+
 ## Stopping and cleaning up
 
 Ctrl-C (or closing the terminal) stops the tour and the VM; `sh nixlab.sh try` picks up where you left off next time, since it reuses the same working copy.
