@@ -172,6 +172,15 @@ in
         ];
       }
       {
+        desc = "\"lab\" keeps the repository on the lab itself: gitServer on, no gitRepository, nothing pushed";
+        succeed = lib.concatStringsSep " && " [
+          "${passwords} | ${answers} NIXLAB_REPO=lab NIXLAB_PUSH=y nixlab-keep ../mylab3 > ../out3 2>&1 || { cat ../out3; false; }"
+          "grep -q '^  gitServer.enable = true;' ../mylab3/vars.nix && ! grep -q '^  gitRepository = ' ../mylab3/vars.nix"
+          "! git -C ../mylab3 remote | grep -q . && grep -q 'nixlab remote show' ../out3"
+          "nix-instantiate --eval -E '(import ../mylab3/vars.nix).gitServer.enable' | grep -qx true"
+        ];
+      }
+      {
         desc = "...and the age key already there is kept, with the paper backup pointed to";
         succeed = "grep -q 'nixlab secrets backup-key' ../out2 && grep -qF \"$(age-keygen -y $HOME/.config/sops/age/keys.txt)\" ../mylab2/.sops.yaml";
       }

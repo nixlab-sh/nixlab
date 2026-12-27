@@ -81,10 +81,9 @@
         (lib.optionalAttrs (options ? assertions) {
           assertions = lib.optionals cfg.enable [
             {
-              assertion = node != null;
-              message = "gitServer.node: no node \"${toString cfg.node}\" in nodes (by key or hostname)${
-                lib.optionalString (cfg.node == null) ", and no master to default to"
-              }.";
+              # (No masters yet, a fresh lab: nothing hosts it until one is added.)
+              assertion = cfg.node == null || node != null;
+              message = "gitServer.node: no node \"${toString cfg.node}\" in nodes (by key or hostname).";
             }
             {
               assertion = node == null || node.address != null;
