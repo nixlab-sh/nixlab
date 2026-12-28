@@ -122,6 +122,58 @@ let
   '';
 in
 {
+
+  # Storage's lower-level modules reach the lab only through the top-level
+  # evaluation (step F): its settings (options.nix), Longhorn's gated sync
+  # (modules/nixos/cluster/longhorn-update.nix) and Longhorn itself
+  # (longhorn.nix) are nixlab.modules.{vars,nixos,nixidy}.storage there,
+  # and none of the files that used to import them
+  # (modules/nixos/base/configuration.nix, modules/k8s/nixidy.nix through
+  # its platform/core/ scan, modules/vars/options.nix) does any more - so
+  # removing them from the top-level evaluation would remove them
+  # everywhere, not leave a second way in.
+  storage-top-level =
+    let
+      top = (import ../../modules/core { inherit lib; }).top.config.nixlab;
+      read = f: builtins.readFile f;
+    in
+    expect "storage-top-level" (
+      [
+        (is
+          (
+            (import ../../modules/core/storage { inherit lib; }).topLevelModules == [
+              ../../modules/core/storage/options.nix
+              ../../modules/nixos/cluster/longhorn-update.nix
+              ../../modules/core/storage/longhorn.nix
+            ]
+          )
+          "modules/core/storage/default.nix's topLevelModules is exactly modules/core/storage/options.nix, modules/nixos/cluster/longhorn-update.nix, modules/core/storage/longhorn.nix"
+        )
+      ]
+      ++
+        map
+          (
+            class:
+            is (
+              top.modules.${class} ? storage
+            ) "the top-level evaluation has storage's ${class} modules (nixlab.modules.${class}.storage)"
+          )
+          [
+            "vars"
+            "nixos"
+            "nixidy"
+          ]
+      ++ [
+        (is
+          (
+            !lib.hasInfix "cluster/longhorn-update.nix" (read ../../modules/nixos/base/configuration.nix)
+            && !lib.hasInfix "core/storage/options.nix" (read ../../modules/vars/options.nix)
+            && !builtins.pathExists ../../modules/k8s/platform/core/longhorn.nix
+          )
+          "base/configuration.nix and modules/vars/options.nix don't name storage's files, and modules/k8s/platform/core/ has none of them"
+        )
+      ]
+    );
   # Which master runs it, and what the render says.
   longhorn-update-placement = expect "longhorn-update-placement" [
     (is (hasTimer (master labs.default)) "the master runs the gated sync (timer)")

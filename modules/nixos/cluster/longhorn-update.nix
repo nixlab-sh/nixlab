@@ -5,63 +5,75 @@
 # uses: it reads Longhorn's volumes and syncs one GitOps object, and its
 # textfile metrics reach node-exporter like the upgrades' (no image, no
 # credentials in the cluster).
+#
+# A module of nixlab's top-level evaluation (modules/top-level.nix): its
+# NixOS module, nixlab.modules.nixos.storage, listed in
+# modules/core/storage/default.nix's topLevelModules (base/configuration.nix
+# no longer imports it).
 {
-  config,
-  lib,
-  pkgs,
-  nixlab,
-  hostname,
-  userVars,
-  derived,
-  ...
-}:
+  nixlab.modules.nixos.storage =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
 
-let
-  gitops = import ../../k8s/backends/gitops { inherit lib; };
-  engine = gitops.selected derived;
-  primary = nixlab.nodes.primaryMaster userVars;
-  here =
-    config.modules.k8s.enable
-    && engine != null
-    && derived.layers.storage
-    && userVars.storage.longhorn.autoUpdate
-    && primary != null
-    && primary.hostname == hostname;
-  stateDir = "/var/lib/nixlab-longhorn-update";
-  tool = import ./longhorn-update-tool.nix {
-    inherit pkgs stateDir;
-    engine = derived.gitopsEngine;
-    metricsDir = lib.optionalString derived.monitoring.enable "/var/lib/nixlab-metrics";
-  };
-in
-{
-  config = lib.mkIf here {
-    # lib.mkOrder config.nixlab.order.packages.storage: explicit merge order
-    # (lib/helpers/order.nix) for environment.systemPackages, written from
-    # several files.
-    environment.systemPackages = lib.mkOrder config.nixlab.order.packages.storage [ tool ];
-    systemd.services.nixlab-longhorn-update = {
-      description = "Apply a new Longhorn render when it's a safe step";
-      after = [ "k3s.service" ];
-      wants = [ "k3s.service" ];
-      environment.KUBECONFIG = "/etc/rancher/k3s/k3s.yaml";
-      # It may wait for a sync it started: a switch mustn't stop it.
-      restartIfChanged = false;
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = lib.getExe tool;
-        # (Its own wait for a sync is 30 minutes.)
-        TimeoutStartSec = "45min";
+    let
+      # The lab, read from the top-level evaluation (this evaluation's own
+      # nixlab.top option: modules/top-level.nix), not from module arguments
+      # threaded in through specialArgs.
+      inherit (config.nixlab.top) lab;
+      hostname = config.networking.hostName;
+      userVars = lab.settings;
+      inherit (userVars._nixlab) derived;
+      nixlab = lab.library;
+      inherit (nixlab.core) gitops;
+      engine = gitops.selected derived;
+      primary = nixlab.nodes.primaryMaster userVars;
+      here =
+        config.modules.k8s.enable
+        && engine != null
+        && derived.layers.storage
+        && userVars.storage.longhorn.autoUpdate
+        && primary != null
+        && primary.hostname == hostname;
+      stateDir = "/var/lib/nixlab-longhorn-update";
+      tool = import ./longhorn-update-tool.nix {
+        inherit pkgs stateDir;
+        engine = derived.gitopsEngine;
+        metricsDir = lib.optionalString derived.monitoring.enable "/var/lib/nixlab-metrics";
+      };
+    in
+    {
+      config = lib.mkIf here {
+        # lib.mkOrder config.nixlab.order.packages.storage: explicit merge order
+        # (lib/helpers/order.nix) for environment.systemPackages, written from
+        # several files.
+        environment.systemPackages = lib.mkOrder config.nixlab.order.packages.storage [ tool ];
+        systemd.services.nixlab-longhorn-update = {
+          description = "Apply a new Longhorn render when it's a safe step";
+          after = [ "k3s.service" ];
+          wants = [ "k3s.service" ];
+          environment.KUBECONFIG = "/etc/rancher/k3s/k3s.yaml";
+          # It may wait for a sync it started: a switch mustn't stop it.
+          restartIfChanged = false;
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.getExe tool;
+            # (Its own wait for a sync is 30 minutes.)
+            TimeoutStartSec = "45min";
+          };
+        };
+        systemd.timers.nixlab-longhorn-update = {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnBootSec = "15min";
+            OnUnitInactiveSec = "10min";
+          };
+        };
+        # The last render it tried, and how that went.
+        nixlab.persist.directories.${stateDir} = { };
       };
     };
-    systemd.timers.nixlab-longhorn-update = {
-      wantedBy = [ "timers.target" ];
-      timerConfig = {
-        OnBootSec = "15min";
-        OnUnitInactiveSec = "10min";
-      };
-    };
-    # The last render it tried, and how that went.
-    nixlab.persist.directories.${stateDir} = { };
-  };
 }

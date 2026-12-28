@@ -18,6 +18,60 @@
 }:
 
 {
+  # The backups' lower-level modules reach the lab only through the
+  # top-level evaluation (step F): its settings (options.nix), the node side
+  # (modules/nixos/cluster/backup-safety.nix) and the Kubernetes side
+  # (volumes.nix, apps.nix) are nixlab.modules.{vars,nixos,nixidy}.backups
+  # there, and none of the files that used to import them
+  # (modules/nixos/base/configuration.nix, modules/k8s/nixidy.nix through
+  # its platform/core/ scan, modules/vars/options.nix) does any more - so
+  # removing them from the top-level evaluation would remove them
+  # everywhere, not leave a second way in.
+  backups-top-level =
+    let
+      top = (import ../../modules/core { inherit lib; }).top.config.nixlab;
+      read = f: builtins.readFile f;
+    in
+    expect "backups-top-level" (
+      [
+        (is
+          (
+            (import ../../modules/core/backups { inherit lib; }).topLevelModules == [
+              ../../modules/core/backups/options.nix
+              ../../modules/nixos/cluster/backup-safety.nix
+              ../../modules/core/backups/volumes.nix
+              ../../modules/core/backups/apps.nix
+            ]
+          )
+          "modules/core/backups/default.nix's topLevelModules is exactly modules/core/backups/options.nix, modules/nixos/cluster/backup-safety.nix, modules/core/backups/volumes.nix, modules/core/backups/apps.nix"
+        )
+      ]
+      ++
+        map
+          (
+            class:
+            is (
+              top.modules.${class} ? backups
+            ) "the top-level evaluation has the backups' ${class} modules (nixlab.modules.${class}.backups)"
+          )
+          [
+            "vars"
+            "nixos"
+            "nixidy"
+          ]
+      ++ [
+        (is
+          (
+            !lib.hasInfix "cluster/backup-safety.nix" (read ../../modules/nixos/base/configuration.nix)
+            && !lib.hasInfix "core/backups/options.nix" (read ../../modules/vars/options.nix)
+            && !builtins.pathExists ../../modules/k8s/platform/core/backups.nix
+            && !builtins.pathExists ../../modules/k8s/platform/core/app-backups.nix
+          )
+          "base/configuration.nix and modules/vars/options.nix don't name the backups' files, and modules/k8s/platform/core/ has none of them"
+        )
+      ]
+    );
+
   # nixlab restore and restore-db, against a stand-in kubectl: what they
   # stop (a chart's StatefulSet by its volumeClaimTemplates, a Deployment
   # whose pod mounts the volume, the apps reading a database's Secret), the
