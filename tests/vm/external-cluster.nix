@@ -21,8 +21,17 @@ let
   lab = labs.external-cluster-vm;
   gateway = labs.external-gateway-vm;
   apply = import ./apply-render.nix { inherit pkgs; };
-  applyDir =
-    env: dir: "KUBECONFIG=/etc/rancher/k3s/k3s.yaml ${apply}/bin/apply-render ${env}/${dir} yes";
+  applyDir = dir: "KUBECONFIG=/etc/rancher/k3s/k3s.yaml ${apply}/bin/apply-render ${dir} yes";
+  # "Your" gateway, its images by tag: k3s' own image import (nixpkgs'
+  # services.k3s.images, none of nixlab's node setup) knows the preloaded
+  # images by their tags only, and this cluster has no registry to resolve
+  # a digest from. (Only the gateway's: nixlab's render of the app is
+  # applied as it is.)
+  yourGateway = pkgs.runCommand "your-gateway" { } ''
+    cp -rL ${gateway.nixidyEnv.environmentPackage}/traefik $out
+    chmod -R u+w $out
+    find $out -name '*.yaml' -exec sed -i -E 's/@sha256:[0-9a-f]{64}//g' {} +
+  '';
   host = "whoami.${lab.vars.domain}";
 in
 mkVmTest {
@@ -56,7 +65,7 @@ mkVmTest {
       name = "your gateway: a Gateway API controller and its Gateway";
       steps = [
         {
-          succeed = applyDir gateway.nixidyEnv.environmentPackage "traefik";
+          succeed = applyDir yourGateway;
           timeout = 600;
         }
         {
@@ -73,7 +82,7 @@ mkVmTest {
       name = "nixlab's render of the app, applied as your GitOps controller would";
       steps = [
         {
-          succeed = applyDir lab.nixidyEnv.environmentPackage "whoami";
+          succeed = applyDir "${lab.nixidyEnv.environmentPackage}/whoami";
           timeout = 600;
         }
         {
