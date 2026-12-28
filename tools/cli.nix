@@ -15,7 +15,13 @@ let
 in
 {
   mkCli =
-    { where, commands }:
+    {
+      where,
+      commands,
+      # One of the commands, run with --pre-step before every other one,
+      # never failing it (e.g. "remote": origin following gitServer).
+      preStep ? null,
+    }:
     (pkgs.writeShellApplication {
       name = "nixlab";
       runtimeInputs = lib.unique (map (c: c.package) commands);
@@ -53,6 +59,9 @@ in
           exit 2
         fi
         if [[ ''${1:-} == -h || ''${1:-} == --help ]]; then usage "$cmd"; exit 0; fi
+        ${lib.optionalString (preStep != null) ''
+          if [[ $cmd != ${preStep} && -z ''${NIXLAB_NO_PRE_STEP:-} ]]; then nixlab-${preStep} --pre-step || true; fi
+        ''}
         exec "nixlab-$cmd" "$@"
       '';
     })

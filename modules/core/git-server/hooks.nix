@@ -8,7 +8,10 @@
 #   gitServer.check.timeoutMinutes (timeout stops its whole process group).
 #   A failed or timed-out check refuses the push: main stays where it was,
 #   and the nodes never see it. renderedBranch is refused outright (it's
-#   written here), and so is deleting main.
+#   written here), and so is deleting main. A push whose settings turn
+#   gitServer off is refused until gitRepository has that same commit: the
+#   nodes read gitRepository again once they deploy it (tools/ops/remote.nix
+#   pushes it there first).
 # - post-receive: main taken, what the check made is published: the Secrets
 #   it generated committed on top of the push (like the render workflow's
 #   commit; `git pull` gets them), then the rendered manifests committed to
@@ -29,6 +32,7 @@
   nix,
   mainBranch,
   renderedBranch,
+  varsFile,
   timeoutMinutes,
   # Who commits the generated Secrets and the render.
   committer,
@@ -95,6 +99,7 @@ let
     flock 9
   '';
   runtimeInputs = [
+    nix
     pkgs.git
     pkgs.coreutils
     pkgs.findutils
@@ -134,6 +139,17 @@ let
               refuse "the check failed (above): nothing was taken. Fix it, commit and push again."
             fi
             echo "nixlab: the check passed." >&2
+            # Turning gitServer off: only once gitRepository has it.
+            if [[ -f $work/src/${varsFile} ]] && turned=$(${nixFlakes} eval --impure --raw --expr \
+              "let v = import $work/src/${varsFile}; in if (v.gitServer or { }).enable or false then \"\" else v.gitRepository or \"-\"" 2>/dev/null) \
+              && [[ -n $turned ]]; then
+              [[ $turned != - ]] || { rm -rf "$work"; refuse "this push turns gitServer off without a gitRepository to go back to: set it."; }
+              have=$(timeout 60 git ls-remote "$turned" refs/heads/${mainBranch} 2>/dev/null | cut -f1) || have=""
+              if [[ $have != "$new" ]]; then
+                rm -rf "$work"
+                refuse "this push turns gitServer off: the nodes then read $turned, which doesn't have it yet. Push it there first, then here (any nixlab command offers to do both)."
+              fi
+            fi
             ;;
         esac
       done

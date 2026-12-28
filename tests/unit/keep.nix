@@ -176,7 +176,7 @@ in
         succeed = lib.concatStringsSep " && " [
           "${passwords} | ${answers} NIXLAB_REPO=lab NIXLAB_PUSH=y nixlab-keep ../mylab3 > ../out3 2>&1 || { cat ../out3; false; }"
           "grep -q '^  gitServer.enable = true;' ../mylab3/vars.nix && ! grep -q '^  gitRepository = ' ../mylab3/vars.nix"
-          "! git -C ../mylab3 remote | grep -q . && grep -q 'nixlab remote show' ../out3"
+          "! git -C ../mylab3 remote | grep -q . && grep -q 'offers to point origin there' ../out3"
           "nix-instantiate --eval -E '(import ../mylab3/vars.nix).gitServer.enable' | grep -qx true"
         ];
       }

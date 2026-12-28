@@ -124,9 +124,9 @@
     lab_repo=0
     if [[ $reply == lab ]]; then
       repo="" repo_url="" lab_repo=1
-      # gitRepository left out: it becomes the lab-hosted repository's
-      # address (modules/core/git-server).
-      sed -i -E 's|^  gitRepository = .*$|  gitServer.enable = true; # the lab-hosted repository (nixlab remote show): gitRepository is its address|' "$vars"
+      # No gitRepository: a lab that never had one (modules/core/git-server
+      # starts it empty).
+      sed -i -E 's|^  gitRepository = .*$|  gitServer.enable = true; # the repository on the lab itself (docs: Without GitHub)|' "$vars"
       return 0
     fi
     if [[ $reply == *://* || $reply == *@*:* ]]; then repo="" repo_url=$reply
@@ -142,7 +142,7 @@
     if [[ -t 0 ]]; then d=y; else d=n; fi
     if [[ ''${lab_repo:-0} == 1 ]]; then
       say "Your repo will live on the lab's first master (gitServer.enable), checked and rendered there on every push."
-      hint "Once that machine is installed: nixlab remote show says where to push, then git remote add origin <it> && git push -u origin main"
+      hint "Once that machine runs, the next nixlab command offers to point origin there (or: nixlab remote)."
     elif [[ -z $repo ]]; then
       ask NIXLAB_PUSH "Push it to $repo_url? (y/n)" "$d"
       if [[ $reply == y* ]]; then

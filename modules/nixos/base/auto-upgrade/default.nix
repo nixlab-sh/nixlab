@@ -43,8 +43,10 @@ let
     lib.attrNames vars.nodes
   );
 
-  # gitRepository is the https URL Argo CD uses; Nix fetches it as a git flake.
-  flake = "git+${vars.gitRepository}?ref=main#${configName}";
+  # The repository Argo CD uses (gitRepository, or the lab-hosted copy:
+  # modules/core/git-server); Nix fetches it as a git flake.
+  repository = vars._nixlab.derived.gitRepository;
+  flake = "git+${repository}?ref=main#${configName}";
 
   nightly = cfg.enable && cfg.mode == "nightly";
   continuous = cfg.enable && cfg.mode == "continuous";
@@ -79,7 +81,7 @@ let
       writeMetrics
       ;
     inherit (cfg) allowReboot rebootWindow;
-    repo = "git+${vars.gitRepository}";
+    repo = "git+${repository}";
     earlier = map (n: n.hostname) (lib.take position order);
     drain = lib.length order > 1;
     waitSeconds = cfg.waitMinutes * 60;
@@ -150,7 +152,7 @@ in
     remotes = [
       {
         name = "origin";
-        url = vars.gitRepository;
+        url = repository;
         branches.main.name = "main";
         poller.period = cfg.pollSeconds;
       }

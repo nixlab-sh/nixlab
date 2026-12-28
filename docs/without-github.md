@@ -1,32 +1,26 @@
 # Without GitHub
 
-By default your lab's repository lives on GitHub: its CI checks every push and renders the Kubernetes manifests, Renovate opens update pull requests, and the [nodes](./glossary.md#node), Argo CD or Flux read it from there. None of that needs an account if you'd rather not have one. With
+By default your lab's repository lives on GitHub: its CI checks every push and renders the Kubernetes manifests, Renovate opens update pull requests, and the [nodes](./glossary.md#node), Argo CD or Flux read it from there. None of that needs an account if you'd rather not have one. One setting moves it onto the lab itself:
 
 ```nix
 # vars.nix
 gitServer.enable = true;
-# (and no gitRepository line: it becomes the lab-hosted repository's address)
 ```
 
-the repository lives on the lab itself: a plain bare git repository on one of your nodes (the first master, unless `gitServer.node` says otherwise). No account anywhere, and the repository never leaves your network.
+Commit and push it as usual. At that deploy, one of your nodes (the first master, unless `gitServer.node` says otherwise) fetches the repository from `gitRepository` by itself (as the nodes read it today: public, or with credentials), with its history, its branches (the rendered one included) and its tags. Until it can, it tries again every 30 seconds. From then on the nodes and Argo CD or Flux read that copy instead, the repository never leaves your network, and every push to it is checked on the node.
 
-Moving an existing lab there, or back, is one command:
+Your own clone's `origin` is the one thing a deploy can't change. The next `nixlab` command you run notices and offers to point it at the lab, keeping the old one as `previous`, and pushes anything the lab doesn't have yet. `nixlab remote` does the same on its own (`--yes` doesn't ask).
 
-```bash
-nixlab remote move-to-lab --dry-run      # the plan
-nixlab remote move-to-lab                # do it
-nixlab remote show                       # where you push, what the nodes read
-nixlab remote move-to-url you/your-lab   # back to GitHub (or any git URL)
-```
+**Turning it off** works the same way back: set `gitServer.enable = false;` and commit. The next `nixlab` command pushes that commit to `gitRepository` first, then to the lab (which refuses to turn itself off before `gitRepository` has the commit, because the nodes read `gitRepository` again once they deploy it), and points `origin` back. The copy on the node stays, unused, until you delete it (`/var/lib/nixlab-git`).
 
-`nixlab start` and `nixlab keep` (keeping the [try](./try.md) demo as your lab) offer it too, as "on the lab itself" next to GitHub and any git URL.
+A lab that never had a repository anywhere else (`nixlab start` or `nixlab keep`, answering `lab` where it asks where your repo lives) starts with an empty one on its first master and no `gitRepository` at all.
 
 ## How it works
 
 - **You push over SSH** to `git@<node address>:lab.git` (`gitServer.user`, `gitServer.name`), with your own key (`clusterSshKey`, the one you reach the nodes with). That user runs git's own commands and nothing else: no shell, no forwarding.
 - **A push to `main` is checked before it's taken**, on the node, by the same steps CI runs on GitHub: the leak guard (no secret in plain text), the [generated Secrets](./secrets.md), every node's configuration evaluated, and the Kubernetes manifests rendered. If any step fails, the push is refused with its error, `main` stays where it was, and no node ever sees it. Pushes to other branches aren't checked; the rendered branch (`renderedBranch`) can't be pushed at all, and `main` can't be deleted.
 - **After it's taken,** the Secrets the check generated are committed on top of your push (`git pull` gets them, as with CI's commit on GitHub), and the rendered manifests are committed to `renderedBranch`, which Argo CD or Flux syncs.
-- **The nodes and the cluster read it** over plain HTTP, read-only, at `gitRepository` (`http://<node address>:9418/lab.git`, `gitServer.port`), open to `lan.subnet` only. The nightly upgrade (or continuous deploys with comin, see [Updates](./updates.md)) builds `main` from there.
+- **The nodes and the cluster read it** over plain HTTP, read-only, at `http://<node address>:9418/lab.git` (`gitServer.port`), open to `lan.subnet` only. The nightly upgrade (or continuous deploys with comin, see [Updates](./updates.md)) builds `main` from there.
 
 The node needs its fixed address (`nodes.<name>.address`): everything else reads the repository there.
 

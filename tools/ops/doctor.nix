@@ -237,8 +237,8 @@ mkTool {
     [[ $catalogIssues -gt 0 ]] || ok "no catalog entries of yours from older releases"
     if out=$(nix eval --raw .#nixidyEnvs.x86_64-linux.homelab.environmentPackage.drvPath 2>&1 >/dev/null); then ok "vars.nix evaluates and renders"
     else bad "the render fails: $(grep -E 'error|  - ' <<<"$out" | head -5 | tr '\n' ' ')" "read the messages above; nixlab render shows everything"; fi
-    if git ls-remote --exit-code ${lib.escapeShellArg vars.gitRepository} >/dev/null 2>&1; then ok "gitRepository is reachable (${vars.gitRepository})"
-    else bad "gitRepository isn't reachable: ${vars.gitRepository}" "push this repo there; the nodes and the cluster read it (a public repo, or credentials: docs/updates.md)"; fi
+    if git ls-remote --exit-code ${lib.escapeShellArg vars._nixlab.derived.gitRepository} >/dev/null 2>&1; then ok "gitRepository is reachable (${vars._nixlab.derived.gitRepository})"
+    else bad "gitRepository isn't reachable: ${vars._nixlab.derived.gitRepository}" "push this repo there; the nodes and the cluster read it (a public repo, or credentials: docs/updates.md)"; fi
 
     step "Nodes (over SSH)"
     ${

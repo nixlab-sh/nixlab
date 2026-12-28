@@ -1,14 +1,14 @@
 # The lab-hosted repository, as vars.nix sees it (gitServer.*): a module of
 # nixlab's top-level evaluation (modules/top-level.nix), contributing these
 # settings to nixlab.modules.vars.gitServer, which modules/vars/options.nix
-# imports with every other feature's. With gitServer.enable, gitRepository
-# defaults to the repository's read-only address on its node, so every
-# reader of gitRepository (the nodes' upgrades, Argo CD or Flux, nixlab
-# upgrade, nixlab doctor) reads the lab's own copy without a change of its
-# own. What follows from the settings (the node, both addresses, the
-# directory) is ./default.nix's settingsOf, which the NixOS side
-# (./native.nix), the per-app backups (modules/nixos/native/apps) and the
-# tools read too.
+# imports with every other feature's. One toggle: gitServer.enable, every
+# other setting defaulted. What follows from the settings (the node, both
+# addresses, which repository the nodes and the cluster read) is
+# ./default.nix's settingsOf: _nixlab.derived.gitRepository is its
+# `repository` (modules/vars/derived/platform.nix), what every reader
+# (the nodes' upgrades, Argo CD or Flux, nixlab upgrade and doctor) reads,
+# and the NixOS side (./native.nix), the per-app backups and the tools read
+# it too.
 {
   nixlab.modules.vars.gitServer =
     {
@@ -33,7 +33,7 @@
             enable = mkOption {
               type = types.bool;
               default = false;
-              description = "Host this repository on a node of the lab, instead of GitHub or another git server: a bare repository you push to over SSH (<user>@<its address>:<name>.git; nixlab remote show), checked and rendered on that node before a push is taken (docs: Without GitHub). gitRepository then defaults to its read-only address, which the nodes and Argo CD or Flux read inside your LAN.";
+              description = "Host this repository on a node of the lab instead of GitHub or another git server, no account anywhere (docs: Without GitHub). Turn it on and push as usual: at that deploy the node mirrors the repository from gitRepository (its history and branches), then the nodes and Argo CD or Flux read it there, inside your LAN, and every push to it is checked and rendered on the node; the next nixlab command offers to point your origin at it. Off again, the same way back.";
             };
             node = mkOption {
               type = types.nullOr types.str;
@@ -75,11 +75,16 @@
       };
 
       config = lib.mkMerge [
-        { gitRepository = lib.mkIf cfg.enable (lib.mkDefault server.readUrl); }
         # (Only in the full vars evaluation, with modules/vars/derived's
         # checks: the settings-only one, for the docs, has no assertions.)
         (lib.optionalAttrs (options ? assertions) {
-          assertions = lib.optionals cfg.enable [
+          assertions = [
+            {
+              assertion = cfg.enable || config.gitRepository != null;
+              message = "gitRepository: set it to this repository's URL (like \"https://github.com/you/lab.git\"), or keep the repository on the lab itself: gitServer.enable = true (docs: Without GitHub).";
+            }
+          ]
+          ++ lib.optionals cfg.enable [
             {
               # (No masters yet, a fresh lab: nothing hosts it until one is added.)
               assertion = cfg.node == null || node != null;
@@ -96,10 +101,6 @@
             {
               assertion = names.isDnsLabel cfg.name;
               message = "gitServer.name: \"${cfg.name}\" must be lowercase letters, digits and - (like \"lab\").";
-            }
-            {
-              assertion = config.gitRepository == server.readUrl;
-              message = "gitServer.enable: gitRepository is \"${config.gitRepository}\", not the lab's own repository (${server.readUrl}). Remove gitRepository from vars.nix (it defaults to that), or turn gitServer off (nixlab remote move-to-lab and move-to-url do both for you).";
             }
           ];
         })

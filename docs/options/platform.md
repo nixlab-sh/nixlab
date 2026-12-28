@@ -5,8 +5,8 @@ The optional layers of the platform (all on by default) and how manifests reach 
 <!-- Generated from modules/vars/options.nix (nix build .#options-doc): don't edit by hand. -->
 
 <a id="gitRepository"></a>
-- **`gitRepository`**: This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from. With gitServer.enable: the lab-hosted repository's read-only address, by default (leave it out).
-  <br>*string*
+- **`gitRepository`**: This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from. With gitServer.enable, the nodes and the cluster read the lab-hosted copy instead, mirrored from here (it may then be left out: a lab that never had one).
+  <br>*null or string*, default `null`
 <a id="renderedBranch"></a>
 - **`renderedBranch`**: The branch the rendered manifests are committed to.
   <br>*string*, default `"k8s-rendered"`
@@ -78,7 +78,7 @@ The lab's own git server: this repository hosted on one of its nodes, no account
 - **`gitServer.check.timeoutMinutes`**: How long a push's check (the render and every node's evaluation, at the lowest CPU and disk priority) may take before the push is refused.
   <br>*positive integer, meaning &gt;0*, default `45`
 <a id="gitServer.enable"></a>
-- **`gitServer.enable`**: Host this repository on a node of the lab, instead of GitHub or another git server: a bare repository you push to over SSH (&lt;user&gt;@&lt;its address&gt;:&lt;name&gt;.git; nixlab remote show), checked and rendered on that node before a push is taken (docs: Without GitHub). gitRepository then defaults to its read-only address, which the nodes and Argo CD or Flux read inside your LAN.
+- **`gitServer.enable`**: Host this repository on a node of the lab instead of GitHub or another git server, no account anywhere (docs: Without GitHub). Turn it on and push as usual: at that deploy the node mirrors the repository from gitRepository (its history and branches), then the nodes and Argo CD or Flux read it there, inside your LAN, and every push to it is checked and rendered on the node; the next nixlab command offers to point your origin at it. Off again, the same way back.
   <br>*boolean*, default `false`
 <a id="gitServer.name"></a>
 - **`gitServer.name`**: The repository's name: &lt;name&gt;.git on the node.

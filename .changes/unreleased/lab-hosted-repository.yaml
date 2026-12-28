@@ -1,22 +1,24 @@
 kind: New
 body: |-
-  **Without GitHub: the lab hosts its own repository.**
-  `gitServer.enable = true` in `vars.nix` keeps your lab's repository on
-  one of its nodes (the first master by default, `gitServer.node`), a bare
-  git repository you push to over SSH with your own key: no account
-  anywhere, nothing leaves your network. `nixlab remote move-to-lab` moves
-  an existing lab there (and `move-to-url` back), `--dry-run` shows the
-  plan. See [Without GitHub](docs/without-github.md). Also:
+  **Without GitHub: the lab hosts its own repository, with one setting.**
+  `gitServer.enable = true` in `vars.nix`, pushed as usual: at that
+  deploy a node (the first master by default) mirrors the repository from
+  `gitRepository` by itself, branches and history included, and from then
+  on the nodes and Argo CD or Flux read that copy inside your LAN. No
+  account anywhere, nothing leaves your network. See
+  [Without GitHub](docs/without-github.md). Also:
+    - the next `nixlab` command notices your clone's `origin` still points
+      elsewhere and offers to repoint it (`nixlab remote` on its own);
+      turning it off goes back the same way;
     - a push to `main` is checked on the node before it's taken (the leak
       guard, the generated Secrets, every node's configuration, the
       render), niced and within `gitServer.check.timeoutMinutes`; a push
       that fails is refused, and the nodes never see it;
-    - the rendered manifests go to `renderedBranch` on the node, and the
-      nodes' upgrades (nightly or continuous) and Argo CD or Flux read the
-      repository there, read-only, from your LAN only;
+    - the rendered manifests go to `renderedBranch` on the node;
     - with per-app backups on, the repository is backed up with them;
     - no Renovate without GitHub: updates come with `nixlab update`, by
       hand. Forgejo as the lab's git server (a web UI, CI runners,
       Renovate) comes next;
-    - VM-tested (`vm-git-server`): a valid push lands, is rendered and
-      deployed by the node; a failing or too-slow one is refused.
+    - VM-tested (`vm-git-server`): turned on, the node mirrors and deploys
+      from its copy; a valid push lands, is rendered and deployed; a
+      failing or too-slow one is refused; turned off, it goes back.

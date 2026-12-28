@@ -35,7 +35,7 @@ let
   # What a node without the nightly upgrade switches to: main, as the
   # nightly upgrade builds it (the flake names each node's configuration
   # after its key in nodes).
-  flakeOf = n: "git+${vars.gitRepository}?ref=main#${n.key}";
+  flakeOf = n: "git+${vars._nixlab.derived.gitRepository}?ref=main#${n.key}";
   masters = lib.filter (n: n.master or false) ordered;
   au = vars.autoUpgrade or { };
   # Continuous deploys: comin deploys a new commit staggerSeconds after the
@@ -143,8 +143,8 @@ mkTool {
                 # (postDeploymentCommand: /var/lib/nixlab/deployed, "<commit>
                 # done|failed") tells when main's commit is deployed.
                 if [[ -z "$main" ]]; then
-                  main=$(git ls-remote ${lib.escapeShellArg vars.gitRepository} refs/heads/main | cut -f1)
-                  [[ -n "$main" ]] || { echo "Couldn't read main's commit from ${vars.gitRepository} (git ls-remote): stopping here." >&2; exit 1; }
+                  main=$(git ls-remote ${lib.escapeShellArg vars._nixlab.derived.gitRepository} refs/heads/main | cut -f1)
+                  [[ -n "$main" ]] || { echo "Couldn't read main's commit from ${vars._nixlab.derived.gitRepository} (git ls-remote): stopping here." >&2; exit 1; }
                 fi
                 echo "    ${n.hostname} deploys continuously (comin): asking comin to fetch main (''${main:0:7}) now, and waiting until it has deployed it."
                 on "$addr" "sudo comin fetch >/dev/null" || echo "    (comin fetch failed: comin still checks main by itself every ${
@@ -156,7 +156,7 @@ mkTool {
                 for _ in $(seq ${toString (cominTries i)}); do
                   deployed=$(on "$addr" "cat /var/lib/nixlab/deployed 2>/dev/null" || true)
                   [[ "$deployed" != "$main done" && "$deployed" != "$main failed" ]] || break
-                  now=$(git ls-remote ${lib.escapeShellArg vars.gitRepository} refs/heads/main | cut -f1) || now=""
+                  now=$(git ls-remote ${lib.escapeShellArg vars._nixlab.derived.gitRepository} refs/heads/main | cut -f1) || now=""
                   if [[ -n "$now" && "$deployed" == "$now "* ]]; then main=$now; break; fi
                   sleep "$poll"
                 done

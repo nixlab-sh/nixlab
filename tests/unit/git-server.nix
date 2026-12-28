@@ -1,6 +1,7 @@
-# The lab-hosted repository (modules/core/git-server, gitServer.*): with
-# gitServer.enable, gitRepository is the repository's read-only address on
-# its node, and every reader follows it (the nodes' upgrades, nightly and
+# The lab-hosted repository (modules/core/git-server, gitServer.*): one
+# toggle. With gitServer.enable (gitRepository kept as it was), what the
+# nodes and the cluster read is the repository's read-only address on its
+# node, mirrored from gitRepository at that deploy, and every reader follows it (the nodes' upgrades, nightly and
 # continuous, and the GitOps render's target); that node, and only it, has
 # the push user (your key, git-shell only), the bare repository kept across
 # reboots and backed up, its hooks (the check before a push to main is
@@ -30,12 +31,8 @@ let
       apps.enable = true;
     };
   };
-  # gitRepository left out (null: its default), as nixlab remote move-to-lab
-  # leaves vars.nix.
-  lab = mkTestLab {
-    inherit overrides;
-    replace.gitRepository = null;
-  };
+  # The toggle alone: gitRepository stays as it was.
+  lab = mkTestLab { inherit overrides; };
   m = lab.nixosConfigurations.tmaster.config;
   w = lab.nixosConfigurations.tworker.config;
   url = "http://192.168.1.10:9418/lab.git";
@@ -78,7 +75,7 @@ in
     (is (lib.elem "/var/lib/nixlab-git" (dirs m)) "the repository is kept across reboots")
     (is (
       lib.hasInfix "git init -q --bare -b main" m.systemd.services.nixlab-git-repository.script
-      && lib.hasInfix "core.hooksPath ${hooks.dir}" m.systemd.services.nixlab-git-repository.script
+      && lib.hasInfix "core.hooksPath ${builtins.unsafeDiscardStringContext hooks.dir}" m.systemd.services.nixlab-git-repository.script
       && lib.hasInfix "receive.denyDeletes true" m.systemd.services.nixlab-git-repository.script
     ) "a bare repository, main its default branch, nixlab's hooks")
     (is (
@@ -113,19 +110,24 @@ in
       && !(w.systemd.services ? nixlab-backup-git)
     ) "with per-app backups: restic of the repository, on their schedule")
     (is (
-      (mkTestLab {
-        overrides = removeAttrs overrides [ "gitServer" ];
-      }).vars.gitRepository == baseVars.gitRepository
-    ) "off (the default): gitRepository is what vars.nix says")
-    (is (saysIn "not the lab's own repository" (
-      errorsOf (overrides // { gitRepository = "https://github.com/someone/lab.git"; })
-    )) "on, with gitRepository still set elsewhere: refused, naming both")
+      let
+        off = mkTestLab { overrides = lib.recursiveUpdate overrides { gitServer.enable = false; }; };
+        o = off.nixosConfigurations.tmaster.config;
+      in
+      off.vars._nixlab.derived.gitRepository == baseVars.gitRepository
+      && (lib.head o.services.comin.remotes).url == baseVars.gitRepository
+      && off.nixidyEnv.config.nixidy.target.repository == baseVars.gitRepository
+      && !(o.users.users ? git)
+    ) "off again: everything reads gitRepository again, and nothing is hosted")
+    (is (saysIn "set it to this repository's URL" (
+      errorsOf (removeAttrs overrides [ "gitServer" ])
+    )) "no gitRepository and no gitServer: refused, saying both ways")
     (is (saysIn "needs its fixed address" (
       errorsOf (removeAttrs overrides [ "nodes" ])
     )) "a node without a fixed address can't host it")
     (is (saysIn "gitServer.node: no node" (
       errorsOf (lib.recursiveUpdate overrides { gitServer.node = "nope"; })
     )) "a node that doesn't exist: refused")
-    (is (errorsOf overrides == [ ]) "on, as move-to-lab leaves it: fine")
+    (is (errorsOf overrides == [ ]) "on, without any gitRepository (a lab that never had one): fine")
   ];
 }

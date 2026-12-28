@@ -33,7 +33,7 @@ in
     domain = str "domain.";
     upstreamDns = str "upstreamDns.";
     wireguardUsers = raw "wireguardUsers (unset settings left out).";
-    gitRepository = str "gitRepository: the repository Argo CD or Flux syncs from.";
+    gitRepository = str "The repository the nodes upgrade from and Argo CD or Flux syncs from: gitRepository, or with gitServer.enable the lab-hosted copy (modules/core/git-server).";
     renderedBranch = str "renderedBranch: CI renders the manifests into it.";
     single = bool "profile = \"single\": the whole platform on one machine (docs/single-node.md). Longhorn, MetalLB and Argo CD are off by default, every service is on the node's address.";
     singleNode = raw "With profile = \"single\" and one node: that node (unset settings left out), else null.";
@@ -72,9 +72,9 @@ in
     inherit (config)
       domain
       upstreamDns
-      gitRepository
       renderedBranch
       ;
+    gitRepository = toString (nixlab.core.gitServer.settingsOf nodesLib config).repository;
     wireguardUsers = withoutNulls config.wireguardUsers;
     single = config.profile == "single";
     singleNode = if theSingleNode == null then null else withoutNulls theSingleNode;

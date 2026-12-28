@@ -3,10 +3,14 @@
 # - the push side: SSH as gitServer.user, with your key (clusterSshKey) and
 #   nothing but git's own commands (git-shell, no shell, no forwarding);
 # - the repository: a bare one under dir (./default.nix), kept across
-#   reboots (/persist), created empty on the first boot (main its default
-#   branch), its hooks nixlab's (./hooks.nix: the check before a push to
-#   main is taken, the render into renderedBranch after);
-# - the read side: gitRepository, git's smart HTTP, read-only
+#   reboots (/persist). Created at the deploy that turns gitServer on, as
+#   a mirror of gitRepository (every branch, the rendered one included, and
+#   tag: fetched by the node itself, so turning it on is that one setting
+#   and a push), retried until it's reachable; empty (main its default
+#   branch) for a lab without one. Its hooks are nixlab's (./hooks.nix: the
+#   check before a push to main is taken, the render into renderedBranch
+#   after);
+# - the read side: git's smart HTTP, read-only
 #   (./git-http.py), on gitServer.port, which only lan.subnet reaches: the
 #   nodes' upgrades (autoUpgrade, nixlab upgrade) and Argo CD or Flux read
 #   it there, without credentials.
@@ -33,7 +37,7 @@
       hooks = import ./hooks.nix {
         inherit lib pkgs;
         nix = config.nix.package;
-        inherit (server) mainBranch;
+        inherit (server) mainBranch varsFile;
         inherit (vars) renderedBranch;
         inherit (cfg.check) timeoutMinutes;
         committer = {
@@ -81,21 +85,41 @@
         };
         systemd.tmpfiles.rules = [ "d ${d.dir} 0750 ${cfg.user} ${cfg.user} -" ];
 
-        # The repository, created once; its hooks (and settings) every boot,
-        # so a new nixlab's hooks take over at its switch.
+        # The repository, created once (mirrored from gitRepository, retried
+        # until that works); its hooks (and settings) every boot, so a new
+        # nixlab's hooks take over at its switch.
         systemd.services.nixlab-git-repository = {
           description = "nixlab: the lab-hosted repository (gitServer)";
           wantedBy = [ "multi-user.target" ];
+          wants = [ "network-online.target" ];
+          after = [ "network-online.target" ];
           path = [ pkgs.git ];
+          unitConfig.StartLimitIntervalSec = 0;
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
             User = cfg.user;
             Group = cfg.user;
+            Restart = "on-failure";
+            RestartSec = 30;
           };
           script = ''
             repo=${lib.escapeShellArg d.repoDir}
-            [ -d "$repo" ] || git init -q --bare -b ${server.mainBranch} "$repo"
+            upstream=${lib.escapeShellArg (toString d.upstream)}
+            if [ ! -d "$repo" ]; then
+              rm -rf "$repo.new"
+              git init -q --bare -b ${server.mainBranch} "$repo.new"
+              if [ -n "$upstream" ]; then
+                # Branches and tags only (not a forge's own refs, like
+                # GitHub's pull requests); no hooks run for a fetch.
+                git -C "$repo.new" fetch -q "$upstream" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*' || {
+                  echo "couldn't mirror $upstream yet: trying again in 30 seconds" >&2
+                  exit 1
+                }
+                git -C "$repo.new" config nixlab.mirroredFrom "$upstream"
+              fi
+              mv "$repo.new" "$repo"
+            fi
             git -C "$repo" config core.hooksPath ${hooks.dir}
             # main is what the nodes upgrade from: never deleted.
             git -C "$repo" config receive.denyDeletes true
@@ -111,7 +135,7 @@
             "network.target"
             "nixlab-git-repository.service"
           ];
-          requires = [ "nixlab-git-repository.service" ];
+          wants = [ "nixlab-git-repository.service" ];
           path = [ pkgs.git ];
           serviceConfig = {
             User = cfg.user;

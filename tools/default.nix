@@ -401,9 +401,9 @@ let
       }
       {
         name = "remote";
-        usage = "nixlab remote [show] | move-to-lab | move-to-url <owner/name or git URL> [--dry-run] [--yes] [--no-commit]";
-        about = "Where your lab's repository lives, and moving it";
-        details = "show: what the nodes and the cluster read, and where you push. move-to-lab: host it on a node of the lab instead (gitServer.enable: no account, nothing leaves your network; docs: Without GitHub): the change committed and pushed to your current remote, nixlab upgrade, then this repository pushed to the node, which checks and renders every push, and origin pointed there. move-to-url: back to GitHub (owner/name) or any git URL, the other way round. --dry-run: the plan.";
+        usage = "nixlab remote [--yes]";
+        about = "Where your lab's repository lives, and your origin following it";
+        details = "gitServer.enable moves the repository onto the lab at its next deploy (docs: Without GitHub), and off again back to gitRepository; your clone's origin is the one thing a deploy can't move. Every nixlab command checks it first and offers to point origin at the right one (with what it lacks pushed there); this is that check on its own. --yes: without asking.";
       }
       {
         name = "status";
@@ -560,7 +560,7 @@ else
       restore = import ./data/restore.nix args;
       import = import ./data/import.nix args;
       upgrade = import ./ops/upgrade.nix args;
-      remote = import ./ops/remote.nix (args // { upgradeTool = tools.upgrade; });
+      remote = import ./ops/remote.nix args;
       routes = import ./ops/routes.nix args;
       doctor = import ./ops/doctor.nix (
         args
@@ -617,5 +617,7 @@ else
     nixlab = (import ./cli.nix { inherit pkgs; }).mkCli {
       where = "your homelab repository";
       commands = cliCommands tools;
+      # Your clone's origin following gitServer.enable (tools/ops/remote.nix).
+      preStep = "remote";
     };
   }
