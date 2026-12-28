@@ -6,6 +6,7 @@
 {
   lib,
   config,
+  options,
   nixlab,
   ...
 }:
@@ -69,7 +70,8 @@ in
     description = "Linux machines nixlab doesn't own (Ubuntu, Debian, ...): they run only native apps, through system-manager, beside what's already there; nixlab never touches their disks, users, SSH or firewall (docs: Running nixlab apps on Ubuntu, Debian and other Linux).";
   };
 
-  config = {
+  # (Not in the settings-only evaluation, for the docs: it has no checks.)
+  config = lib.optionalAttrs (options ? assertions) {
     assertions = [
       (check (lib.intersectLists hostnames nodeHostnames == [ ])
         "hosts: ${toString (lib.intersectLists hostnames nodeHostnames)} is a node's hostname too: a machine is either a node (nixlab owns it) or a host"
