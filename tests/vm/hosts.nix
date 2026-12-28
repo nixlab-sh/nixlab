@@ -19,8 +19,9 @@
 let
   lab = mkTestLab (hostLab { });
   toplevel = lab.systemConfigs.ubox;
+  # (With nix-vm-test's own nixpkgs: flake.nix.)
   distros = import "${inputs.nix-vm-test}/lib.nix" {
-    inherit (inputs) nixpkgs;
+    inherit (inputs.nix-vm-test.inputs) nixpkgs;
     inherit (pkgs.stdenv.hostPlatform) system;
   };
   hostOwned = "/etc/fstab /etc/hostname /etc/ssh/sshd_config";

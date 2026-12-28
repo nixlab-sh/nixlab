@@ -39,11 +39,10 @@
       url = "github:numtide/system-manager";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # Tests only: VM tests on Ubuntu itself (tests/vm/hosts.nix).
-    nix-vm-test = {
-      url = "github:numtide/nix-vm-test";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
+    # Tests only: VM tests on Ubuntu itself (tests/vm/hosts.nix). With its
+    # own nixpkgs, not ours: it prepares the Ubuntu image in a VM with
+    # nixpkgs' vmTools, which it's tested against.
+    nix-vm-test.url = "github:numtide/nix-vm-test";
   };
 
   outputs =
