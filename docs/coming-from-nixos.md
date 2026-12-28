@@ -59,6 +59,26 @@ in
 
 A whole existing Caddyfile can go in as is with `services.caddy.extraConfig = builtins.readFile ./Caddyfile;`, as long as its sites don't clash with nixlab's. Change one of nixlab's own settings with `lib.mkForce`.
 
+## Adopt step by step
+
+**Try it first:** `sh nixlab.sh try` runs a whole demo lab on your computer, and `sh nixlab.sh try --keep <folder>` then turns it into your real lab ([Try it](./try.md#keeping-it)) - worth doing even as an existing NixOS user, to see what nixlab's own modules do before touching your machine.
+
+### Keep this machine running as is, put nixlab in front of it
+
+nixlab still partitions a node's disk fresh at install (`disko`) and keeps only `/persist` across reboots (impermanence): there's no way yet to hand your *running* machine to nixlab without reinstalling it (below). Until then, run nixlab on separate hardware or a VM, and put its gateway in front of whatever still answers on this one: a route (`routes.<name>` in `vars.nix`) works the same for a plain NixOS service as for anything else - see [Coming From Docker Compose: Keep your Docker box, put nixlab in front of it](./coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it).
+
+### Move one service at a time
+
+Turn the service into a catalog app, a [`composeApp`](./coming-from-docker-compose.md#compose-files-as-one-app) if it's containerized, or your own app ([Apps in Depth](./app-modules.md)) if neither fits, then bring its data over - [`nixlab import data`](./importing-data.md) for a catalog app, or by hand ([Bringing Your Data: doing it by hand instead](./importing-data.md#doing-it-by-hand-instead)) for your own - and delete its route.
+
+### Bringing nixlab into this machine directly
+
+**Planned, not built yet:** `disko.enable` / `impermanence.enable` switches you can turn off, so nixlab's app layer runs inside your existing flake, on your existing partitioning, without a wipe (tracked on the [roadmap](./roadmap.md)). Today, nixlab only runs a machine it installed itself; reinstalling this one is the same irreversible disk-erasing step as any fresh install ([Before you install](./getting-started.md#before-you-install)).
+
+### Leaving again
+
+`nixlab eject` writes your lab out as a flake without nixlab, building the same machines from a copy of nixlab's source ([Leaving nixlab](./eject.md)).
+
 ## What stays yours
 
 | In your repo | What it is |
@@ -70,7 +90,7 @@ A whole existing Caddyfile can go in as is with `services.caddy.extraConfig = bu
 | `secrets.yaml`, `secrets/k8s/` | Your secrets, encrypted with [sops](https://github.com/getsops/sops) and your [age key](./glossary.md#age-key). See [Secrets](./secrets.md). |
 | `pins/` | Images, charts and releases you pin yourself. |
 
-And if you want your own flake back: `nixlab eject` writes the lab out as a flake without nixlab, building the same machines from a copy of nixlab's source ([Leaving nixlab](./eject.md)).
+And if you want your own flake back: [Leaving again](#leaving-again) above.
 
 ## Bringing your own NixOS modules
 
