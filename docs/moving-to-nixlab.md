@@ -14,6 +14,8 @@ This part is for you if you already run a homelab somewhere else and want to mov
 5. **Switch over** your DNS and router settings once each app works on nixlab. Keep the old setup until you're sure; switching back is a DNS change.
 6. **Leaving again** stays possible after that: `nixlab eject` writes your lab out as a NixOS flake without nixlab, with your data where it is and your secrets still encrypted ([Leaving nixlab](./eject.md)).
 
+You don't have to do this all at once, or on separate hardware: nixlab's gateway can sit in front of whatever you keep running (`routes.<name>` in `vars.nix`), apps moving over one at a time as you're ready for each. Every guide below has its own **Adopt step by step** section for that path.
+
 ## From where
 
 | You're coming from | Start here |
