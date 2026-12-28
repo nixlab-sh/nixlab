@@ -38,7 +38,7 @@ apps.uptime-kuma.enable = true;
 | [`runtime`](../options/apps.html#apps.<name>.runtime) | null or one of "native", "kubernetes" | `native, kubernetes` | How it runs: "kubernetes" (a pod, with failover and replicated storage) or "native" (its NixOS module on a node). Default: kubernetes when the lab runs k3s (kubernetes.enable), else native. |
 | [`signups`](../options/apps.html#apps.<name>.signups) | null or one of "closed", "open", "invite" | `null` | Its own sign-ups, instead of the lab-wide signups: "closed", "open" or "invite", as far as the app has them (the catalog's Lab-wide column). |
 | [`timeZone`](../options/apps.html#apps.<name>.timeZone) | null or time zone (Region/City like "Europe/Berlin", or UTC: timedatectl list-timezones lists them) | `null` | Its own time zone, instead of the lab-wide timeZone. |
-| [`vpnGroups`](../options/apps.html#apps.<name>.vpnGroups) | null or (list of string) | `null` | With exposure = "vpn": only the users of these VPN groups (wireguardUsers.&lt;name&gt;.group) get in, everyone else gets 403. Default: every VPN user. |
+| [`vpnGroups`](../options/apps.html#apps.<name>.vpnGroups) | null or (list of string) | `null` | With exposure = "vpn": only the users of these VPN groups (users.&lt;name&gt;.vpn.&lt;device&gt;.group) get in, everyone else gets 403. Default: every VPN user. |
 
 ## Its data
 

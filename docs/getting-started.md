@@ -120,7 +120,7 @@ It numbers its own steps on screen as it goes; this list matches what you'll see
   ```
 
   For anything with a container image: `nixlab new-app uptime-kuma docker.io/louislam/uptime-kuma:1.23.16 3001` (see [Adding Apps](./adding-charts.md)).
-- **Add VPN users:** `nixlab add-wg-user alice` ([VPN Users](./wireguard.md)).
+- **Add people and their VPN devices:** declare them in `users` ([People](./people.md)), then `nixlab add-wg-user alice` ([VPN Users](./wireguard.md)).
 - **More machines:** `nixlab add-node` ([Adding Nodes](./adding-nodes.md)).
 - **More [masters](./glossary.md#node), or fewer machines:** `nixlab promote` turns two workers into masters, and `nixlab remove-node` takes a machine out ([Adding Nodes](./adding-nodes.md)).
 - **Day to day:** `nixlab status` shows the whole lab (`nixlab status --offline`: your apps' addresses, from your repo); changes are commit and push. See [Day to Day](./everyday.md).
@@ -244,7 +244,7 @@ nixlab status   # every node, the apps, certificates, backups, volumes
 
 Every app should end up `Synced` and `Healthy` within a few minutes; [Longhorn](./glossary.md#longhorn) syncs by hand on purpose (sync it once from the Argo CD UI at `https://argocd.<domain>`, user `admin`, its first password in the `argocd-initial-admin-secret` Secret). If an app shows a repository error, check `gitRepository` and that the render workflow ran. Without Cloudflare, trust nixlab's certificate authority on your devices once: open `https://ca.<domain>` on each, or `nixlab ca --out nixlab-ca.crt` ([Services: cert-manager](./services.md#cert-manager)).
 
-Then: more nodes ([Adding Nodes](./adding-nodes.md)), VPN users (`nixlab add-wg-user alice`), and apps ([after the wizard](#after-the-wizard) lists them).
+Then: more nodes ([Adding Nodes](./adding-nodes.md)), people and their VPN devices ([People](./people.md), `nixlab add-wg-user alice`), and apps ([after the wizard](#after-the-wizard) lists them).
 
 ## Using a coding agent
 

@@ -62,6 +62,8 @@ Same as [Coming From Docker Compose: Proxy and DNS](./coming-from-docker-compose
 4. Keep the Synology container stopped, not removed, and keep your Hyper Backup/snapshot, until nixlab has backed the app up at least once (`nixlab status` shows it). Rolling back is pointing DNS at the Synology's address again and starting the container.
 5. Only then remove the project/container and its data folder on the Synology. The NAS itself can keep running shared folders for as long as you want - moving the apps off it doesn't require retiring it, see [above](#shared-folders-as-nas-mounts).
 
+Leaving nixlab again later, altogether: `nixlab eject` writes your lab out as a NixOS flake without nixlab, your data and secrets where they are ([Leaving nixlab](./eject.md)).
+
 ## What isn't automatic yet
 
 Nothing here reads a Container Manager project and proposes the catalog match or secrets for you - that's `nixlab import compose`, [planned on the roadmap](./roadmap.md#moving-to-nixlab-from-elsewhere) as for Docker Compose, no date set yet; this page is the way to match apps until then. Each app's data, once matched, moves with [`nixlab import data`](./importing-data.md).

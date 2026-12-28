@@ -257,13 +257,13 @@
   lan.subnet = "192.168.1.0/24";
 
   # File shares on one node's extra disks: a ZFS pool, SMB (and optionally
-  # NFS) shares per person, browsable snapshots (docs: NAS). Each user needs
-  # nas_password_<name> in secrets.yaml.
+  # NFS) shares per person, browsable snapshots (docs: NAS). A share names
+  # its users (users, below): each gets an account, its password
+  # nas_password_<name> (generated: nixlab secrets get nas_password_<name>).
   nas = {
     enable = false;
     # node = "mymaster";
     # pool = { layout = "mirror"; disks = [ "/dev/disk/by-id/..." "/dev/disk/by-id/..." ]; };
-    # users = [ "alice" ];
     # shares.family.users = [ "alice" ];
   };
 
@@ -295,27 +295,30 @@
   };
 
   # ============================================================
-  # WIREGUARD VPN USERS
-  # nixlab add-wg-user <name> [--group <group>] adds a user here, makes and
-  # stores their keys, and prints their config (with a QR code to scan).
-  # --show <name>: the config again; --remove <name>: takes them out.
+  # PEOPLE (docs: People)
+  # Everyone who uses the lab, once: single sign-on makes their accounts,
+  # apps without it get one each where they can, and their VPN devices and
+  # the NAS's shares name them. No passwords here: each is generated into
+  # your secrets (nixlab secrets get ...). Removing someone disables their
+  # accounts, never deletes them (their data stays).
+  # nixlab add-wg-user <device> --user <name> [--group <group>] adds a VPN
+  # device (a line <name>.vpn.<device> = { ... }; here), makes and stores
+  # its keys, and prints its config (with a QR code to scan).
+  # --show <device>: the config again; --remove <device>: takes it out.
   # ============================================================
-  wireguardUsers = {
-    # "alice" = {
-    #   ip              = "10.0.100.2";          # Unique VPN IP per user, inside vpn.subnet
-    #   group           = "admin";               # "admin" | "family" | "friends" | "guests"
-    #   publicKeySecret = "alice_wg_public_key"; # SOPS secret name holding the WG public key
-    #   allowedIPs      = "0.0.0.0/0";          # Traffic to route through VPN
-    #   ssoUser         = "alice";               # Optional: single sign-on identity (default: the name); share it across a person's devices
-    #   description     = "Alice — full admin access";
-    #   enabled         = true;
+  users = {
+    # alice = {
+    #   email       = "alice@example.org";
+    #   displayName = "Alice";
+    #   admin       = true;                     # the admins group, the web UIs' login
+    #   groups      = [ "family" ];             # what single sign-on passes on to apps
     # };
-    # "bob" = {
-    #   ip              = "10.0.100.3";
-    #   group           = "family";
-    #   publicKeySecret = "bob_wg_public_key";
-    #   allowedIPs      = "192.168.1.0/24";
-    #   description     = "Bob — homelab access only";
+    # alice.vpn.alice-phone = {
+    #   ip              = "10.0.100.2";          # Unique VPN IP per device, inside vpn.subnet
+    #   group           = "admin";               # "admin" | "family" | "friends" | "guests"
+    #   publicKeySecret = "alice-phone_wg_public_key"; # SOPS secret name holding the WG public key
+    #   allowedIPs      = "0.0.0.0/0";          # Traffic to route through VPN
+    #   description     = "Alice's phone";
     #   enabled         = true;
     # };
   };

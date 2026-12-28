@@ -43,6 +43,7 @@
   - [NAS](./nas.md)
   - [Power](./power.md)
 - [Access](./access.md)
+  - [People](./people.md)
   - [VPN Users](./wireguard.md)
   - [Remote Access](./remote-access.md)
   - [Single Sign-On](./sso.md)
@@ -64,6 +65,7 @@
 - [Coming From Proxmox](./coming-from-proxmox.md)
 - [Coming From Kubernetes](./coming-from-kubernetes.md)
 - [Coming From Synology](./coming-from-synology.md)
+- [Leaving nixlab](./eject.md)
 - [Bringing Your Data](./importing-data.md)
 
 # Advanced

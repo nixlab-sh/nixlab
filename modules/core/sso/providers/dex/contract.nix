@@ -34,9 +34,18 @@
   # apps/auth.nix) keeps the generic oauth2-proxy, a client of a public
   # provider, in front of those apps instead.
   forwardAuth = _: _: null;
-  # Who's signing in: the VPN's own peers (wireguardUsers), vouched for by
-  # address (core/vpn/'s Caddy; kubernetes.nix's caddyfile).
-  usersSource = "vpn";
+  # The lab's people (users.<name>, core/sso's `users`): Dex makes no
+  # accounts. It signs in a user's VPN devices (users.<name>.vpn), vouched
+  # for by address (core/vpn/'s Caddy; kubernetes.nix's caddyfile), as
+  # their name, with their email (its authproxy connector's header). A
+  # user without an enabled VPN device can't sign in (a warning names
+  # them), and their groups aren't passed on.
+  users = {
+    provisions = false;
+    how = "users.<name>.vpn, vouched for by address";
+    carries = [ "email" ];
+    removed = "their VPN devices go with them: nothing vouches for them any more, and Dex keeps no account to disable";
+  };
   # The VPN pod's own (not a standalone deployment: its kubernetesModule is
   # Dex-shaped, read only by its one consumer, modules/k8s/platform/vpn/).
   standalone = false;

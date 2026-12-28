@@ -463,9 +463,9 @@ let
       }
       {
         name = "add-wg-user";
-        usage = "nixlab add-wg-user <name> [--group <group>] [--ip <address>] [--no-commit] | --show <name> | --remove <name> [--no-commit]";
-        about = "Add a VPN user and print their WireGuard config";
-        details = "Adds them to vars.nix (group: family unless you say; the next free address), stores their keys, commits and pushes, and prints their WireGuard config with a QR code to scan, saving it as ./<name>.conf. --show: the config and QR code again. --remove: takes them out of vars.nix and their keys out of the secrets.";
+        usage = "nixlab add-wg-user <device> [--user <name>] [--group <group>] [--ip <address>] [--no-commit] | --show <device> | --remove <device> [--no-commit]";
+        about = "Add a VPN device of one of the lab's users and print its WireGuard config";
+        details = "Adds it to vars.nix under its user (users.<name>.vpn.<device>; the user named like the device unless --user says, declared in users first; group: family unless you say; the next free address), stores its keys, commits and pushes, and prints its WireGuard config with a QR code to scan, saving it as ./<device>.conf. --show: the config and QR code again. --remove: takes it out of vars.nix (its user stays) and its keys out of the secrets.";
       }
       {
         name = "secrets";
@@ -496,6 +496,12 @@ let
         usage = "nixlab fix";
         about = "Write again what follows from your pins, and format";
         details = "After you (or Renovate) changed pins/default.nix: pins/lock.json's hashes, flake.lock following the nixlab release in flake.nix, charts/ moved into pins/ (from before pins/), then nixfmt over every Nix file. The same as nix run .#fix; a check that's out of date says to run it.";
+      }
+      {
+        name = "eject";
+        usage = "nixlab eject <dir> [--dry-run]";
+        about = "Your lab as a NixOS flake without nixlab, to leave with";
+        details = "Writes a new directory: a flake.nix with one nixosConfigurations.<node> per node and no nixlab input (its inputs at your flake.lock's revisions), platform/ (a copy of the nixlab source your machines are built from), your files as they are (secrets still encrypted: it never decrypts anything, and refuses a secrets file that isn't encrypted), with Kubernetes the rendered manifests, and a README: deploying with nixos-rebuild, where each app's data and restic backups are and how to restore them with plain restic, opening the secrets with plain sops, and what stops working. Refuses a directory that isn't empty; --dry-run: what it would write.";
       }
     ];
 in
@@ -562,6 +568,7 @@ else
       upgrade = import ./ops/upgrade.nix args;
       remote = import ./ops/remote.nix args;
       routes = import ./ops/routes.nix args;
+      eject = import ./ops/eject.nix args;
       doctor = import ./ops/doctor.nix (
         args
         // {

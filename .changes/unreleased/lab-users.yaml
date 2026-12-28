@@ -1,0 +1,14 @@
+kind: New
+body: |-
+  **People, declared once**: `users.<name> = { email; displayName;
+  groups; admin; }` in vars.nix is the lab's one list of people. Single
+  sign-on's provider makes their accounts (Authelia: its users file;
+  Kanidm: a person each, through its API; each provider says how as data,
+  and Dex, which makes no accounts, is a warning naming a user without a
+  VPN device), an app without single sign-on makes an account for each
+  where its catalog entry maps it (Jellyfin first; `apps.<name>.users`
+  picks some), their VPN devices are theirs (`users.<name>.vpn`), and the
+  NAS's shares name them. No password is ever in Nix (each one generated
+  into your secrets); removing a user disables their accounts, never
+  deletes them (their data stays); nixlab never touches what they do in
+  an app. See the new People page.

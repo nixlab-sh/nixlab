@@ -1,5 +1,5 @@
-# Kanidm (sso.provider = "kanidm"): the same VPN users (wireguardUsers,
-# usersSource "vpn") as Authelia's, each with a generated password
+# Kanidm (sso.provider = "kanidm"): the lab's people (users.<name>, `users`
+# below) as Authelia's, each with a generated password
 # (recovered into Kanidm with its own `kanidmd recover-account`, never a
 # value Kanidm is asked to accept over its API - verified against its
 # docs, below) and an optional passkey (WebAuthn) or TOTP of their own,
@@ -65,10 +65,74 @@ in
   # No forward-auth endpoint of its own (unlike Authelia's): apps.<name>.auth
   # keeps the generic oauth2-proxy, a client of Kanidm, the same as Dex's.
   forwardAuth = _: _: null;
-  # Who's signing in: the VPN's own peers (wireguardUsers), the same
-  # identity Dex would vouch for (identityOf) - here, with a generated
-  # password and an optional second factor of their own.
-  usersSource = "vpn";
+  # The lab's people (users.<name>: lib/catalog/users.nix, core/sso's
+  # `users`): every one a person, made through its API (usersStep below,
+  # native.nix's kanidm-provision and kubernetes.nix's own), with their
+  # name and email, in their groups (an admin's with the admins group),
+  # and a password generated for them; an optional second factor of their
+  # own. Each is in its marker group (usersStep's), so a person nixlab made
+  # for a user no longer declared is found again and expired - its own
+  # account validity, never a delete.
+  users = {
+    provisions = true;
+    how = "a person each, through its API";
+    carries = [
+      "displayName"
+      "email"
+      "groups"
+      "admin"
+    ];
+    removed = "their person expires (Kanidm's account validity): their login is refused, nothing is deleted, and declared again they're valid again";
+  };
+  # The persons, groups and validity of the lab's users, with `cli` (the
+  # `kanidm` command, logged in as idm_admin): the same shell on both
+  # runtimes, needing only the CLI and a POSIX shell (Kubernetes' kanidm-
+  # tools image has no jq). users: derived.sso.users. A person is made if
+  # missing (`person get` answers "No matching entries", exit 0, for
+  # one that isn't there: its own CLI's only way to tell), then given its
+  # name, email and validity; a group is made if missing (create, its
+  # refusal of one that exists ignored) and given exactly
+  # its declared members (only groups some user names: one nobody names
+  # any more keeps its members). Then every member of the marker group no
+  # longer declared expires: never deleted.
+  usersStep =
+    { cli, users }:
+    let
+      q = lib.escapeShellArg;
+      marker = "nixlab_users";
+      groups = lib.unique (lib.concatMap (u: u.groups) (lib.attrValues users));
+      membersOf = g: lib.attrNames (lib.filterAttrs (_: u: lib.elem g u.groups) users);
+      declared = lib.attrNames users;
+    in
+    ''
+      # Made if missing (`group get` has no "No matching entries" to tell
+      # by, unlike `person get`): one that exists already refuses, which
+      # is all this needs; the steps after it fail loud if it's still
+      # missing.
+      ${cli} group create ${marker} 2>/dev/null || true
+      ${lib.concatStrings (
+        lib.mapAttrsToList (id: u: ''
+          if ${cli} person get ${q id} --output json 2>&1 | grep -q 'No matching entries'; then
+            ${cli} person create ${q id} ${q u.displayName}
+          fi
+          ${cli} person update ${q id} --displayname ${q u.displayName} --mail ${q u.email}
+          ${cli} person validity expire-at ${q id} never
+          ${cli} group add-members ${marker} ${q id}
+        '') users
+      )}
+      ${lib.concatMapStrings (g: ''
+        ${cli} group create ${q g} 2>/dev/null || true
+        ${cli} group set-members ${q g} ${lib.escapeShellArgs (membersOf g)}
+      '') groups}
+      # Persons made for users no longer declared: expired, never deleted.
+      for spn in $(${cli} group list-members ${marker} --output json | tr -d '[]" ' | tr ',' ' '); do
+        id=''${spn%%@*}
+        case " ${lib.concatStringsSep " " declared} " in
+          *" $id "*) ;;
+          *) ${cli} person validity expire-at "$id" now ;;
+        esac
+      done
+    '';
   # Not the VPN pod's own: a standalone deployment, picked up generically
   # (core/sso/default.nix topLevelModules) instead of every provider's
   # name.

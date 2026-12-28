@@ -293,7 +293,8 @@ let
   # modules/vars/derived.nix's checks across settings: a minimal settings
   # combination that triggers each one, and its message (a substring: the
   # setting's name, not the whole sentence). Those over a dynamic list
-  # (wireguardUsers, nodes, nas.shares, sso.clients, cloudflare.ddns.records)
+  # (users and their VPN devices, nodes, nas.shares, sso.clients,
+  # cloudflare.ddns.records)
   # aren't a single vars.nix combination: `skip` says so, and where they're
   # already checked by hand.
   varsWith =
@@ -516,7 +517,10 @@ let
       message = "tailscale.routers: \"doesnotexist\" isn't one of your nodes";
     };
     vpn-user-checks = {
-      skip = "wireguardUsers is a dynamic list (addresses, groups): checked per user by hand (tests/unit/validation.nix, core-vpn.nix), not a single vars.nix combination";
+      skip = "users.<name>.vpn is a dynamic list (addresses, groups): checked per device by hand (tests/unit/validation.nix, settings-followup.nix, core-vpn.nix), not a single vars.nix combination";
+    };
+    user-name-checks = {
+      skip = "users is a dynamic list (names, reserved names): checked by hand (tests/unit/validation.nix, users.nix), not a single vars.nix combination";
     };
     node-checks = {
       skip = "nodes is a dynamic list (masters, clusterInit): checked by hand (tests/unit/core-placement.nix), not a single vars.nix combination";
@@ -528,7 +532,7 @@ let
       skip = "sso.clients is a dynamic list (ids, duplicates): checked by hand (tests/unit/sso.nix), not a single vars.nix combination";
     };
     nas-share-checks = {
-      skip = "nas.shares and nas.users are dynamic lists: checked by hand, not a single vars.nix combination";
+      skip = "nas.shares and the users they name are dynamic lists: checked by hand (tests/unit/validation.nix), not a single vars.nix combination";
     };
   };
 

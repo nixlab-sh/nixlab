@@ -180,11 +180,9 @@ let
       vpn.subnet = "10.8.0.0/24";
       lan.subnet = "192.168.50.0/24";
       nodes.tworker.system = "aarch64-linux";
-      wireguardUsers = {
-        alice = baseVars.wireguardUsers.alice // {
-          ip = "10.8.0.2";
-        };
-        bob = baseVars.wireguardUsers.bob // {
+      users = {
+        alice.vpn.alice.ip = "10.8.0.2";
+        bob.vpn.bob = {
           ip = "10.8.0.3";
           allowedIPs = "10.8.0.0/24";
         };

@@ -36,10 +36,8 @@ The shares answer your LAN (`lan.subnet`) only. From outside, use the [VPN or Ta
          "/dev/disk/by-id/ata-WDC_WD40EFRX-2_WD-BBBB"
        ];
      };
-     users = [
-       "alice"
-       "bob"
-     ];
+     # Its users are the lab's (users.<name>, People): each one a share
+     # names gets an account here.
      shares = {
        # both read and write
        family.users = [
@@ -57,7 +55,7 @@ The shares answer your LAN (`lan.subnet`) only. From outside, use the [VPN or Ta
    };
    ```
 
-3. **A password for each person** who uses the shares (`nas_password_<name>`, encrypted in `secrets.yaml`; committed and pushed for you):
+3. **A password for each person** a share names (each one of your [users](./people.md): `users.alice`, `users.bob`) (`nas_password_<name>`, encrypted in `secrets.yaml`; committed and pushed for you):
 
    ```bash
    nixlab secrets set nas_password_alice   # asks for it, hidden
@@ -77,5 +75,5 @@ The shares answer your LAN (`lan.subnet`) only. From outside, use the [VPN or Ta
 - **Snapshots aren't backups:** they live on the same disks. Keep a copy elsewhere for what matters ([Backups](./backups.md) covers the cluster's volumes).
 - **Reinstalling the node keeps the data:** the pool is on its own disks, and an existing pool is imported, never recreated.
 - **Replacing a failed disk** (the alert names the pool): `sudo zpool status tank` shows which one. Swap it, then `sudo zpool replace tank <old-disk-id> /dev/disk/by-id/<new-disk>` and update `pool.disks` in `vars.nix`.
-- **Adding or removing people:** edit `users` and `shares`, set a new person's password (`nixlab secrets set nas_password_<name>`), deploy. `nixlab secrets list` names the passwords nobody uses any more.
+- **Adding or removing people:** declare them in `users` ([People](./people.md)) and name them in `shares`, set a new person's password (`nixlab secrets set nas_password_<name>`, or `nixlab secrets sync` for a random one), deploy. Someone no share names any more (or removed from `users`) loses their NAS account: their files stay, their login is refused. `nixlab secrets list` names the passwords nobody uses any more.
 - **Bringing in an app's existing data**, not just files for a share: see [Bringing Your Data](./importing-data.md).

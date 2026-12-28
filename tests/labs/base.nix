@@ -54,7 +54,7 @@ let
     // extra;
 
   # The fake homelab every variant starts from: your vars.nix (placeholders in
-  # the template) with test nodes and VPN users in place of yours.
+  # the template) with test nodes and users in place of yours.
   baseVars = templateVars // {
     username = "ci";
     # Well-formed, not the template's placeholder (install refuses that); no
@@ -64,22 +64,33 @@ let
       tmaster = mkNode "tmaster" true { };
       tworker = mkNode "tworker" false { };
     };
-    wireguardUsers = {
+    # The lab's people: alice (an admin) and bob, each with a VPN device
+    # of their own named like them.
+    users = {
       alice = {
-        ip = "10.0.100.2";
-        group = "admin";
-        publicKeySecret = "alice_wg_public_key";
-        allowedIPs = "0.0.0.0/0";
-        description = "test";
-        enabled = true;
+        email = "alice@example.org";
+        displayName = "Alice";
+        admin = true;
+        vpn.alice = {
+          ip = "10.0.100.2";
+          group = "admin";
+          publicKeySecret = "alice_wg_public_key";
+          allowedIPs = "0.0.0.0/0";
+          description = "test";
+          enabled = true;
+        };
       };
       bob = {
-        ip = "10.0.100.3";
-        group = "family";
-        publicKeySecret = "bob_wg_public_key";
-        allowedIPs = "10.0.100.0/24";
-        description = "test";
-        enabled = true;
+        email = "bob@example.org";
+        displayName = "Bob";
+        vpn.bob = {
+          ip = "10.0.100.3";
+          group = "family";
+          publicKeySecret = "bob_wg_public_key";
+          allowedIPs = "10.0.100.0/24";
+          description = "test";
+          enabled = true;
+        };
       };
     };
   };

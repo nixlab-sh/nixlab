@@ -40,6 +40,9 @@ rec {
   # Settings for every app (mail, signups, timeZone, firstAdmin): their
   # contract (./app-settings.nix), each entry's labSettings its own mapping.
   appSettings = import ./app-settings.nix { inherit lib; };
+  # The lab's people (vars.nix's users): their contract (./users.nix), read
+  # by the VPN, single sign-on, the NAS and the apps making their accounts.
+  users = import ./users.nix { inherit lib; };
   # What an app gets of them, where it runs (app.runtime), given its own
   # (a: apps.<name>) and the lab's (lab: vars.nix's, null: the defaults):
   # app.<setting> for each one its entry takes.
@@ -122,7 +125,13 @@ rec {
           v = if isFile e then import e else e;
         in
         if lib.isFunction v then v (callArgs (lib.functionArgs v)) else v;
-      given = { inherit lib images; };
+      given = {
+        inherit lib images;
+        # The merge-order bands (helpers/order.nix), for an entry's own
+        # NixOS module writing an order-sensitive option (its
+        # native.extra's systemd.tmpfiles.rules: tmpfiles.apps).
+        order = import ../helpers/order.nix;
+      };
       # (A function without a { ... } pattern gets them all.)
       callArgs = wanted: if wanted == { } then given else builtins.intersectAttrs wanted given;
       # An entry `nix run .#new` wrote is refused until it's filled in

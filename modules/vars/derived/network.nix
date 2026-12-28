@@ -28,6 +28,7 @@ let
     failed
     vpnChecks
     nodesLib
+    devices
     ;
 in
 {
@@ -141,7 +142,7 @@ in
       addressesOf =
         groups:
         lib.concatMap (u: lib.optional (u.enabled && builtins.elem u.group groups) u.ip) (
-          lib.attrValues config.wireguardUsers
+          lib.attrValues devices
         );
       errors = failed vpnChecks;
     };

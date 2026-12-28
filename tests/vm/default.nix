@@ -241,6 +241,10 @@ in
   # once for the lab: a native app and two on Kubernetes get them
   # (tests/vm/app-settings.nix).
   vm-app-settings = callTest ./app-settings.nix { };
+  # The lab's people (users.<name>) declared once: an account from single
+  # sign-on (Authelia) and from an app without it (Jellyfin); removing one
+  # disables both, never deletes (tests/vm/users.nix).
+  vm-users = callTest ./users.nix { };
   # The catalog's Nextcloud from its chart on Kubernetes, opt-in
   # (apps.nextcloud.kubernetesSide = "chart"): up through the gateway, the
   # admin account, a restart. A fresh install, no runtime switch

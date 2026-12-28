@@ -1,7 +1,7 @@
 # The WireGuard VPN without Kubernetes (kubernetes.enable = false,
 # vpn.enable = true): wg0 on the VPN's node (vpn.node, default the first
 # master), the same users, groups and
-# keys as the cluster's VPN (wireguardUsers, vpn.groups, the Secret
+# keys as the cluster's VPN (users.<name>.vpn, vpn.groups, the Secret
 # wireguard-secrets in secrets/k8s/). The config is a sops template, so the
 # keys never reach the Nix store. As on Kubernetes, an admin peer may reach
 # everything; any other peer only DNS and its group's allowedNetworks (the

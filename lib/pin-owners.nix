@@ -153,7 +153,12 @@ rec {
       images = lib.mapAttrs (_: i: if builtins.isString i then i else i.ref or "") (
         decisions.images or { }
       );
-      given = { inherit lib images; };
+      # What an entry asks for, as lib/catalog/catalog.nix gives it (the
+      # merge-order bands too: helpers/order.nix).
+      given = {
+        inherit lib images;
+        order = import ./helpers/order.nix;
+      };
       valuesOf =
         src:
         if builtins.isAttrs src && !(src ? outPath) then

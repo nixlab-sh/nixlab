@@ -324,7 +324,7 @@ The VPN is the fourth (`modules/core/vpn/`). Shared, the same on both sides:
 
 | Value | |
 |---|---|
-| `users` | the enabled users (`wireguardUsers`), by name: address, group and its `allowedNetworks`, their public key's reference (`wireguard-secrets`, natively the same SOPS file), and the identity single sign-on vouches for (`ssoUser`, default their name) |
+| `users` | the enabled devices (`users.<name>.vpn`), by name: address, group and its `allowedNetworks`, their public key's reference (`wireguard-secrets`, natively the same SOPS file), and the identity single sign-on vouches for (`ssoUser`: their user's name) with their user's email |
 | `peers` | the server's peers, each at its address (`/32`) |
 | `firewall` | the per-peer rules as data: everything, for admins; only DNS (`vpn.dns`, UDP and TCP) and its group's networks, for every other peer |
 | `rules` | those rules as iptables commands, rendered by one function (`iptables`) |

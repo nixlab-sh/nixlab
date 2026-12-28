@@ -11,6 +11,11 @@
 #   firstAdmin  the account an app makes at its first start: its name (and
 #               email, for an app signing in by email), its password
 #               generated into the app's own Secret <app>-admin-account
+#   users       an account for each of the lab's people (vars.nix's
+#               users.<name>: lib/catalog/users.nix, their contract), for
+#               an app without single sign-on: each one's first password
+#               generated into the app's own Secret <app>-user-<name>; a
+#               user no longer declared disabled, never deleted
 #
 # This file is the contract: the settings' types (vars.nix's lab-wide ones,
 # modules/apps/settings/options.nix, and apps.<name>.<setting>,
@@ -25,6 +30,10 @@
 #     defaults = { name = "admin"; };                  # firstAdmin: its own
 #   };
 #
+# (users isn't a lab-wide setting of this file's own: vars.nix's users
+# are the people, declared once for the whole lab, modules/users/; an app
+# taking it gets app.users = { people; sync; }, users.nix's.)
+#
 # lib/catalog/catalog.nix renders the fragments: natively (and in a NixOS
 # image) next to the entry's own NixOS settings, on its Kubernetes side over
 # the entry's own values, under yours (apps.<name>.native / .kubernetes)
@@ -36,6 +45,7 @@
 let
   inherit (lib) mkOption types;
   names = import ../helpers/names.nix { inherit lib; };
+  people = import ./users.nix { inherit lib; };
   timeZoneType = types.addCheck types.str names.isTimeZone // {
     description = "time zone (Region/City like \"Europe/Berlin\", or UTC: timedatectl list-timezones lists them)";
   };
@@ -93,8 +103,15 @@ rec {
     "signups"
     "timeZone"
     "firstAdmin"
+    "users"
   ];
   inherit signupModes;
+  # The ones vars.nix doesn't set here (labOptions): the users are the
+  # lab's people (modules/users/), not an app setting, and an app not
+  # making accounts for them isn't warned about (most apps sign them in
+  # with single sign-on, or are one person's; the catalog's Lab-wide
+  # column says which make them).
+  labOnly = [ "users" ];
   # What each lab-wide one is when vars.nix doesn't say: a setting differing
   # from this was set by you (problemsOf warns when an app doesn't take it).
   defaults = {
@@ -105,6 +122,7 @@ rec {
       name = null;
       email = null;
     };
+    users = { };
   };
 
   # vars.nix's lab-wide settings (modules/apps/settings/options.nix).
@@ -155,6 +173,12 @@ rec {
       default = null;
       description = "Its own first admin account's name or email, over the lab-wide firstAdmin. Only at its first start: renaming it later doesn't rename an account the app made already.";
     };
+    users = mkOption {
+      type = types.nullOr (types.listOf types.str);
+      default = null;
+      example = [ "alice" ];
+      description = "Which of the lab's users (users.<name>) get an account in it, for an app that makes them (the catalog's Lab-wide column: users). Default: all of them. One left out (or removed) has theirs disabled, never deleted.";
+    };
   };
 
   # The Secrets a setting brings to an app taking it (lib/catalog/catalog.nix
@@ -196,6 +220,12 @@ rec {
     signups = vars.signups or defaults.signups;
     timeZone = vars.timeZone or defaults.timeZone;
     firstAdmin = defaults.firstAdmin // (vars.firstAdmin or { });
+    # The people, as an app sees them (no VPN devices).
+    users = lib.mapAttrs (_: u: {
+      inherit (u) email displayName;
+      groups = u.groups or [ ];
+      admin = u.admin or false;
+    }) (vars.users or { });
   };
 
   # The values an app gets, before its entry says which it takes: its own
@@ -213,6 +243,11 @@ rec {
       signups = lib.defaultTo l.signups (own "signups");
       timeZone = lib.defaultTo l.timeZone (own "timeZone");
       firstAdmin = lib.filterAttrs (_: v: v != null) l.firstAdmin // admin;
+      users =
+        if own "users" == null then
+          l.users or { }
+        else
+          lib.filterAttrs (n: _: lib.elem n (own "users")) (l.users or { });
     };
 
   # What an app gets as `app.<setting>`, for each setting its entry takes:
@@ -224,6 +259,9 @@ rec {
   #   timeZone    the time zone
   #   firstAdmin  { name; email; passwordFile; passwordRef; } (name and
   #               email the entry's defaults unless set; email may be null)
+  #   users       { people; sync; } (users.nix): every user but one named
+  #               like its first admin (that account is the first admin's,
+  #               made already)
   # file: secret -> key -> its file where the app runs; ref: secret -> key
   # -> { secret = <its Secret's name>; key; }.
   resolve =
@@ -240,6 +278,24 @@ rec {
         passwordRef = ref secretKeys.${s}.secret secretKeys.${s}.key;
       };
       can = m.signups.can or [ defaults.signups ];
+      firstAdmin = {
+        email = null;
+      }
+      // (m.firstAdmin.defaults or { })
+      // values.firstAdmin
+      // keyOf "firstAdmin";
+      peopleHere =
+        lib.mapAttrs
+          (
+            n: u:
+            u
+            // {
+              secret = people.secretOf n;
+              passwordFile = file (people.secretOf n) people.secretKey;
+              passwordRef = ref (people.secretOf n) people.secretKey;
+            }
+          )
+          (lib.filterAttrs (n: _: !(m ? firstAdmin) || n != (firstAdmin.name or null)) (values.users or { }));
     in
     lib.optionalAttrs (m ? mail) {
       mail =
@@ -261,21 +317,22 @@ rec {
       signups = if lib.elem values.signups can then values.signups else defaults.signups;
     }
     // lib.optionalAttrs (m ? timeZone) { inherit (values) timeZone; }
-    // lib.optionalAttrs (m ? firstAdmin) {
-      firstAdmin = {
-        email = null;
-      }
-      // (m.firstAdmin.defaults or { })
-      // values.firstAdmin
-      // keyOf "firstAdmin";
+    // lib.optionalAttrs (m ? firstAdmin) { inherit firstAdmin; }
+    // lib.optionalAttrs (m ? users) {
+      users = {
+        people = peopleHere;
+        sync = people.sync peopleHere m.users.steps;
+      };
     };
 
   # An app's Secrets from the settings it takes (resolved, above): its
-  # mail password when its mail has a user. (firstAdmin's is the entry's
-  # own, lib/catalog/catalog.nix secrets.of, whatever the lab says.)
+  # mail password when its mail has a user; each of its users' first
+  # password (users.nix secretsOf). (firstAdmin's is the entry's own,
+  # lib/catalog/catalog.nix secrets.of, whatever the lab says.)
   secretsOf =
     app:
-    lib.optionalAttrs ((app.mail or null) != null && app.mail.user != null) (secrets.mail app.mail);
+    lib.optionalAttrs ((app.mail or null) != null && app.mail.user != null) (secrets.mail app.mail)
+    // people.secretsOf ((app.users or { }).people or { });
 
   # Whether a lab-wide setting was set (differs from its default).
   labSet = lab: s: lab.${s} != defaults.${s};
@@ -306,12 +363,18 @@ rec {
         ) (lib.filter (s: own s && !(m ? ${s})) settings)
         ++
           lib.optional (own "signups" && m ? signups && !(lib.elem a.signups can))
-            "apps.${name}.signups = \"${a.signups}\": ${title} has no such sign-ups (it has ${modes}): pick one of those";
+            "apps.${name}.signups = \"${a.signups}\": ${title} has no such sign-ups (it has ${modes}): pick one of those"
+        ++ map (
+          u:
+          "apps.${name}.users: \"${u}\" isn't one of the lab's users (users.<name>: ${
+            lib.concatStringsSep ", " (lib.attrNames (lab.users or { }))
+          })"
+        ) (lib.filter (u: !((lab.users or { }) ? ${u})) (if own "users" then a.users else [ ]));
       warnings =
         map (
           s:
           "${s} is set for the lab, but ${name} (${title}) doesn't take it: its catalog entry maps no ${s} (the catalog's Lab-wide column). Set the app's own option through apps.${name}.native or apps.${name}.kubernetes if it has one"
-        ) (lib.filter (s: labSet lab s && !own s && !(m ? ${s})) settings)
+        ) (lib.filter (s: !(lib.elem s labOnly) && labSet lab s && !own s && !(m ? ${s})) settings)
         ++
           lib.optional (m ? signups && !own "signups" && !(lib.elem lab.signups can))
             "signups = \"${lab.signups}\" is set for the lab, but ${name} (${title}) has no such sign-ups (it has ${modes}): it stays \"${defaults.signups}\" (apps.${name}.signups to pick one of its own)";
@@ -333,5 +396,8 @@ rec {
     ++
       lib.optional
         (m ? signups && !(lib.all (c: lib.elem c signupModes) can && lib.elem defaults.signups can))
-        "catalog/${name}.nix: labSettings.signups.can lists its sign-up modes, among ${lib.concatStringsSep ", " signupModes}, \"${defaults.signups}\" always";
+        "catalog/${name}.nix: labSettings.signups.can lists its sign-up modes, among ${lib.concatStringsSep ", " signupModes}, \"${defaults.signups}\" always"
+    ++
+      lib.optional (m ? users && !(m.users ? steps))
+        "catalog/${name}.nix: labSettings.users needs its steps (steps = { create; enable; disable; }: lib/catalog/users.nix)";
 }

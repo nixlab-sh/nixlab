@@ -48,7 +48,7 @@ let
     challenge=$(printf "$esc" | base64 | tr '+/' '-_' | tr -d '=\n')
   '';
 
-  # alice (tests/labs.nix' baseVars wireguardUsers): its generated password,
+  # alice (tests/labs/base.nix' baseVars users): her generated password,
   # fetched from its Secret (never a fixture: nixlab generates one
   # per-install, docs/secrets.md).
   fetchPassword = "pass=$(${k} -n authelia get secret authelia -o jsonpath='{.data.password-alice}' | base64 -d)";

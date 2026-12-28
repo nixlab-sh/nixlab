@@ -130,34 +130,6 @@ The WireGuard VPN. More in the [guide](../wireguard.md).
   <br>*/24 subnet (like "10.0.100.0/24")*, default `"10.0.100.0/24"`
 
 
-<a id="wireguardUsers"></a>
-## `wireguardUsers`
-
-VPN users, by name (docs: WireGuard). More in the [guide](../wireguard.md).
-
-<a id="wireguardUsers.<name>.allowedIPs"></a>
-- **`wireguardUsers.<name>.allowedIPs`**: What the user's client routes through the VPN (its config's AllowedIPs; docs: WireGuard, Choosing AllowedIPs).
-  <br>*null or string*, default `null`
-<a id="wireguardUsers.<name>.description"></a>
-- **`wireguardUsers.<name>.description`**: A note on who this is.
-  <br>*null or string*, default `null`
-<a id="wireguardUsers.<name>.enabled"></a>
-- **`wireguardUsers.<name>.enabled`**: Let the user connect.
-  <br>*boolean*, default `false`
-<a id="wireguardUsers.<name>.group"></a>
-- **`wireguardUsers.<name>.group`**: The user's VPN group: admin, family, friends, guests, or one of vpn.groups. Needed to connect.
-  <br>*null or string*, default `null`
-<a id="wireguardUsers.<name>.ip"></a>
-- **`wireguardUsers.<name>.ip`**: The user's VPN address: .2 to .254 of vpn.subnet (the server is .1), one per user.
-  <br>*string*
-<a id="wireguardUsers.<name>.publicKeySecret"></a>
-- **`wireguardUsers.<name>.publicKeySecret`**: The SOPS secret with the user's WireGuard public key (nixlab add-wg-user makes it). Needed to connect.
-  <br>*null or string*, default `null`
-<a id="wireguardUsers.<name>.ssoUser"></a>
-- **`wireguardUsers.<name>.ssoUser`**: The identity single sign-on gives them (default: their name): several devices of one person share it.
-  <br>*null or login name (lowercase letters, digits, '.', '_' and '-', starting with a letter or digit)*, default `null`
-
-
 <a id="edge"></a>
 ## `edge`
 

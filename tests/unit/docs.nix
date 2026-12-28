@@ -250,9 +250,9 @@ in
   # The VPN is self-contained too (docs/architecture-direction.md, "One
   # folder per feature"): every vpn.* setting vars.nix sees is declared in
   # modules/core/vpn/options.nix (imported by modules/vars/options.nix),
-  # not scattered into modules/vars/options.nix itself. wireguardUsers
-  # stays there on purpose (the VPN's peers, not its placement:
-  # modules/core/vpn/options.nix's own header).
+  # not scattered into modules/vars/options.nix itself. The VPN's devices
+  # are their people's on purpose (users.<name>.vpn, modules/users/: the
+  # VPN's peers, not its placement).
   core-vpn-options-self-contained =
     let
       names = map (o: o.name) (

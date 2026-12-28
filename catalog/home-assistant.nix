@@ -1,4 +1,4 @@
-# { lib, images, ... }: Home Assistant, natively (nixpkgs' own module) or
+# { lib, images, order, ... }: Home Assistant, natively (nixpkgs' own module) or
 # as its official image on Kubernetes (ghcr.io/home-assistant/home-assistant:
 # no maintained Helm chart exists, so it's run directly, the way
 # catalog/jellyfin.nix and catalog/vaultwarden.nix run theirs). Both sides
@@ -8,7 +8,12 @@
 # request from a proxy it doesn't know: home-assistant.io/integrations/http).
 # Never what a user sets through its own UI (areas, automations,
 # dashboards: kept in its own storage, untouched).
-{ lib, images, ... }:
+{
+  lib,
+  images,
+  order,
+  ...
+}:
 
 let
   port = 8123;
@@ -87,7 +92,12 @@ in
       _:
       { config, lib, ... }:
       lib.mkIf config.services.home-assistant.enable {
-        systemd.tmpfiles.rules = [ "d ${configVolume.native} 0750 hass hass -" ];
+        # lib.mkOrder order.tmpfiles.apps: explicit merge order
+        # (lib/helpers/order.nix) for systemd.tmpfiles.rules, written from
+        # several files.
+        systemd.tmpfiles.rules = lib.mkOrder order.tmpfiles.apps [
+          "d ${configVolume.native} 0750 hass hass -"
+        ];
       };
   };
   # Local device discovery (mDNS/SSDP for casting and smart-home devices,
