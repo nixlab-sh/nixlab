@@ -126,35 +126,10 @@
         };
       };
 
-      options._nixlab.derived.external = mkOption {
-        type = types.nullOr types.raw;
-        readOnly = true;
-        internal = true;
-        description = "kubernetes.external, with its gateways' podNamespace filled in, or null without it: { gitops; gateways.<level> = { name; namespace; sectionName; podNamespace; }; storageClass; sops; namespaceLabels; }.";
-      };
-
-      config = {
-        _nixlab.derived.external =
-          if ext.enable then
-            {
-              inherit (ext)
-                gitops
-                storageClass
-                sops
-                namespaceLabels
-                ;
-              gateways = lib.mapAttrs (_: g: {
-                inherit (g) name namespace sectionName;
-                podNamespace = if g.podNamespace == null then g.namespace else g.podNamespace;
-              }) ext.gateways;
-            }
-          else
-            null;
-
-        # (Not in the settings-only evaluation, for the docs: it has no
-        # checks.)
-      }
-      // lib.optionalAttrs (options ? assertions) {
+      # What nixlab derives from them (_nixlab.derived.external) is
+      # modules/vars/derived/external.nix's: the settings-only evaluation,
+      # for the docs, has no derived values (nor checks, below).
+      config = lib.optionalAttrs (options ? assertions) {
         assertions = lib.optionals ext.enable (
           [
             {
