@@ -754,7 +754,7 @@ mkTool {
       [[ "$v" == *$'\n' ]] || echo
     }
 
-    FORCE=0 GENERATE=0 QUIET=0 GENERATED_ONLY=0 APPLY=0
+    FORCE=0 GENERATE=0 QUIET=0 GENERATED_ONLY=0 APPLY=0 JSON=0
     NO_NODES=${if library then "1" else "0"}
     for a in "$@"; do
       case "$a" in
@@ -765,6 +765,7 @@ mkTool {
         --generate) GENERATE=1 ;;
         --no-commit) no_commit=1 ;;
         --apply) APPLY=1 ;;
+        --json) JSON=1 ;;
         # (init and add-wg-user: the cluster's Secrets only.)
         --no-nodes) NO_NODES=1 ;;
       esac
@@ -773,10 +774,54 @@ mkTool {
     case "$cmd" in
       list)
         load
+        if [[ $JSON == 1 ]]; then
+          # One object (version 1), nothing else on stdout: names, where
+          # each comes from and whether it's set (never a value).
+          valuesArr=()
+          while IFS= read -r name; do
+            src=$(jq -r --arg n "$name" '.values[$n].source | if .generate then "generated" elif .default then "default" else "external" end' <<<"$data")
+            state="set"
+            filesArr=()
+            while IFS=$'\t' read -r file key; do
+              has_key "$file" "$key" || state=MISSING
+              if [[ $file == @nodes ]]; then filesArr+=("$SECRETS"); else filesArr+=("$file"); fi
+            done < <(jq -r --arg n "$name" '.values[$n].uses[] | [.file, .key] | @tsv' <<<"$data")
+            valuesArr+=("$(jq -n --arg name "$name" --arg source "$src" --arg state "$state" \
+              --argjson files "$(printf '%s\n' "''${filesArr[@]}" | jq -R -s 'split("\n") | map(select(. != ""))')" \
+              '{name: $name, source: $source, state: $state, files: $files}')")
+          done < <(jq -r '.values | keys[]' <<<"$data")
+          nodeValuesArr=() unmanaged='[]' nodesError=null
+          if load_nodes; then
+            while IFS= read -r name; do
+              kind=$(node_kind "$name")
+              src=$(jq -r 'if .generate then "generated" elif .hash then "hashed" elif .refuse then "split-key" else "external" end' <<<"$kind")
+              if node_has "$name"; then state="set"; else state=MISSING; fi
+              nodeValuesArr+=("$(jq -n --arg name "$name" --arg source "$src" --arg state "$state" \
+                --argjson nodes "$(jq -c --arg k "$name" '.[$k] // []' <<<"$nodes")" \
+                '{name: $name, source: $source, state: $state, nodes: $nodes}')")
+            done < <(jq -r 'keys[]' <<<"$nodes")
+            if [[ -f "$SECRETS" ]]; then
+              unmanaged=$(yq -o json 'keys' "$SECRETS" | jq -c --argjson n "$nodes" \
+                --argjson k8s "$(jq -c '[.values[].uses[] | select(.file == "@nodes") | .key]' <<<"$data")" \
+                '[.[] | . as $k | select($k != "sops" and ($n | has($k) | not) and (any($k8s[]; . == $k) | not) and ($k | endswith("_wg_private_key") | not))]')
+            fi
+          else
+            # Couldn't read the nodes' config (nodes_err, from load_nodes):
+            # the cluster's values above are still right; nodeValues and
+            # unmanaged stay empty, with why.
+            nodesError=$(jq -Rn --arg e "$nodes_err" '$e')
+          fi
+          jq -n --argjson values "$(printf '%s\n' "''${valuesArr[@]}" | jq -s .)" \
+            --argjson nodeValues "$(printf '%s\n' "''${nodeValuesArr[@]}" | jq -s .)" \
+            --argjson unmanaged "$unmanaged" \
+            --argjson nodesError "$nodesError" \
+            '{version: 1, values: $values, nodeValues: $nodeValues, unmanaged: $unmanaged, nodesError: $nodesError}'
+          exit 0
+        fi
         printf '%-32s %-12s %-8s %s\n' VALUE SOURCE STATE "SECRETS (secrets/k8s/...)"
         while IFS= read -r name; do
           src=$(jq -r --arg n "$name" '.values[$n].source | if .generate then "generated" elif .default then "default" else "external" end' <<<"$data")
-          state=set files=""
+          state="set" files=""
           while IFS=$'\t' read -r file key; do
             has_key "$file" "$key" || state=MISSING
             if [[ $file == @nodes ]]; then files="$files ($SECRETS: the nodes only)"; else files="$files $file"; fi

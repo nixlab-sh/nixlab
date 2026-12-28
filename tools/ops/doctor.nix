@@ -77,18 +77,24 @@ mkTool {
     ])
     ++ [ statusTool ];
   text = ''
-    usage() { echo "usage: nixlab doctor [--fix] [--no-commit] [--report [--out <file>]]" >&2; exit 2; }
-    fix=0 no_commit=0 report=0 out=""
+    usage() { echo "usage: nixlab doctor [--fix] [--no-commit] [--json] [--report [--out <file>]]" >&2; exit 2; }
+    fix=0 no_commit=0 report=0 out="" json=0
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --fix) fix=1; shift ;;
         --no-commit) no_commit=1; shift ;;
         --report) report=1; shift ;;
+        --json) json=1; shift ;;
         --out) out=''${2:-}; [[ -n "$out" ]] || usage; shift 2 ;;
         *) usage ;;
       esac
     done
     [[ $report == 1 || -z "$out" ]] || usage
+    [[ $report == 0 || $json == 0 ]] || usage
+    # --json: one object at the very end (version 1: problems, fixable,
+    # findings), nothing else on stdout; everything else (the same text as
+    # without --json, including --fix's) moves to stderr as progress.
+    [[ $json == 0 ]] || exec 3>&1 1>&2
     AGE_KEY=''${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}
     ${cluster.shell}
     if [[ $report == 1 ]]; then
@@ -119,10 +125,14 @@ mkTool {
     # The fixes --fix can make, and how many problems each one fixes.
     fixes=()
     declare -A fixing=()
+    # --json: one finding per bad() (severity error) or note() (severity
+    # info), id <step>-<n>: step() resets the counter for its step.
+    findings=() step_name=finding step_n=0
     ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
     # bad <problem> <how to fix it> [<the fix --fix makes>]
     bad() {
       problems=$((problems + 1))
+      step_n=$((step_n + 1))
       if [[ -n "''${3:-}" ]]; then
         printf '  \033[31m✗\033[0m %s\n      fix: %s (nixlab doctor --fix does it)\n' "$1" "$2"
         [[ -n "''${fixing[$3]:-}" ]] || fixes+=("$3")
@@ -130,8 +140,17 @@ mkTool {
       else
         printf '  \033[31m✗\033[0m %s\n      fix: %s\n' "$1" "$2"
       fi
+      findings+=("$(jq -n --arg id "$step_name-$step_n" --arg message "$1" --arg fix "$2" --arg fixableBy "''${3:-}" \
+        '{id: $id, severity: "error", message: $message, fix: $fix, fixableBy: (if $fixableBy == "" then null else $fixableBy end)}')")
     }
-    step() { printf '\n%s\n' "$*"; }
+    # note <message>: worth saying, not a problem (not counted, no fix).
+    note() {
+      step_n=$((step_n + 1))
+      echo "  · $1"
+      findings+=("$(jq -n --arg id "$step_name-$step_n" --arg message "$1" \
+        '{id: $id, severity: "info", message: $message, fix: null, fixableBy: null}')")
+    }
+    step() { printf '\n%s\n' "$*"; step_name=$(sed -E 's/ .*//; s/[^A-Za-z0-9]//g' <<<"$*" | tr '[:upper:]' '[:lower:]'); step_n=0; }
 
     step "Keys"
     if [[ -r "$AGE_KEY" ]]; then
@@ -210,7 +229,7 @@ mkTool {
       done < <(jq -r '.[] | [(if .sed then 1 else 0 end), .message, .fix] | @tsv' <<<"$found")
       [[ $(jq length <<<"$found") != 0 ]] || ok "no settings from older releases"
     else
-      echo "  · couldn't read ${varsPath} on its own to look for settings from older releases"
+      note "couldn't read ${varsPath} on its own to look for settings from older releases"
     fi
     # Your own catalog entries still written with native.state, stateMap or
     # noBackup (tools/catalog-migrate.nix): one with exactly one volume,
@@ -225,7 +244,7 @@ mkTool {
     catalogIssues=0
     while IFS= read -r f; do
       [[ -n "$f" ]] || continue
-      out=$(catalogMigrate "$f") || { echo "  · couldn't read $f on its own to look for native.state, stateMap or noBackup"; continue; }
+      out=$(catalogMigrate "$f") || { note "couldn't read $f on its own to look for native.state, stateMap or noBackup"; continue; }
       [[ "$(jq -r '.detected' <<<"$out")" == true ]] || continue
       catalogIssues=$((catalogIssues + 1))
       if [[ "$(jq -r '.fixable' <<<"$out")" == true ]]; then
@@ -247,7 +266,7 @@ mkTool {
       else
         lib.concatMapStrings (n: ''
           if on ${lib.escapeShellArg (addressOf n)} true 2>/dev/null; then ok "${n.hostname}: reachable at ${addressOf n}"
-          else echo "  · ${n.hostname}: not reachable at ${addressOf n} (fine before it's installed: nixlab install ${n.hostname} root@<its IP>; asleep: nixlab wake ${n.hostname})"; fi
+          else note "${n.hostname}: not reachable at ${addressOf n} (fine before it's installed: nixlab install ${n.hostname} root@<its IP>; asleep: nixlab wake ${n.hostname})"; fi
         '') (lib.attrValues vars.nodes)
     }
 
@@ -347,7 +366,11 @@ mkTool {
     else
       echo "$problems problem(s) found."
       [[ $fix == 1 || ''${#fixes[@]} == 0 ]] || echo "nixlab doctor --fix makes the fixes marked so."
-      exit 1
     fi
+    if [[ $json == 1 ]]; then
+      jq -n --argjson problems "$problems" --argjson findings "$(printf '%s\n' "''${findings[@]}" | jq -s .)" \
+        '{version: 1, problems: $problems, fixable: (any($findings[]; .fixableBy != null)), findings: $findings}' >&3
+    fi
+    [[ $problems == 0 ]] || exit 1
   '';
 }

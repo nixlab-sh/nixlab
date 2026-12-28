@@ -63,6 +63,21 @@ let
       exposureOf host (a.exposure or catalog.catalog.${name}.meta.exposure or null)
     }|${lib.optionalString p.fallback "native only: no failover"}"
   ) catalog.placement;
+  # The same, as data (--json, online): the "apps" field.
+  catalogList = lib.mapAttrsToList (
+    name: p:
+    let
+      a = vars.apps.${name};
+      host = toString (a.host or "${name}.${vars.domain}");
+    in
+    {
+      inherit name host;
+      inherit (p) runtime fallback;
+      node = if p.runtime == "native" then toString (a.node or catalog.defaultNode) else null;
+      label = if p.runtime != "native" && p.kind != "module" then p.label else null;
+      exposure = exposureOf host (a.exposure or catalog.catalog.${name}.meta.exposure or null);
+    }
+  ) catalog.placement;
   # Without Kubernetes, which node runs each core service (gateway.node,
   # dns.node, vpn.node, monitoring.node): from vars.nix.
   inherit (vars._nixlab.derived) core;
@@ -80,6 +95,43 @@ let
       "VPN (WireGuard)|${on "vpn"}"
       "monitoring|${on "monitoring"}"
     ];
+  # The same, as data (--json, online): the "core" field (null node: off).
+  coreList = lib.optionals (!vars.kubernetes.enable) [
+    {
+      service = "gateway";
+      title = "Caddy";
+      node = core.gateway.node;
+    }
+    {
+      service = "status-page";
+      title = "Status page";
+      node =
+        if vars.statusPage.enable && vars.statusPage.exposure != "none" then core.gateway.node else null;
+    }
+    {
+      service = "dns";
+      title = nixlab.interfaces.modules.core-dns.providers.${vars._nixlab.derived.dnsProvider}.title;
+      node = core.dns.node;
+    }
+    {
+      service = "vpn";
+      title = "WireGuard";
+      node = core.vpn.node;
+    }
+    {
+      service = "monitoring";
+      title = "monitoring";
+      node = core.monitoring.node;
+    }
+  ];
+  # catalogList and coreList, for the online --json path (apps, core):
+  # static, from the render, like --offline's routes.
+  onlineExtras = pkgs.writeText "nixlab-status-online.json" (
+    builtins.toJSON {
+      apps = catalogList;
+      core = coreList;
+    }
+  );
   # The connections apps' isolation refused, per node. flannel: in the last
   # hour, kube-router's log read by ulogd (modules/nixos/cluster/
   # isolation-drops.nix; not refusals: kube-router's per-policy notes).
@@ -118,22 +170,33 @@ mkTool {
     ++ routes.runtimeInputs;
   text = ''
     ${routes.shell}
-    usage() { echo "usage: nixlab status [--offline [--json]]" >&2; exit 2; }
-    offline=0 json=""
+    usage() { echo "usage: nixlab status [--offline] [--json]" >&2; exit 2; }
+    offline=0 json=0
     for a in "$@"; do
       case "$a" in
         --offline|--routes) offline=1 ;;
-        --json) json=--json ;;
+        --json) json=1 ;;
         *) usage ;;
       esac
     done
     # From the render, without SSH.
-    if [[ $offline == 1 ]]; then routes_table ''${json:+"$json"}; exit; fi
-    [[ -z $json ]] || { echo "--json goes with --offline." >&2; exit 2; }
+    if [[ $offline == 1 ]]; then
+      if [[ $json == 1 ]]; then routes_table --json; else routes_table; fi
+      exit
+    fi
     ${cluster.shell}
     ${wakeHelpers}
     section() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
     [[ ''${#masters[@]} -gt 0 ]] || { echo "No masters in vars.nix: set master = true on a node (nodes.<name>.master)." >&2; exit 1; }
+
+    # --json (online): one object on stdout at the very end (version 1:
+    # nodes, apps, core, health, handovers); everything else moves to
+    # stderr (progress), the same information as the human view. nodes and
+    # handovers are collected alongside the SSH calls below; apps/core come
+    # from the render (onlineExtras, the same source --offline uses); health
+    # from a master's kubectl.
+    nodesArr=() handoversArr=()
+    if [[ $json == 1 ]]; then exec 3>&1 1>&2; fi
 
     ${lib.optionalString (catalogLines != [ ]) ''
         section "Catalog apps"
@@ -154,6 +217,7 @@ mkTool {
       ${lib.optionalString (lib.hasInfix "awk" dropsCommand) "# shellcheck disable=SC2016 # the node's awk's $NF
 "}if out=$(on ${lib.escapeShellArg (addressOf n)} 'systemctl show nixos-upgrade -p Result -p ExecMainExitTimestamp --value | paste -sd" "; systemctl --failed --no-legend --plain | wc -l; { readlink /nix/var/nix/profiles/system || echo "?"; readlink /run/current-system || echo "?"; nixos-version || echo "?"; } 2>/dev/null | paste -sd" "; cat /var/lib/nixlab/deployed 2>/dev/null || true; cat /run/nixlab/handover/* 2>/dev/null | sed "s/^/handover /" || true${dropsCommand}' 2>/dev/null); then
         upgrade=$(sed -n 1p <<<"$out"); failed=$(sed -n 2p <<<"$out"); generation=$(sed -n 3p <<<"$out"); deployed=$(sed -n '4{/^\(handover\|blocked\) /!p}' <<<"$out"); blocked=$(sed -n 's/^blocked //p' <<<"$out")
+        gen="" version="" current="" sha="" result=""
         printf '%-14s %-16s %-11s %-30s %s\n' ${lib.escapeShellArg n.hostname} ${lib.escapeShellArg (addressOf n)} yes "''${upgrade:--}" "$failed"
         # Its NixOS generation: the system profile's generation number, the
         # running system (/run/current-system) and its version.
@@ -174,10 +238,40 @@ mkTool {
         # The runtime switch's last word on this node, per app and step
         # (modules/apps/handover): waiting, held, failed, conflict, retired, ...
         while read -r _ app role state detail; do
-          if [[ -n "$app" && "$state" != ok ]]; then printf '%-14s handover: %s %s %s %s\n' "" "$app" "$role" "$state" "$detail"; fi
+          if [[ -n "$app" && "$state" != ok ]]; then
+            printf '%-14s handover: %s %s %s %s\n' "" "$app" "$role" "$state" "$detail"
+            if [[ $json == 1 ]]; then
+              handoversArr+=("$(jq -n --arg node ${lib.escapeShellArg n.hostname} --arg app "$app" --arg role "$role" --arg state "$state" --arg detail "$detail" \
+                '{source: "node", node: $node, app: $app, role: $role, state: $state, detail: $detail}')")
+            fi
+          fi
         done < <(grep '^handover ' <<<"$out" || true)
+        if [[ $json == 1 ]]; then
+          nodesArr+=("$(jq -n \
+            --arg hostname ${lib.escapeShellArg n.hostname} \
+            --arg address ${lib.escapeShellArg (addressOf n)} \
+            --arg lastUpgrade "$upgrade" \
+            --argjson failedUnits "''${failed:-0}" \
+            --arg generationVersion "$version" \
+            --arg generationNumber "$gen" \
+            --arg generationRunning "''${current:+$(basename "$current")}" \
+            --arg deployedSha "$sha" \
+            --arg deployedResult "$result" \
+            --arg isolationBlocked "''${blocked:-}" \
+            '{hostname: $hostname, address: $address, reachable: true,
+              lastUpgrade: (if $lastUpgrade == "" then null else $lastUpgrade end),
+              failedUnits: $failedUnits,
+              generation: (if $generationNumber == "" then null
+                else { version: $generationVersion, number: $generationNumber, running: $generationRunning } end),
+              deployed: (if $deployedSha == "" then null else { sha: $deployedSha, result: $deployedResult } end),
+              isolationBlocked: (if $isolationBlocked == "" then null else ($isolationBlocked | tonumber) end)}')")
+        fi
       else
         printf '%-14s %-16s %-11s\n' ${lib.escapeShellArg n.hostname} ${lib.escapeShellArg (addressOf n)} NO
+        if [[ $json == 1 ]]; then
+          nodesArr+=("$(jq -n --arg hostname ${lib.escapeShellArg n.hostname} --arg address ${lib.escapeShellArg (addressOf n)} \
+            '{hostname: $hostname, address: $address, reachable: false, lastUpgrade: null, failedUnits: null, generation: null, deployed: null, isolationBlocked: null}')")
+        fi
       fi
     '') nodes}
 
@@ -185,6 +279,60 @@ mkTool {
     # query that fails is an error (and the exit status), not "none".
     for m in "''${masters[@]}"; do
       on "$m" true 2>/dev/null || continue
+      if [[ $json == 1 ]]; then
+        rc=0
+        get() { # args... -> kubectl's output on stdout; a failure is an
+          # empty items list, with rc=1 (the overall exit status), not "none"
+          local out
+          if out=$(kube "$m" "$*" 2>&1); then printf '%s' "$out"
+          else printf '{"items":[]}'; rc=1; fi
+        }
+        nodesJson=$(get get nodes -o json)
+        crds=$(get get crd applications.argoproj.io kustomizations.kustomize.toolkit.fluxcd.io certificates.cert-manager.io replicationsources.volsync.backube volumes.longhorn.io -o name --ignore-not-found)
+        has_crd() { grep -qF "$1" <<<"$crds"; }
+        if has_crd applications.argoproj.io; then argoJson=$(get -n argocd get applications -o json); else argoJson='{"items":[]}'; fi
+        if has_crd kustomizations.kustomize.toolkit.fluxcd.io; then fluxJson=$(get -n flux-system get kustomizations -o json); else fluxJson='{"items":[]}'; fi
+        if has_crd certificates.cert-manager.io; then certJson=$(get get certificates -A -o json); else certJson='{"items":[]}'; fi
+        cronJson=$(get get cronjobs -A -o json)
+        if has_crd replicationsources.volsync.backube; then replJson=$(get get replicationsources -A -o json); else replJson='{"items":[]}'; fi
+        if has_crd volumes.longhorn.io; then volJson=$(get -n longhorn-system get volumes.longhorn.io -o json); else volJson='{"items":[]}'; fi
+        podsJson=$(get get pods -A -o json)
+        retireJson=$(get get jobs -A -l nixlab.dev/handover=retire -o json)
+        soon=$(date -u -d '+14 days' +%Y-%m-%dT%H:%M:%SZ)
+
+        health=$(jq -n \
+          --argjson kubernetesNodes "$(jq '[.items[] | {name: .metadata.name, ready: ((.status.conditions[]? | select(.type == "Ready") | .status) // "Unknown"), version: .status.nodeInfo.kubeletVersion, os: .status.nodeInfo.osImage}]' <<<"$nodesJson")" \
+          --argjson argocdApps "$(jq '[.items[] | select(.status.sync.status != "Synced" or .status.health.status != "Healthy") | {name: .metadata.name, sync: (.status.sync.status // "Unknown"), health: (.status.health.status // "Unknown")}]' <<<"$argoJson")" \
+          --argjson fluxKustomizations "$(jq '[.items[] | select((.spec.suspend // false) | not) | select(((.status.conditions[]? | select(.type == "Ready") | .status) // "Unknown") != "True") | {name: .metadata.name, ready: ((.status.conditions[]? | select(.type == "Ready") | .status) // "Unknown")}]' <<<"$fluxJson")" \
+          --argjson certificates "$(jq --arg soon "$soon" '[.items[] | {ns: .metadata.namespace, name: .metadata.name, ready: ((.status.conditions[]? | select(.type == "Ready") | .status) // "Unknown"), expires: .status.notAfter} | select(.ready != "True" or ((.expires // "9999") < $soon))]' <<<"$certJson")" \
+          --argjson backups "$(jq '[.items[] | select(.metadata.name == "backup-daily" or .metadata.name == "backup-offsite-copy" or (.metadata.name | endswith("-dump"))) | {ns: .metadata.namespace, name: .metadata.name, lastSuccess: .status.lastSuccessfulTime, schedule: .spec.schedule}]' <<<"$cronJson")" \
+          --argjson perAppBackups "$(jq '[.items[] | {ns: .metadata.namespace, name: .metadata.name, lastSync: .status.lastSyncTime, result: .status.latestMoverStatus.result}]' <<<"$replJson")" \
+          --argjson longhornVolumes "$(jq '[.items[] | {name: .metadata.name, state: .status.state, robustness: .status.robustness} | select((.robustness != "healthy") and (.state != "detached" or .robustness != "unknown"))]' <<<"$volJson")" \
+          --argjson podsNotRunning "$(jq '[.items[] | select(.status.phase != "Running" and .status.phase != "Succeeded") | {ns: .metadata.namespace, name: .metadata.name, phase: .status.phase}]' <<<"$podsJson")" \
+          --argjson imagesNotOnNode "$(jq '[.items[] | select((.metadata.labels["nixlab.dev/kind"] // "") == "nixos-image") | select(((.status.containerStatuses // [])[0].state.waiting.reason // "") == "ErrImageNeverPull") | {ns: .metadata.namespace, name: .metadata.name, image: (.spec.containers[0].image // "")}]' <<<"$podsJson")" \
+          '{kubernetesNodes: $kubernetesNodes, argocdApps: $argocdApps, fluxKustomizations: $fluxKustomizations, certificates: $certificates, backups: $backups, perAppBackups: $perAppBackups, longhornVolumes: $longhornVolumes, podsNotRunning: $podsNotRunning, imagesNotOnNode: $imagesNotOnNode}')
+
+        takeOver=$(jq '[.items[] | select((.metadata.labels["nixlab.dev/handover"] // "") == "take-over") |
+          {ns: .metadata.namespace, name: .metadata.name,
+           running: ((.status.initContainerStatuses // [])[] | select(.name == "nixlab-handover") | (.state.running.startedAt // null)),
+           waiting: ((.status.initContainerStatuses // [])[] | select(.name == "nixlab-handover") | (.state.waiting.reason // null))} |
+          select(.running != null or .waiting != null)]' <<<"$podsJson")
+        retire=$(jq '[.items[] | {ns: .metadata.namespace, name: .metadata.name, succeeded: (.status.succeeded // 0), failed: (.status.failed // 0)} | select(.succeeded != 1)]' <<<"$retireJson")
+        clusterHandovers=$(jq -n --argjson t "$takeOver" --argjson r "$retire" \
+          '[ ($t[] | {source: "cluster", kind: "take-over", namespace: .ns, name: .name, state: (if .waiting then "waiting" else "running" end), detail: (.waiting // .running)}),
+             ($r[] | {source: "cluster", kind: "retire", namespace: .ns, name: .name, state: (if .failed > 0 then "failed" else "running" end), detail: ("succeeded " + (.succeeded | tostring) + " failed " + (.failed | tostring))}) ]')
+
+        extras=$(cat ${onlineExtras})
+        jq -n \
+          --argjson nodes "$(printf '%s\n' "''${nodesArr[@]}" | jq -s .)" \
+          --argjson apps "$(jq '.apps' <<<"$extras")" \
+          --argjson core "$(jq '.core' <<<"$extras")" \
+          --argjson health "$health" \
+          --argjson nodeHandovers "$(printf '%s\n' "''${handoversArr[@]}" | jq -s .)" \
+          --argjson clusterHandovers "$clusterHandovers" \
+          '{version: 1, nodes: $nodes, apps: $apps, core: $core, health: $health, handovers: ($nodeHandovers + $clusterHandovers)}' >&3
+        exit $rc
+      fi
       on "$m" 'bash -s' <<'REMOTE'
     export KUBECONFIG=${cluster.kubeconfig}
     rc=0
