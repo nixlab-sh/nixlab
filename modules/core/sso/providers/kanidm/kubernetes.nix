@@ -15,7 +15,7 @@
 # before the rest), reachable only at 127.0.0.1, from there and from this
 # pod's own later init containers.
 #
-# Its accounts are the VPN's own users (wireguardUsers, usersSource "vpn"),
+# Its accounts are the lab's people (users.<name>: contract.nix's users),
 # each with a generated password (sops, never in git). Kanidm never
 # accepts one directly, for any account, including its own built-in
 # idm_admin: `kanidmd recover-account` (checked against kanidm/server
@@ -73,7 +73,8 @@
       nixlab = lab.library;
       inherit (nixlab) images net;
       on = vars.kube && vars.features.sso && vars.ssoProvider == "kanidm";
-      service = (import ./contract.nix { inherit lib; }).service vars;
+      contractOf = import ./contract.nix { inherit lib; };
+      service = contractOf.service vars;
       inherit (service) name namespace port;
       host = vars.sso.host; # auth.<domain>: the same Authelia and Dex would use
       # Apps' server-side calls (discovery, exchanging a code) reach auth.
@@ -100,13 +101,11 @@
         }
       );
 
-      # Who's signing in: the VPN's enabled users, by the identity single
-      # sign-on gives them (vars.sso.identityOf) - the same as Authelia's.
-      identities = lib.unique (
-        lib.mapAttrsToList (n: u: vars.sso.identityOf n u) (
-          lib.filterAttrs (_: u: u.enabled or false) vars.wireguardUsers
-        )
-      );
+      # Who's signing in: the lab's people (users.<name>), as single sign-on
+      # gives them to apps (contract.nix's usersStep: the same as
+      # native.nix's).
+      inherit (vars.sso) users;
+      identities = lib.attrNames users;
       passwordKey = id: "password-${id}";
 
       # Every OIDC client (nixlab.sso.clients, keyed by id - never a plain
@@ -434,16 +433,14 @@
                     ${lib.optionalString (!vars.sso.requireMfa) ''
                       ${kanidmCli} group account-policy credential-type-minimum idm_all_persons any
                     ''}
+                    # Every person, their name, email, groups and validity (a
+                    # user no longer declared expires): contract.nix's
+                    # usersStep, the same as native.nix's.
+                    ${contractOf.usersStep {
+                      cli = kanidmCli;
+                      inherit users;
+                    }}
                     ${lib.concatMapStrings (id: ''
-                      # `person get` on a name that doesn't exist is still
-                      # Ok(None) to the CLI (tools/cli/src/cli/person.rs) -
-                      # "No matching entries", exit 0, in every --output mode:
-                      # never a failing exit status, so `||` alone never ran
-                      # `person create`. Grepping for its own text is this
-                      # CLI's only way to tell the two apart.
-                      if ${kanidmCli} person get ${lib.escapeShellArg id} --output json 2>&1 | grep -q 'No matching entries'; then
-                        ${kanidmCli} person create ${lib.escapeShellArg id} ${lib.escapeShellArg id}
-                      fi
                       printf ready > ${tokenFile id}
                     '') identities}
                     ${lib.concatMapStrings (

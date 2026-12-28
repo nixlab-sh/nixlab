@@ -56,10 +56,10 @@ File shares on one node's disks (docs: NAS). More in the [guide](../nas.md).
 - **`nas.shares.<name>.nfs`**: Also export it over NFS: every machine on your LAN gets read and write access, without a password.
   <br>*boolean*, default `false`
 <a id="nas.shares.<name>.readOnlyUsers"></a>
-- **`nas.shares.<name>.readOnlyUsers`**: Of nas.users, who may only read it.
+- **`nas.shares.<name>.readOnlyUsers`**: Of the lab's users (users.&lt;name&gt;), who may only read it.
   <br>*list of string*, default `[ ]`
 <a id="nas.shares.<name>.users"></a>
-- **`nas.shares.<name>.users`**: Of nas.users, who may read and write it.
+- **`nas.shares.<name>.users`**: Of the lab's users (users.&lt;name&gt;), who may read and write it: each gets an account on the NAS, its password nas_password_&lt;name&gt; among your secrets.
   <br>*list of string*, default `[ ]`
 <a id="nas.snapshots"></a>
 - **`nas.snapshots`**: How many automatic snapshots of the shares are kept.
@@ -72,9 +72,6 @@ File shares on one node's disks (docs: NAS). More in the [guide](../nas.md).
 <a id="nas.snapshots.monthly"></a>
 - **`nas.snapshots.monthly`**: Monthly ones.
   <br>*unsigned integer, meaning &gt;=0*, default `6`
-<a id="nas.users"></a>
-- **`nas.users`**: Who may use the shares: lowercase letters, digits and - (not root).
-  <br>*list of string*, default `[ ]`
 
 
 <a id="tailscale"></a>

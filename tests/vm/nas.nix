@@ -27,10 +27,7 @@ let
           "/dev/vdd"
         ];
       };
-      users = [
-        "alice"
-        "bob"
-      ];
+      # Its accounts: the lab's users (alice, bob) its shares name.
       shares = {
         media = {
           users = [ "alice" ];

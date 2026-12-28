@@ -99,17 +99,17 @@ in
     # Typos: inside an entry, not its name.
     (is (
       typos {
-        wireguardUsers = {
-          pi = baseVars.wireguardUsers.alice // {
+        users.alice.vpn = {
+          pi = baseVars.users.alice.vpn.alice // {
             ip = "10.0.100.10";
           };
-          tv = baseVars.wireguardUsers.alice // {
+          tv = baseVars.users.alice.vpn.alice // {
             ip = "10.0.100.11";
           };
         };
         nas.shares.users.users = [ ];
       } == [ ]
-    ) "VPN users and shares named like a setting (pi, tv, users) aren't taken for typos")
+    ) "VPN devices and shares named like a setting (pi, tv, users) aren't taken for typos")
     (is (
       let
         changes = {
@@ -130,15 +130,16 @@ in
     (is (
       let
         t = typedVars {
-          wireguardUsers.bob = {
+          users.bob.vpn.bob = {
             enable = true;
             enabled = null;
           };
         };
       in
-      refused { wireguardUsers.bob.enable = true; }
-      && lib.any (lib.hasPrefix "wireguardUsers.bob.enable isn't a setting: did you mean wireguardUsers.bob.enabled?") t.vars._nixlab.derived.errors
-    ) "a VPN user's misspelled setting (enable) is a mistake, saying it's enabled")
+      refused { users.bob.vpn.bob.enable = true; }
+      && lib.any (lib.hasPrefix "users.bob.vpn.bob.enable isn't a setting: did you mean users.bob.vpn.bob.enabled?") t.vars._nixlab.derived.errors
+      && refused { users.bob.emial = "bob@example.org"; }
+    ) "a VPN device's misspelled setting (enable) is a mistake, saying it's enabled; so is a user's")
 
     # Explicit nulls: the default.
     (is (
@@ -187,7 +188,7 @@ in
           t = typedVars {
             timeZone = "Moscow";
             profile = "duo";
-            wireguardUsers.alice.ssoUser = "Alice Smith";
+            users.alice.admin = "yes";
             nas = {
               enable = true;
               node = "nope";
@@ -201,7 +202,7 @@ in
         t.vars._nixlab.derived.errors == [
           "profile = \"duo\": expected one of \"cluster\", \"single\""
           "timeZone = \"Moscow\": expected time zone (Region/City like \"Europe/Berlin\", or UTC: timedatectl list-timezones lists them)"
-          "wireguardUsers.alice.ssoUser = \"Alice Smith\": expected login name (lowercase letters, digits, '.', '_' and '-', starting with a letter or digit)"
+          "users.alice.admin = \"yes\": expected boolean"
           "nas.node must be the node with the NAS disks: one of \"tmaster\", \"tworker\""
         ]
         && !(builtins.tryEval (t.check true)).success
@@ -217,7 +218,7 @@ in
           t = typedVars {
             nodes.tworker.disk = "sda";
             vpn.subnet = "10.8.0.0/16";
-            wireguardUsers.alice.ip = "10.8.0.2";
+            users.alice.vpn.alice.ip = "10.8.0.2";
           };
         in
         t.vars._nixlab.derived.errors == [
@@ -230,39 +231,51 @@ in
       "a refused value is left out: no check reports what it saw instead (the default subnet), and a setting without a default is left out of vars"
     )
 
-    # VPN users.
+    # VPN devices (users.<name>.vpn).
     (is (
       errorsOf {
-        wireguardUsers.bob = {
+        users.bob.vpn.bob = {
           group = null;
           enabled = false;
         };
       } == [ ]
       &&
-        errorsOf { wireguardUsers.bob.group = null; } == [
-          "wireguardUsers.bob.group: give the user a VPN group to connect: admin, family, friends, guests (vpn.groups adds more)"
+        errorsOf { users.bob.vpn.bob.group = null; } == [
+          "users.bob.vpn.bob.group: give the device a VPN group to connect: admin, family, friends, guests (vpn.groups adds more)"
         ]
-    ) "a disabled VPN user needs no group; an enabled one is told to give one")
+    ) "a disabled VPN device needs no group; an enabled one is told to give one")
     (is (
-      errorsOf { wireguardUsers.bob.ip = "10.0.100.1"; } == [
-        "wireguardUsers.bob.ip (10.0.100.1): use .2 to .254 of vpn.subnet 10.0.100.0/24 (.1 is the VPN server)"
+      errorsOf { users.bob.vpn.bob.ip = "10.0.100.1"; } == [
+        "users.bob.vpn.bob.ip (10.0.100.1): use .2 to .254 of vpn.subnet 10.0.100.0/24 (.1 is the VPN server)"
       ]
-      && errorsOf { wireguardUsers.bob.ip = "10.0.100.255"; } != [ ]
-      && errorsOf { wireguardUsers.bob.ip = "10.0.100.0"; } != [ ]
-      && errorsOf { wireguardUsers.bob.ip = "10.0.100.254"; } == [ ]
+      && errorsOf { users.bob.vpn.bob.ip = "10.0.100.255"; } != [ ]
+      && errorsOf { users.bob.vpn.bob.ip = "10.0.100.0"; } != [ ]
+      && errorsOf { users.bob.vpn.bob.ip = "10.0.100.254"; } == [ ]
     ) "a VPN address is .2 to .254 of the subnet")
+    (is
+      (
+        errorsOf { users.bob.vpn.bob.ip = "10.0.100.2"; } == [
+          "users.alice.vpn.alice, users.bob.vpn.bob have the same ip (10.0.100.2): give each device an address of its own (single sign-on tells devices apart by it)"
+        ]
+        &&
+          errorsOf {
+            users.bob.vpn.bob = {
+              ip = "10.0.100.2";
+              enabled = false;
+            };
+          } == [ ]
+      )
+      "two enabled VPN devices on one address are refused (single sign-on would take one for the other)"
+    )
     (is (
-      errorsOf { wireguardUsers.bob.ip = "10.0.100.2"; } == [
-        "wireguardUsers: alice, bob have the same ip (10.0.100.2): give each user an address of their own (single sign-on tells users apart by it)"
+      errorsOf {
+        users.bob.vpn.alice = baseVars.users.bob.vpn.bob // {
+          ip = "10.0.100.9";
+        };
+      } == [
+        "users: alice, bob each have a VPN device named \"alice\": a device's name is its own (the VPN's peer), give each another"
       ]
-      &&
-        errorsOf {
-          wireguardUsers.bob = {
-            ip = "10.0.100.2";
-            enabled = false;
-          };
-        } == [ ]
-    ) "two enabled VPN users on one address are refused (single sign-on would take one for the other)")
+    ) "a device name two users both use is refused (it's the VPN's peer name)")
 
     # Other settings.
     (is (

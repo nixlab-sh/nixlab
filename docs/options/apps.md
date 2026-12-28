@@ -92,8 +92,11 @@ Apps from nixlab's catalog (docs: App Catalog), each on with apps.&lt;name&gt;.e
 <a id="apps.<name>.timeZone"></a>
 - **`apps.<name>.timeZone`**: Its own time zone, instead of the lab-wide timeZone.
   <br>*null or time zone (Region/City like "Europe/Berlin", or UTC: timedatectl list-timezones lists them)*, default `null`
+<a id="apps.<name>.users"></a>
+- **`apps.<name>.users`**: Which of the lab's users (users.&lt;name&gt;) get an account in it, for an app that makes them (the catalog's Lab-wide column: users). Default: all of them. One left out (or removed) has theirs disabled, never deleted.
+  <br>*null or (list of string)*, default `null`
 <a id="apps.<name>.vpnGroups"></a>
-- **`apps.<name>.vpnGroups`**: With exposure = "vpn": only the users of these VPN groups (wireguardUsers.&lt;name&gt;.group) get in, everyone else gets 403. Default: every VPN user.
+- **`apps.<name>.vpnGroups`**: With exposure = "vpn": only the users of these VPN groups (users.&lt;name&gt;.vpn.&lt;device&gt;.group) get in, everyone else gets 403. Default: every VPN user.
   <br>*null or (list of string)*, default `null`
 <a id="apps.audiobookshelf"></a>
 - **`apps.audiobookshelf`**: audiobookshelf from the catalog: its own settings.

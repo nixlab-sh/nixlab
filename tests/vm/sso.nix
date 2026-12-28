@@ -37,7 +37,7 @@ let
     # bob (tests/labs.nix) in a group allowed only the printer.
     overrides = lib.recursiveUpdate ssoVmOverrides {
       vpn.groups.visitors.allowedNetworks = [ "${printer}/32" ];
-      wireguardUsers.bob.group = "visitors";
+      users.bob.vpn.bob.group = "visitors";
     };
   };
   # On the client's LAN interface (added by the test): bob's group's one

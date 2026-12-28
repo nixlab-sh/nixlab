@@ -25,6 +25,7 @@ let
     coreOn
     coreNodeOf
     theSingleNode
+    devices
     ;
 in
 {
@@ -32,7 +33,7 @@ in
     # Settings, as the modules read them.
     domain = str "domain.";
     upstreamDns = str "upstreamDns.";
-    wireguardUsers = raw "wireguardUsers (unset settings left out).";
+    wireguardUsers = raw "The VPN's devices (users.<name>.vpn), by device name: each device's settings (unset ones left out), its user, and ssoUser (the identity single sign-on gives it: its user's name).";
     gitRepository = str "gitRepository: the repository Argo CD or Flux syncs from.";
     renderedBranch = str "renderedBranch: CI renders the manifests into it.";
     single = bool "profile = \"single\": the whole platform on one machine (docs/single-node.md). Longhorn, MetalLB and Argo CD are off by default, every service is on the node's address.";
@@ -75,7 +76,7 @@ in
       gitRepository
       renderedBranch
       ;
-    wireguardUsers = withoutNulls config.wireguardUsers;
+    wireguardUsers = withoutNulls devices;
     single = config.profile == "single";
     singleNode = if theSingleNode == null then null else withoutNulls theSingleNode;
     kube = config.kubernetes.enable;

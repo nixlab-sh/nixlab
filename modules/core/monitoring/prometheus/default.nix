@@ -58,7 +58,12 @@ in
           enabledCollectors = exporters.node.collectors;
           extraFlags = [ mon.textfileFlag ];
         };
-        systemd.tmpfiles.rules = [ "d ${exporters.node.textfileDirectory} 0755 root root -" ];
+        # lib.mkOrder config.nixlab.order.tmpfiles.services: explicit merge
+        # order (lib/helpers/order.nix) for systemd.tmpfiles.rules, written
+        # from several files.
+        systemd.tmpfiles.rules = lib.mkOrder config.nixlab.order.tmpfiles.services [
+          "d ${exporters.node.textfileDirectory} 0755 root root -"
+        ];
         # node-exporter and the SMART exporter, scraped by the monitoring
         # node only: from its address, or the LAN when it has none (found by
         # mDNS).

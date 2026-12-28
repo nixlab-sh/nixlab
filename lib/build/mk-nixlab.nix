@@ -411,15 +411,17 @@ let
         nixpkgs.overlays = [ inputs.comin.overlays.default ];
       }
       # The explicit merge-order bands (lib/helpers/order.nix), for every
-      # writer of an order-sensitive `lines` option
-      # (networking.firewall.extraInputRules, a systemd service's
-      # preStart): a config option, not the `nixlab` module argument, since
+      # writer of an order-sensitive option (`lines`:
+      # networking.firewall.extraInputRules, a systemd service's preStart;
+      # the list systemd.tmpfiles.rules): a config option, not the `nixlab` module argument, since
       # VM tests give extra nodes theirs only as _module.args, which a
       # module reached through `imports` can't use for a function argument
       # (specialArgsFor below); `config` doesn't have that restriction.
       {
         options.nixlab.order = lib.mkOption {
-          type = lib.types.attrsOf lib.types.int;
+          # The `lines` bands, and the systemd.tmpfiles.rules ones
+          # (tmpfiles.<layer>).
+          type = lib.types.attrsOf (lib.types.either lib.types.int (lib.types.attrsOf lib.types.int));
           internal = true;
           readOnly = true;
           default = nixlabLib.order;

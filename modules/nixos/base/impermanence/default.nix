@@ -179,7 +179,12 @@ in
     # (re)starts: an activation script ordered after it, fixing the mode
     # back up a second time, every switch, not only at boot. Generic, not
     # either app's own module's: both share this one root.
-    systemd.tmpfiles.rules = [ "z /var/lib/private 0700 root root -" ];
+    # lib.mkOrder config.nixlab.order.tmpfiles.base: explicit merge order
+    # (lib/helpers/order.nix) for systemd.tmpfiles.rules, written from
+    # several files.
+    systemd.tmpfiles.rules = lib.mkOrder config.nixlab.order.tmpfiles.base [
+      "z /var/lib/private 0700 root root -"
+    ];
     system.activationScripts."nixlab-dynamicuser-private-perms" = {
       deps = [ "createPersistentStorageDirs" ];
       text = "chmod 0700 /var/lib/private 2>/dev/null || true";

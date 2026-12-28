@@ -33,7 +33,8 @@ let
           layout = "single";
           disks = [ "/dev/sdb" ];
         };
-        users = [ "alice" ];
+        # alice: the lab's user a share names, an account on the NAS.
+        shares.media.users = [ "alice" ];
       };
     };
     extraNixosModules = [

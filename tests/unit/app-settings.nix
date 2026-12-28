@@ -83,7 +83,9 @@ in
           "signups"
           "timeZone"
           "firstAdmin"
+          "users"
         ]
+        && contract.labOnly == [ "users" ]
         && contract.defaults.signups == "closed"
         && contract.entryErrors "x" { labSettings.colour = { }; } != [ ]
         && contract.entryErrors "x" { labSettings.signups.can = [ "open" ]; } != [ ]
@@ -92,7 +94,7 @@ in
           lib.attrNames nixlabDeps.nixlab.catalog.entries
         )
       )
-      "the contract: its four settings, sign-ups closed by default, and every entry's labSettings only those (a signups mapping always has \"closed\")"
+      "the contract: its five settings (users the lab's people, not set here), sign-ups closed by default, and every entry's labSettings only those (a signups mapping always has \"closed\")"
     )
 
     # Natively.

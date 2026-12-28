@@ -12,6 +12,7 @@ This part is for you if you already run a homelab somewhere else and want to mov
    - **Anything else:** describe it as an app of your own ([Apps in Depth](./app-modules.md)).
 4. **Bring the data over,** one app at a time: [Bringing Your Data](./importing-data.md).
 5. **Switch over** your DNS and router settings once each app works on nixlab. Keep the old setup until you're sure; switching back is a DNS change.
+6. **Leaving again** stays possible after that: `nixlab eject` writes your lab out as a NixOS flake without nixlab, with your data where it is and your secrets still encrypted ([Leaving nixlab](./eject.md)).
 
 ## From where
 

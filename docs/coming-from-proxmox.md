@@ -63,6 +63,8 @@ You don't need separate hardware to try this: run nixlab as a VM on the same Pro
 4. Keep the old container or VM stopped, not deleted, until nixlab has backed the app up at least once (`nixlab status` shows it). Rolling back is pointing DNS at the old address again and starting it.
 5. Only then remove the old container/VM.
 
+Leaving nixlab again later, altogether: `nixlab eject` writes your lab out as a NixOS flake without nixlab, your data and secrets where they are ([Leaving nixlab](./eject.md)).
+
 ## What isn't automatic yet
 
 Nothing here reads a container's or VM's data and proposes the catalog match for you - this page is the way, by hand (and, for any compose stack you're running inside an LXC, `nixlab import compose` will do it too, [planned on the roadmap](./roadmap.md#moving-to-nixlab-from-elsewhere), no date set yet). Once matched, its data moves with [`nixlab import data`](./importing-data.md) (a folder, an archive or a restic snapshot of a vzdump backup, as it covers).

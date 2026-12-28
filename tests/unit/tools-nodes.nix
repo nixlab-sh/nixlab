@@ -574,6 +574,10 @@ testLib.withFishLogin [ "tool-remove-node" "tool-remove-masters" "tool-auto-wake
           grep -F "the leak guard isn't on" out
           grep -F 'fix: git config core.hooksPath .githooks (nixlab doctor --fix does it)' out
           grep -F 'nextcloudUser was renamed to ssoUser (v0.34): zed' out
+          # wireguardUsers folded into users (by hand: each person needs an
+          # email and a name): the users block to paste, from what's there.
+          grep -F 'wireguardUsers and nas.users were folded into users.<name>' out
+          grep -F 'vpn."zed" = { group = "family"; ip = "10.0.100.9"; publicKeySecret = "zed_wg_public_key"; };' out
           grep -F 'apps.vaultwarden.nixos was renamed to apps.vaultwarden.native' out
           grep -F 'apps.jellyfin.nixos was renamed to apps.jellyfin.native, and apps.jellyfin sets both' out
           grep -F 'catalog/widget.nix still has native.state, stateMap or noBackup' out

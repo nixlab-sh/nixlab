@@ -158,8 +158,10 @@ in
       caps.native && caps.mfa && caps.passkeys && !caps.adminUi
     ) "Authelia: native (unlike Dex), MFA, passkeys, no admin UI of its own")
     (is (
-      coreSso.providers.authelia.usersSource == "vpn" && coreSso.providers.authelia.standalone
-    ) "Authelia: the VPN's own users, standalone (not the VPN pod's own)")
+      coreSso.providers.authelia.users.provisions
+      && lib.elem "groups" coreSso.providers.authelia.users.carries
+      && coreSso.providers.authelia.standalone
+    ) "Authelia: provisions the lab's users (groups too), standalone (not the VPN pod's own)")
     (is
       (
         coreSso.providers.authelia.forwardAuth {
@@ -199,8 +201,10 @@ in
       "Kanidm: native (like Authelia's), MFA, passkeys, no admin UI of its own (its README: a self-service WebUI, administration is its CLI/API)"
     )
     (is (
-      coreSso.providers.kanidm.usersSource == "vpn" && coreSso.providers.kanidm.standalone
-    ) "Kanidm: the VPN's own users, standalone")
+      coreSso.providers.kanidm.users.provisions
+      && lib.elem "groups" coreSso.providers.kanidm.users.carries
+      && coreSso.providers.kanidm.standalone
+    ) "Kanidm: provisions the lab's users (groups too), standalone")
     (is (coreSso.providers.kanidm.forwardAuth null null == null)
       "Kanidm has no forward-auth endpoint of its own (like Dex's): apps.<name>.auth keeps the generic oauth2-proxy"
     )
@@ -288,26 +292,22 @@ in
         (
           !(refused (
             lib.recursiveUpdate variants.sso {
-              overrides.wireguardUsers.admin = baseVars.wireguardUsers.bob // {
+              overrides.users.bob.vpn.admin = baseVars.users.bob.vpn.bob // {
                 ip = "10.0.100.4";
               };
             }
           ))
         )
-        "a VPN user may be named admin: Nextcloud's accounts from single sign-on are named by a hash (user_oidc's unique-uid), never an existing account"
+        "a VPN device may be named admin (it signs in as its user, bob): Nextcloud's accounts from single sign-on are named by a hash (user_oidc's unique-uid), never an existing account"
       )
       (is
         (
           let
-            # alice's two devices, one identity; bob as himself.
+            # alice's two devices, one identity (hers); bob as himself.
             shared = mkTestLab (
               lib.recursiveUpdate variants.sso {
-                overrides.wireguardUsers = {
-                  alice.ssoUser = "ally";
-                  alice-phone = baseVars.wireguardUsers.bob // {
-                    ip = "10.0.100.5";
-                    ssoUser = "ally";
-                  };
+                overrides.users.alice.vpn.alice-phone = baseVars.users.bob.vpn.bob // {
+                  ip = "10.0.100.5";
                 };
               }
             );
@@ -319,13 +319,13 @@ in
               );
           in
           renders shared
-          && lib.hasInfix ''header_up X-Remote-User "ally"'' (block "alice")
-          && lib.hasInfix ''header_up X-Remote-User-Email "ally@auth.yourdomain.example.com"'' (block "alice")
-          && lib.hasInfix ''header_up X-Remote-User "ally"'' (block "alice_phone")
+          && lib.hasInfix ''header_up X-Remote-User "alice"'' (block "alice")
+          && lib.hasInfix ''header_up X-Remote-User-Email "alice@example.org"'' (block "alice")
+          && lib.hasInfix ''header_up X-Remote-User "alice"'' (block "alice_phone")
           && lib.hasInfix ''header_up X-Remote-User "bob"'' (block "bob")
-          && lib.hasInfix ''header_up X-Remote-User-Email "bob@auth.yourdomain.example.com"'' (block "bob")
+          && lib.hasInfix ''header_up X-Remote-User-Email "bob@example.org"'' (block "bob")
         )
-        "ssoUser: the identity Caddy vouches for (default the VPN user's name); two devices sharing one render, both signing in as it"
+        "the identity Caddy vouches for is the device's user (their name and their own email); two devices of one user render, both signing in as them"
       )
       (is (lib.elem "auth.yourdomain.example.com"
         (object labs.sso "wireguard" "Certificate" "sso-tls").spec.dnsNames
@@ -594,9 +594,9 @@ in
         )
         "with the internal CA, a NixOS image trusts Dex's certificate (its CA joined to a CA bundle, for every unit); with Let's Encrypt, nothing to add"
       )
-      (is (lib.hasInfix ''header_up X-Remote-User-Email "alice@auth.yourdomain.example.com"''
+      (is (lib.hasInfix ''header_up X-Remote-User-Email "alice@example.org"''
         (object lab "wireguard" "ConfigMap" "wireguard-config").data.Caddyfile
-      ) "the email claim is a valid address (Forgejo and Vaultwarden make accounts from it)")
+      ) "the email claim is the user's own address (Forgejo and Vaultwarden make accounts from it)")
     ];
 
   # Catalog single sign-on refused where it can't work: secretEnv, a client

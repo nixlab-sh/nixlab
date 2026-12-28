@@ -1,0 +1,17 @@
+kind: New
+body: |-
+  **`nixlab eject <dir>`: leave nixlab without leaving your machines.** It
+  writes your lab out as a NixOS flake with no nixlab input: one
+  `nixosConfigurations.<node>` per node, built from a copy of the nixlab
+  source your lab runs (`platform/`), every input at your `flake.lock`'s
+  revisions, your files as they are, and a README on deploying with
+  `nixos-rebuild`, where each app's data and restic backups are, opening
+  the secrets with plain `sops`, and what stops working. See
+  [Leaving nixlab](docs/eject.md). Also:
+    - it never decrypts anything, and refuses a secrets file that isn't
+      SOPS-encrypted or a key committed in plain text;
+    - with Kubernetes, the rendered manifests come along as plain YAML;
+    - `--dry-run` says what it would write; a directory that isn't empty
+      is refused;
+    - checked: the ejected machines evaluate, from the copied source alone,
+      to the same systems the lab builds.

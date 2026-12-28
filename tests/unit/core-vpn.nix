@@ -61,24 +61,30 @@ let
   # its own (dave, one address), a disabled one (erin); and a VPN-only
   # native app for the family group only. Without Pi-hole, so VPN clients'
   # DNS is the same on both sides (upstreamDns)...
-  user = ip: group: {
+  device = ip: group: {
     inherit ip group;
     publicKeySecret = "${group}_wg_public_key";
     allowedIPs = "10.0.100.0/24";
     description = "test";
     enabled = true;
   };
+  user = name: devices: {
+    email = "${name}@example.org";
+    displayName = name;
+    vpn = devices;
+  };
   vpnLab = lib.recursiveUpdate variants.no-kubernetes-multi {
     overrides = {
       dns.enable = false;
       vpn.groups.media.allowedNetworks = [ "192.168.1.20/32" ];
-      wireguardUsers = {
-        carol = user "10.0.100.4" "friends";
-        dave = user "10.0.100.5" "media" // {
-          ssoUser = "david";
-        };
-        erin = user "10.0.100.6" "guests" // {
-          enabled = false;
+      users = {
+        carol = user "carol" { carol = device "10.0.100.4" "friends"; };
+        # dave's device, signing in as him.
+        david = user "david" { dave = device "10.0.100.5" "media"; };
+        erin = user "erin" {
+          erin = device "10.0.100.6" "guests" // {
+            enabled = false;
+          };
         };
       };
     };
@@ -320,13 +326,14 @@ in
             };
             allowedIPs = "10.0.100.0/24";
             ssoUser = "bob";
+            email = "bob@example.org";
           }
         )
-        "a user: address, group and its networks, its key's reference, its single sign-on identity (its name)"
+        "a device: address, group and its networks, its key's reference, its single sign-on identity (its user's name) and its user's email"
       )
       (is (
         (lib.findFirst (u: u.name == "dave") null users.users).ssoUser == "david"
-      ) "single sign-on identity: ssoUser, when set")
+      ) "single sign-on identity: the device's user (david's device dave)")
       (is
         (
           users.firewall.admins == [

@@ -116,7 +116,7 @@ Each one has a route of its own, no `kubectl port-forward` needed:
 
 Longhorn, Prometheus and Alertmanager have no login of their own, and Longhorn's UI can delete volumes and backups, Alertmanager's silence alerts. So:
 
-- **With single sign-on** (`sso.enable`, with Traefik), they're on `lan` behind nixlab's login: the first visit sends you to the identity provider, which signs in the `admin` group's VPN users - automatically over the VPN with Dex, or with your password and second factor with Authelia (the default; connect to the VPN first either way; the session then works from your LAN too, for a week). Anyone else gets no further than the login, signed in or not. An identity (`ssoUser`) an admin shares with a device outside the admin group is left out, with a warning naming them: give admin devices an `ssoUser` of their own.
+- **With single sign-on** (`sso.enable`, with Traefik), they're on `lan` behind nixlab's login: the first visit sends you to the identity provider, which lets in the lab's admins (`users.<name>.admin`, [People](./people.md)) - automatically over the VPN with Dex, or with your password and second factor with Authelia (the default; with Dex connect to the VPN first; the session then works from your LAN too, for a week). Anyone else gets no further than the login, signed in or not. With no admin at all, a warning says so.
 - **Without it**, they're only for the `admin` group, over the VPN (`exposure = "vpn"`, `vpnGroups = [ "admin" ]`); without the VPN, they have no route.
 - **Never public without the login**: `exposure = "public"` for one of them is refused unless it's behind the login (`login = true`, which needs `sso.enable`).
 

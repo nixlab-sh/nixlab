@@ -28,6 +28,12 @@ let
   here = nas.enable && ((nixlab.nodes.byRef vars nas.node).hostname or null) == hostname;
   pool = nas.pool.name;
   inherit (nas) shares;
+  # Its accounts: the lab's users (users.<name>) a share names. One no share
+  # names any more (or removed from users) loses their account here: their
+  # files stay (the nas group's), and their Samba login is refused.
+  nasUsers = lib.unique (
+    lib.sort lib.lessThan (lib.concatMap (s: s.users ++ s.readOnlyUsers) (lib.attrValues shares))
+  );
   path = name: "/${pool}/${name}";
   # Native apps whose data is here, and the nodes that may mount it (any
   # node: the app can move).
@@ -136,10 +142,10 @@ in
       '';
     };
 
-    # One account per person (no login, no home): their password is
-    # nas_password_<name> in SOPS, set for Samba at start.
+    # One account per person a share names (no login, no home): their
+    # password is nas_password_<name> in SOPS, set for Samba at start.
     users.groups.nas.gid = nasGid;
-    users.users = lib.genAttrs nas.users (_: {
+    users.users = lib.genAttrs nasUsers (_: {
       isSystemUser = true;
       group = "nas";
     });
@@ -149,14 +155,14 @@ in
         lib.nameValuePair "nas_password_${u}" {
           restartUnits = [ "nixlab-nas-users.service" ];
         }
-      ) nas.users
+      ) nasUsers
     );
     systemd.services.nixlab-nas-users = {
       description = "Set the NAS users' Samba passwords";
       wantedBy = [ "multi-user.target" ];
       after = [ "samba-smbd.service" ];
       requires = [ "samba-smbd.service" ];
-      restartTriggers = [ (toString nas.users) ];
+      restartTriggers = [ (toString nasUsers) ];
       path = [ config.services.samba.package ];
       serviceConfig = {
         Type = "oneshot";
@@ -165,7 +171,7 @@ in
       script = lib.concatMapStrings (u: ''
         pw=$(cat ${config.sops.secrets."nas_password_${u}".path})
         printf '%s\n%s\n' "$pw" "$pw" | smbpasswd -s -a ${u} >/dev/null
-      '') nas.users;
+      '') nasUsers;
     };
 
     services.samba = {

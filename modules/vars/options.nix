@@ -21,7 +21,7 @@
 }:
 
 let
-  inherit (nixlab) net names;
+  inherit (nixlab) net;
   nodesLib = nixlab.nodes;
 
   single = config.profile == "single";
@@ -288,7 +288,7 @@ in
             type = types.nullOr (types.listOf types.str);
             default = null;
             example = [ "family" ];
-            description = "With exposure = \"vpn\": only the users of these VPN groups (wireguardUsers.<name>.group) get in, everyone else gets 403. Default: every VPN user.";
+            description = "With exposure = \"vpn\": only the users of these VPN groups (users.<name>.vpn.<device>.group) get in, everyone else gets 403. Default: every VPN user.";
           };
           auth = mkOption {
             type = types.bool;
@@ -437,53 +437,9 @@ in
     };
     # vpn.enable, vpn.node, vpn.address, vpn.subnet and vpn.groups: the
     # VPN's own settings, declared in modules/core/vpn/options.nix (a
-    # module of the top-level evaluation), not here.
-    wireguardUsers = mkOption {
-      type = types.attrsOf (
-        # Only these settings: a misspelled one (enable for enabled) is a
-        # mistake, not a user silently left out of the VPN.
-        types.submodule {
-          options = {
-            ip = mkOption {
-              type = types.str;
-              description = "The user's VPN address: .2 to .254 of vpn.subnet (the server is .1), one per user.";
-            };
-            group = mkOption {
-              type = types.nullOr types.str;
-              default = null;
-              description = "The user's VPN group: admin, family, friends, guests, or one of vpn.groups. Needed to connect.";
-            };
-            enabled = enable "Let the user connect." false;
-            publicKeySecret = mkOption {
-              type = types.nullOr types.str;
-              default = null;
-              example = "alice_wg_public_key";
-              description = "The SOPS secret with the user's WireGuard public key (nixlab add-wg-user makes it). Needed to connect.";
-            };
-            allowedIPs = mkOption {
-              type = types.nullOr types.str;
-              default = null;
-              example = "10.0.100.0/24, 192.168.1.250/32";
-              description = "What the user's client routes through the VPN (its config's AllowedIPs; docs: WireGuard, Choosing AllowedIPs).";
-            };
-            description = mkOption {
-              type = types.nullOr types.str;
-              default = null;
-              description = "A note on who this is.";
-            };
-            ssoUser = mkOption {
-              type = types.nullOr (
-                checkedStr "login name (lowercase letters, digits, '.', '_' and '-', starting with a letter or digit)" names.isLogin
-              );
-              default = null;
-              description = "The identity single sign-on gives them (default: their name): several devices of one person share it.";
-            };
-          };
-        }
-      );
-      default = { };
-      description = "VPN users, by name (docs: WireGuard).";
-    };
+    # module of the top-level evaluation), not here. The VPN's devices are
+    # their people's (users.<name>.vpn): declared with the users,
+    # modules/users/ (their contract: lib/catalog/users.nix).
 
     lan = section "Your home network." {
       subnet = str "The LAN, e.g. for the VPN's \"family\" group." "192.168.1.0/24";
@@ -679,11 +635,6 @@ in
           description = "Its disks (erased), by /dev/disk/by-id/.";
         };
       };
-      users = mkOption {
-        type = types.listOf types.str;
-        default = [ ];
-        description = "Who may use the shares: lowercase letters, digits and - (not root).";
-      };
       shares = mkOption {
         type = types.attrsOf (
           types.submodule {
@@ -691,12 +642,12 @@ in
               users = mkOption {
                 type = types.listOf types.str;
                 default = [ ];
-                description = "Of nas.users, who may read and write it.";
+                description = "Of the lab's users (users.<name>), who may read and write it: each gets an account on the NAS, its password nas_password_<name> among your secrets.";
               };
               readOnlyUsers = mkOption {
                 type = types.listOf types.str;
                 default = [ ];
-                description = "Of nas.users, who may only read it.";
+                description = "Of the lab's users (users.<name>), who may only read it.";
               };
               nfs = enable "Also export it over NFS: every machine on your LAN gets read and write access, without a password." false;
             };

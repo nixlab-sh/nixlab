@@ -1,6 +1,6 @@
 # Machines and access
 
-Who you are on the nodes, which machines make up the lab, and how they're kept up to date. All of these go in `vars.nix`.
+Who you are on the nodes, the lab's people, which machines make up the lab, and how they're kept up to date. All of these go in `vars.nix`.
 
 <!-- Generated from modules/vars/options.nix (nix build .#options-doc): don't edit by hand. -->
 
@@ -16,6 +16,46 @@ Who you are on the nodes, which machines make up the lab, and how they're kept u
 <a id="profile"></a>
 - **`profile`**: "cluster" (several machines) or "single" (everything on one machine: no Longhorn, MetalLB or Argo CD by default).
   <br>*one of "cluster", "single"*, default `"cluster"`
+
+<a id="users"></a>
+## `users`
+
+The lab's people, by name (lowercase letters, digits and -): single sign-on makes their accounts, apps without it get one each where their entry maps it, and the VPN's devices and the NAS's shares name them. Passwords are never here: each is generated into your secrets. Removing a user disables their accounts, never deletes them. Docs: People. More in the [guide](../people.md).
+
+<a id="users.<name>.admin"></a>
+- **`users.<name>.admin`**: An admin: in the admins group single sign-on gives apps, let in by the login in front of the web UIs, and an admin in the apps that make accounts (docs/people.md).
+  <br>*boolean*, default `false`
+<a id="users.<name>.displayName"></a>
+- **`users.<name>.displayName`**: Their name, as apps show it.
+  <br>*string*
+<a id="users.<name>.email"></a>
+- **`users.<name>.email`**: Their email: what single sign-on gives apps (the email claim), and their account's in the apps that make one.
+  <br>*string*
+<a id="users.<name>.groups"></a>
+- **`users.<name>.groups`**: Their groups, as single sign-on gives them to apps (the groups claim), for the providers that pass groups on (docs/people.md).
+  <br>*list of string*, default `[ ]`
+<a id="users.<name>.vpn"></a>
+- **`users.<name>.vpn`**: Their VPN devices (WireGuard peers), by name: each name is the device's own, unique across users (nixlab add-wg-user &lt;device&gt; --user &lt;name&gt; adds one). Docs: WireGuard.
+  <br>*attribute set of (submodule)*, default `{ }`
+<a id="users.<name>.vpn.<name>.allowedIPs"></a>
+- **`users.<name>.vpn.<name>.allowedIPs`**: What the device's client routes through the VPN (its config's AllowedIPs; docs: WireGuard, Choosing AllowedIPs).
+  <br>*null or string*, default `null`
+<a id="users.<name>.vpn.<name>.description"></a>
+- **`users.<name>.vpn.<name>.description`**: A note on the device.
+  <br>*null or string*, default `null`
+<a id="users.<name>.vpn.<name>.enabled"></a>
+- **`users.<name>.vpn.<name>.enabled`**: Let the device connect.
+  <br>*boolean*, default `false`
+<a id="users.<name>.vpn.<name>.group"></a>
+- **`users.<name>.vpn.<name>.group`**: The device's VPN group: admin, family, friends, guests, or one of vpn.groups. Needed to connect.
+  <br>*null or string*, default `null`
+<a id="users.<name>.vpn.<name>.ip"></a>
+- **`users.<name>.vpn.<name>.ip`**: The device's VPN address: .2 to .254 of vpn.subnet (the server is .1), one per device.
+  <br>*string*
+<a id="users.<name>.vpn.<name>.publicKeySecret"></a>
+- **`users.<name>.vpn.<name>.publicKeySecret`**: The SOPS secret with the device's WireGuard public key (nixlab add-wg-user makes it). Needed to connect.
+  <br>*null or string*, default `null`
+
 
 <a id="nodes"></a>
 ## `nodes`

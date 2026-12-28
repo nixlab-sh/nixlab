@@ -37,7 +37,8 @@ To check what an app change will deploy before pushing: `nixlab render` (one dir
 |---|---|---|
 | add a ready-made app | `apps.<name>.enable = true;` in `vars.nix` | [App Catalog](./catalog.md) |
 | add your own app | `nixlab new-app <name> <image> <port>` | [Adding Apps](./adding-charts.md) |
-| add a VPN user | `nixlab add-wg-user <name>` | [VPN Users](./wireguard.md) |
+| add a person | `users.<name>` in `vars.nix` | [People](./people.md) |
+| add a VPN device | `nixlab add-wg-user <device> --user <name>` | [VPN Users](./wireguard.md) |
 | add a machine | `nixlab add-node <name> root@<ip>` | [Adding Nodes](./adding-nodes.md) |
 | replace a dead machine | `nixlab replace-node <old> <new> root@<ip>` | [Adding Nodes](./adding-nodes.md#replacing-a-node-with-another-machine) |
 | take a machine out | `nixlab remove-node <machine>` | [Adding Nodes](./adding-nodes.md#removing-a-node) |
