@@ -260,6 +260,22 @@ nixlab ships an [Agent Skill](https://github.com/nixlab-sh/nixlab/tree/main/skil
 
 It still asks before anything destructive - installing a node, restoring a backup, rekeying, touching secrets - the same as a human working through this page would.
 
+### The MCP server
+
+`nixlab mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server for your lab: your agent reads the lab's state through structured tools instead of running commands and reading their output. Its tools wrap the read-only commands' `--json` (`status`, `apps`, `doctor`, `secrets_list`, `update_list`), an app's or a node's recent `logs`, and `docs` (this documentation, for the nixlab version your lab runs, offline). It's read-only: nothing it does changes your lab, and every result goes through the same redaction and leak guard as `nixlab doctor --report`: a secret's value never comes back, and a result that still looks like it holds one is refused whole.
+
+In Claude Code, from your lab's repo (with `nixlab` on your `PATH`: `nix develop` or direnv):
+
+```sh
+claude mcp add nixlab -- nixlab mcp
+```
+
+Without `nixlab` on your `PATH`, `claude mcp add nixlab -- nix run . -- mcp` does the same. Any other MCP client runs it over stdio, started in your lab's repo:
+
+```json
+{ "mcpServers": { "nixlab": { "command": "nix", "args": ["run", ".", "--", "mcp"], "cwd": "/path/to/your/lab" } } }
+```
+
 ## What's next
 
 - **[Day to Day](./everyday.md):** checking on the lab, deploying changes, the common tasks.

@@ -486,6 +486,12 @@ let
         details = "One change at a time, each checked; what the weekly CI job runs. One update per app: update:<kind>/<app> (its chart within the major version, its images' digests), version:<kind>/<app> (its images' newer tags, its releases), major:<kind>/<app> (new major versions); a pin no app owns gets its own (input:<name>, chart:<name>, image:<ref>, ...). list: the ones with an update, as an array (id, key, title, automerge); --json: the same, as one object (version 1, field updates) instead. apply <id>: one of them.";
       }
       {
+        name = "mcp";
+        usage = "nixlab mcp";
+        about = "Your lab's state for a coding agent, as an MCP server";
+        details = "A Model Context Protocol server on stdin/stdout, run by the agent from your homelab repository (Claude Code: claude mcp add nixlab -- nixlab mcp). Read-only tools over the commands' --json: status, apps (status --offline), doctor, secrets_list (names and state, never a value), update_list, logs, and docs (nixlab's docs for the version your lab runs). Changes nothing. Every result goes through doctor --report's redaction and leak guard, and is refused whole if anything in it still looks like a secret.";
+      }
+      {
         name = "fix";
         usage = "nixlab fix";
         about = "Write again what follows from your pins, and format";
@@ -561,6 +567,16 @@ else
       import = import ./data/import.nix args;
       upgrade = import ./ops/upgrade.nix args;
       routes = import ./ops/routes.nix args;
+      mcp = import ./ops/mcp.nix (
+        args
+        // {
+          statusTool = tools.status;
+          doctorTool = tools.doctor;
+          secretsTool = tools.secrets;
+          updateTool = tools.update;
+          logsTool = tools.logs;
+        }
+      );
       eject = import ./ops/eject.nix args;
       doctor = import ./ops/doctor.nix (
         args

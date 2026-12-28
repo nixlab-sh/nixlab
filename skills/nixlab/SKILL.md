@@ -25,6 +25,9 @@ each with an id, a severity, a fix hint, and whether `--fix` clears it),
 `nixlab secrets list --json` (names and state, never values), `nixlab
 update list --json`. Each prints one object with a top-level `version` and
 nothing else on stdout.
+With an MCP client, `nixlab mcp` (run from the lab's repo) serves the same
+as read-only tools (status, apps, doctor, secrets_list, update_list, logs,
+docs), every result redacted: <https://nixlab.sh/docs/getting-started.md>.
 
 ## Recipes
 
