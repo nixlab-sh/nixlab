@@ -11,6 +11,7 @@
     {
       lib,
       config,
+      options,
       nixlab,
       ...
     }:
@@ -150,6 +151,10 @@
           else
             null;
 
+        # (Not in the settings-only evaluation, for the docs: it has no
+        # checks.)
+      }
+      // lib.optionalAttrs (options ? assertions) {
         assertions = lib.optionals ext.enable (
           [
             {
