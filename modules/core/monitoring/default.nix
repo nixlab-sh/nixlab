@@ -4,7 +4,7 @@
 # is decided here, once, from the evaluated settings; each runtime only says
 # how its Prometheus and Alertmanager run:
 #   kubernetes.nix  the monitoring namespace's charts
-#                   (modules/k8s/platform/core/monitoring.nix): the light
+#                   (./app.nix): the light
 #                   flavor's prometheus chart or kube-prometheus-stack,
 #                   node-exporter as a DaemonSet
 #   native.nix      Prometheus and Alertmanager on monitoring.node,
@@ -69,12 +69,21 @@ rec {
     kubernetes = import ./kubernetes.nix { inherit lib; };
     native = import ./native.nix { inherit lib; };
   };
-  # The native Prometheus/Alertmanager/node-exporter module (vars.nix
-  # kubernetes.enable = false): one line for modules/nixos/base/node.nix,
-  # no provider listing of its own to keep in sync (monitoring has only
-  # the one native implementation; unlike core/dns's providers, it isn't
-  # selectable).
-  nixosModules = [ ./prometheus ];
+  # The whole monitoring aspect as modules of nixlab's top-level
+  # evaluation (modules/top-level.nix; docs/architecture-direction.md, step
+  # F): its settings (options.nix: nixlab.modules.vars.monitoring), the
+  # native Prometheus/Alertmanager/node-exporter module (./prometheus:
+  # nixlab.modules.nixos.monitoring; the one native implementation, not
+  # selectable, so no provider listing of its own) and the charts on
+  # Kubernetes (app.nix: nixlab.modules.nixidy.monitoring). Nothing else
+  # imports these files: node.nix, nixidy.nix and modules/vars/options.nix
+  # each import their class's collected modules, whichever features they
+  # come from.
+  topLevelModules = [
+    ./options.nix
+    ./prometheus
+    ./app.nix
+  ];
   interface = [
     "name"
     "runtime"
