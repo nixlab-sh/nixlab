@@ -52,10 +52,17 @@
       refused = lib.concatLists (
         lib.mapAttrsToList (
           _: c:
-          map (u: {
-            assertion = false;
-            message = "${u.setting}: needs ${c.title} (${c.what}), which only nixlab's own cluster has, and the apps run on yours (kubernetes.external.enable): ${u.fix}";
-          }) (c.uses config)
+          map
+            (u: {
+              assertion = false;
+              message = "${u.setting}: needs ${c.title} (${c.what}), which only nixlab's own cluster has, and the apps run on yours (kubernetes.external.enable): ${u.fix}";
+            })
+            (
+              c.uses {
+                settings = config;
+                inherit (nixlab) core;
+              }
+            )
         ) (lib.filterAttrs (_: c: c.own) capabilities)
       );
     in

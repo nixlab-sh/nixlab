@@ -11,7 +11,8 @@
 #               refused. false: any conformant cluster gives it, once
 #               `setting` says how
 #   setting     own = false: the setting that provides it on your cluster
-#   uses        settings -> [ { setting; fix; } ]: what in vars.nix needs
+#   uses        { settings; core; } -> [ { setting; fix; } ]: what in
+#               vars.nix (settings; core: nixlab.core) needs
 #               it (own = true: each one refused, with its fix). Needs only
 #               the render knows (an app's exposure, its Secrets) are
 #               checked there, naming the capability the same way
@@ -83,30 +84,32 @@ in
     what = "nixlab's identity provider (Authelia, Dex, Kanidm) and the apps' OIDC clients";
     own = true;
     uses =
-      s:
-      off (turnedOn s [ "sso" ])
-      ++ with' "leave it out (your apps' own logins)" (appsWith s "sso" (a: (a.sso or null) == true));
+      { settings, ... }:
+      off (turnedOn settings [ "sso" ])
+      ++ with' "leave it out (your apps' own logins)" (
+        appsWith settings "sso" (a: (a.sso or null) == true)
+      );
   };
   dns = {
     title = "DNS";
     what = "nixlab's DNS server (Pi-hole, AdGuard Home, Blocky, Technitium) and its records";
     own = true;
-    uses = s: off (turnedOn s [ "dns" ]);
+    uses = { settings, ... }: off (turnedOn settings [ "dns" ]);
   };
   vpn = {
     title = "VPN";
     what = "nixlab's WireGuard, and exposure = \"vpn\"";
     own = true;
-    uses = s: off (turnedOn s [ "vpn" ]);
+    uses = { settings, ... }: off (turnedOn settings [ "vpn" ]);
   };
   certificates = {
     title = "Certificates";
     what = "nixlab's cert-manager and its issuers, Cloudflare's records and DDNS; your gateway's TLS is yours";
     own = true;
     uses =
-      s:
+      { settings, ... }:
       off (
-        turnedOn s [
+        turnedOn settings [
           "certManager"
           "cloudflare"
         ]
@@ -117,16 +120,16 @@ in
     what = "Traefik or Cilium's gateway, with the login in front of apps (auth), the edge proxy and the tunnel";
     own = true;
     uses =
-      s:
+      { settings, ... }:
       off (
-        turnedOn s [
+        turnedOn settings [
           "ingress"
           "edge"
           "tunnel"
         ]
       )
       ++ with' "leave it out (your gateway's own authentication)" (
-        appsWith s "auth" (a: a.auth or false)
+        appsWith settings "auth" (a: a.auth or false)
       );
   };
   layers = {
@@ -134,15 +137,16 @@ in
     what = "what nixlab installs cluster-wide on its own cluster: its GitOps controller, MetalLB, Longhorn, Cilium";
     own = true;
     uses =
-      s:
+      { settings, core }:
       off (
-        turnedOn s [
+        turnedOn settings [
           "gitops"
           "metallb"
           "storage"
         ]
       )
-      ++ lib.optional (s.network.stack != "flannel") {
+      # (A stack that isn't k3s' own: core.network's core tier.)
+      ++ lib.optional (core.network.stacks.${settings.network.stack}.tier != "core") {
         setting = "network.stack";
         fix = "leave it out (your cluster's network is its own)";
       };
@@ -152,9 +156,9 @@ in
     what = "nixlab's Prometheus, Alertmanager, Grafana and the status page";
     own = true;
     uses =
-      s:
+      { settings, ... }:
       off (
-        turnedOn s [
+        turnedOn settings [
           "monitoring"
           "statusPage"
         ]
@@ -165,9 +169,9 @@ in
     what = "Longhorn's backups and per-app backups (VolSync, the snapshot controller, the master's maintenance), and with them the runtime switch's handover";
     own = true;
     uses =
-      s:
+      { settings, ... }:
       off (
-        turnedOn s [
+        turnedOn settings [
           "backups"
           "backups.apps"
         ]
@@ -178,27 +182,27 @@ in
     what = "nixlab's nodes: native apps, NixOS images, the NAS, the UPS, Tailscale";
     own = true;
     uses =
-      s:
-      lib.optional (s.nodes != { }) {
+      { settings, ... }:
+      lib.optional (settings.nodes != { }) {
         setting = "nodes";
         fix = "leave them out: nixlab doesn't install or manage your cluster's machines";
       }
-      ++ lib.optional (!s.kubernetes.runsApps) {
+      ++ lib.optional (!settings.kubernetes.runsApps) {
         setting = "kubernetes.runsApps";
         fix = "leave it out";
       }
       ++ off (
-        turnedOn s [
+        turnedOn settings [
           "nas"
           "ups"
           "tailscale"
         ]
       )
       ++ with' "leave it out (every app runs on your cluster)" (
-        appsWith s "runtime" (a: (a.runtime or null) == "native")
+        appsWith settings "runtime" (a: (a.runtime or null) == "native")
       )
       ++ with' "leave it out (an app without a Kubernetes side of its own can't run on your cluster)" (
-        appsWith s "nixosImage" (a: a.nixosImage or false)
+        appsWith settings "nixosImage" (a: a.nixosImage or false)
       );
   };
 }
