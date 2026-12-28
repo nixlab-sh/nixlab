@@ -45,16 +45,6 @@ Working from a backup, instead of stopping the live container or VM, is often ea
 
 Same as [Coming From Docker Compose: Proxy and DNS](./coming-from-docker-compose.md#proxy-and-dns): once an app is on nixlab, it gets its route, certificate and DNS record by itself. Delete the matching entry from your Proxmox-side reverse proxy and any hand-added DNS record once the app works on nixlab.
 
-## Running nixlab itself as a Proxmox VM during the move
-
-You don't need separate hardware to try this: run nixlab as a VM on the same Proxmox box, alongside your existing LXCs and VMs, until you've moved everything over. Proxmox boots UEFI, which nixlab needs - turn on **OVMF (UEFI)** as the VM's BIOS (not the default SeaBIOS) when creating it, per [Before you install](./getting-started.md#before-you-install), and give it its own virtual disk, since that's the one nixlab erases. Once it's up, [On a hypervisor](./how-it-works.md#on-a-hypervisor) covers the rest - turning on the guest agent so Proxmox can shut it down cleanly, and that this is a fine way to run nixlab long term, not just during the move.
-
-**Sizing the VM:** starting points, not hard limits - give it more once your apps are running. Without Kubernetes, nixlab's own VM test (`tests/vm/no-kubernetes.nix`) runs a full single machine (Caddy, Pi-hole, the VPN, monitoring and a native app) on 2 vCPUs and 2 GB of RAM. With Kubernetes on one machine, the platform alone measures about 1.3 GB of RAM in nixlab's single-node VM test ([One Machine](./single-node.md)) - 4 GB is comfortable, 8 GB is plenty once apps are added; nixlab's own catalog VM tests (e.g. `tests/vm/catalog-vaultwarden.nix`) run that case on 4 vCPUs, 4 GB of RAM and an 8 GB disk. Either way, give it its own virtual disk sized for your apps' data, not just the OS.
-
-**Keep your LXCs, put nixlab in front of them:** the nixlab VM can serve what still runs in your other containers and VMs too, with its certificates, DNS names, exposure levels and login, through routes (`routes.<name> = { address = "<the LXC's address>"; port = <its port>; }` in `vars.nix`), and the apps move over one at a time: see [Keep your Docker box, put nixlab in front of it](./coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it), which works the same for an LXC.
-
-**Backups:** PBS backs up the whole VM; nixlab's own per-app backups back up each app's data separately, to restic/S3 - see [Backups & Restore](./backups.md).
-
 ## Cut-over and rollback
 
 1. Bring the app up on nixlab at its own address while the Proxmox container/VM keeps answering its old one - nothing points at nixlab yet.
@@ -63,7 +53,29 @@ You don't need separate hardware to try this: run nixlab as a VM on the same Pro
 4. Keep the old container or VM stopped, not deleted, until nixlab has backed the app up at least once (`nixlab status` shows it). Rolling back is pointing DNS at the old address again and starting it.
 5. Only then remove the old container/VM.
 
-Leaving nixlab again later, altogether: `nixlab eject` writes your lab out as a NixOS flake without nixlab, your data and secrets where they are ([Leaving nixlab](./eject.md)).
+## Adopt step by step
+
+You don't have to move everything at once, or onto separate hardware.
+
+**Try it first:** `sh nixlab.sh try` runs a whole demo lab on your computer, and `sh nixlab.sh try --keep <folder>` then turns it into your real lab, with your apps and keys of your own ([Try it](./try.md#keeping-it)).
+
+### Running nixlab itself as a Proxmox VM during the move
+
+You don't need separate hardware to try this: run nixlab as a VM on the same Proxmox box, alongside your existing LXCs and VMs, until you've moved everything over. Proxmox boots UEFI, which nixlab needs - turn on **OVMF (UEFI)** as the VM's BIOS (not the default SeaBIOS) when creating it, per [Before you install](./getting-started.md#before-you-install), and give it its own virtual disk, since that's the one nixlab erases. Once it's up, [On a hypervisor](./how-it-works.md#on-a-hypervisor) covers the rest - turning on the guest agent so Proxmox can shut it down cleanly, and that this is a fine way to run nixlab long term, not just during the move.
+
+**Sizing the VM:** starting points, not hard limits - give it more once your apps are running. Without Kubernetes, nixlab's own VM test (`tests/vm/no-kubernetes.nix`) runs a full single machine (Caddy, Pi-hole, the VPN, monitoring and a native app) on 2 vCPUs and 2 GB of RAM. With Kubernetes on one machine, the platform alone measures about 1.3 GB of RAM in nixlab's single-node VM test ([One Machine](./single-node.md)) - 4 GB is comfortable, 8 GB is plenty once apps are added; nixlab's own catalog VM tests (e.g. `tests/vm/catalog-vaultwarden.nix`) run that case on 4 vCPUs, 4 GB of RAM and an 8 GB disk. Either way, give it its own virtual disk sized for your apps' data, not just the OS.
+
+**Backups:** PBS backs up the whole VM; nixlab's own per-app backups back up each app's data separately, to restic/S3 - see [Backups & Restore](./backups.md).
+
+### Keep your LXCs, put nixlab in front of them
+
+A route (`routes.<name> = { address = "<the LXC's address>"; port = <its port>; };` in `vars.nix`) makes nixlab's gateway serve something that still runs in another LXC or VM, with its certificates, DNS names, exposure levels and login, like an app - the setting and its fields are [Coming From Docker Compose: Keep your Docker box, put nixlab in front of it](./coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it), which works the same for an LXC.
+
+When an app's ready to move, delete its route and turn its app on ([Map each app](#map-each-app) above), then copy its data over ([Move the data](#move-the-data) above). nixlab refuses a route and an app with the same name, so the name can't point at both. Keep the old container or VM stopped, not deleted, until nixlab has backed the app up ([above](#cut-over-and-rollback)); rolling back is the route again.
+
+### Leaving again
+
+If nixlab turns out not to be for you after all, `nixlab eject` writes your lab out as a NixOS flake without nixlab: the same machines, your data where it is, your secrets still encrypted ([Leaving nixlab](./eject.md)). Apps you haven't moved yet never left Proxmox.
 
 ## What isn't automatic yet
 

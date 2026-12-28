@@ -104,14 +104,15 @@ in
     ./isolation.nix
   ]
   # Every platform/core/ feature (longhorn, metallb, secrets, edge,
-  # backups, app-backups, monitoring, the UIs, ...), lexically sorted - no
+  # backups, app-backups, the UIs, ...), lexically sorted - no
   # hand list to keep in sync with platform/core/ (nixlab.modulesIn, the
   # same pattern as the provider folders below).
   ++ nixlab.modulesIn ./platform/core
   # (DNS's nixidy modules - its providers', ExternalDNS, Cloudflare DDNS -,
   # single sign-on's standalone providers', the gateway's dispatcher, the
-  # GitOps engines' controllers, the network stacks' apps and the VPN's
-  # pod aren't here at all: all are on nixlab's top-level evaluation,
+  # GitOps engines' controllers, the network stacks' apps, the VPN's pod
+  # and monitoring's charts aren't here at all: all are on nixlab's
+  # top-level evaluation,
   # whose nixidy modules the render gets alongside this one -
   # lib/build/mk-nixlab.nix, docs/architecture-direction.md step F.)
   ++ [

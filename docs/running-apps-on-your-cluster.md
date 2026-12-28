@@ -37,7 +37,7 @@ In `vars.nix`, `kubernetes.external` describes your cluster, and `nodes` stays e
 }
 ```
 
-Each gateway can also say where its pods run (`podNamespace`, when they aren't in the Gateway's own namespace, as with Envoy Gateway): each app's NetworkPolicy lets them in. All settings: [Settings](./options/README.md), `kubernetes.external`.
+Each gateway can also say where its pods run (`podNamespace`, when they aren't in the Gateway's own namespace, as with Envoy Gateway): each app's NetworkPolicy lets them in. All settings: [Settings Reference](./options/platform.md), `kubernetes.external`.
 
 ## How it reaches your cluster
 

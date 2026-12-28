@@ -62,7 +62,17 @@ Same as [Coming From Docker Compose: Proxy and DNS](./coming-from-docker-compose
 4. Keep the Synology container stopped, not removed, and keep your Hyper Backup/snapshot, until nixlab has backed the app up at least once (`nixlab status` shows it). Rolling back is pointing DNS at the Synology's address again and starting the container.
 5. Only then remove the project/container and its data folder on the Synology. The NAS itself can keep running shared folders for as long as you want - moving the apps off it doesn't require retiring it, see [above](#shared-folders-as-nas-mounts).
 
-Leaving nixlab again later, altogether: `nixlab eject` writes your lab out as a NixOS flake without nixlab, your data and secrets where they are ([Leaving nixlab](./eject.md)).
+## Adopt step by step
+
+You don't have to move everything at once. nixlab's gateway can sit in front of the Synology you already have, and apps move over one at a time, each when you're ready.
+
+**Try it first:** `sh nixlab.sh try` runs a whole demo lab on your computer, and `sh nixlab.sh try --keep <folder>` then turns it into your real lab, with your apps and keys of your own ([Try it](./try.md#keeping-it)).
+
+A route (`routes.<name>` in `vars.nix`) puts nixlab's gateway in front of a container still running on the Synology, at `https://<name>.<domain>`, with the same certificate, DNS record, exposure and login as an app - the setting and its fields are [Coming From Docker Compose: Keep your Docker box, put nixlab in front of it](./coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it); it works the same whichever box answers behind it. DSM's own web UI only speaks HTTPS, the `scheme = "https"` case there - natively only, for now; Kubernetes refuses it.
+
+When a container's ready to move, delete its route and turn its app on ([Map each app](#map-each-app) above), then copy its data over ([Move the data](#move-the-data) above). nixlab refuses a route and an app with the same name, so the name can't point at both. Keep the Synology container stopped, not removed, until nixlab has backed the app up ([Cut-over and rollback](#cut-over-and-rollback) above); rolling back is the route again.
+
+**Leaving again:** if nixlab turns out not to be for you after all, `nixlab eject` writes your lab out as a NixOS flake without nixlab: the same machines, your data where it is, your secrets still encrypted ([Leaving nixlab](./eject.md)). Apps you haven't moved yet never left the Synology.
 
 ## What isn't automatic yet
 

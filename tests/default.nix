@@ -96,17 +96,25 @@ let
   # building it); the default master and worker build completely (host-*,
   # so the default lab has no eval- check). (A lab without machines - its
   # apps on your own cluster, kubernetes.external - has no master.)
-  evals = lib.mapAttrs' (
-    name: lab:
-    lib.nameValuePair "eval-${name}"
-      # Evaluation only: without its string context, the derivation path doesn't
-      # make this check depend on (and so build) the whole system.
+  evals =
+    lib.mapAttrs'
       (
-        pkgs.writeText "eval-${name}" (
-          builtins.unsafeDiscardStringContext (master lab).system.build.toplevel.drvPath
-        )
+        name: lab:
+        lib.nameValuePair "eval-${name}"
+          # Evaluation only: without its string context, the derivation path doesn't
+          # make this check depend on (and so build) the whole system.
+          (
+            pkgs.writeText "eval-${name}" (
+              builtins.unsafeDiscardStringContext (master lab).system.build.toplevel.drvPath
+            )
+          )
       )
-  ) (lib.filterAttrs (_: lab: lab.nixosConfigurations != { }) (removeAttrs labs [ "default" ]));
+      (
+        # (By its settings, not its lab: check names never build one.)
+        lib.filterAttrs (name: _: (testLabs.testLabArgs testLabs.variants.${name}).vars.nodes != { }) (
+          removeAttrs labs [ "default" ]
+        )
+      );
   hosts = {
     host-master = labs.default.nixosConfigurations.tmaster.config.system.build.toplevel;
     host-worker = labs.default.nixosConfigurations.tworker.config.system.build.toplevel;
