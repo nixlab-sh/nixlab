@@ -311,9 +311,9 @@ let
       }
       {
         name = "doctor";
-        usage = "nixlab doctor [--fix] [--no-commit] [--report [--out <file>]]";
+        usage = "nixlab doctor [--fix] [--no-commit] [--json] [--report [--out <file>]]";
         about = "Check your repository and the machines";
-        details = "Before or after installing; says how to fix each problem, and changes nothing. --fix: makes the fixes it knows itself (the leak guard, missing keys and secrets, generated Secrets, settings a release renamed), says what it changed, and commits and pushes it (--no-commit: not). --report: a paste-able bundle for a bug report instead (your version, vars.nix with every secret-ish value redacted, nixlab status, nixlab doctor, and each node's platform and recent failing logs); --out saves it instead of printing it. Refuses to print if anything in it still looks like a secret.";
+        details = "Before or after installing; says how to fix each problem, and changes nothing. --fix: makes the fixes it knows itself (the leak guard, missing keys and secrets, generated Secrets, settings a release renamed), says what it changed, and commits and pushes it (--no-commit: not). --json: one object (version 1) instead, nothing else on stdout: problems, fixable, and findings (each with id, severity, message, fix and fixableBy: the --fix fix that would clear it, or null). --report: a paste-able bundle for a bug report instead (your version, vars.nix with every secret-ish value redacted, nixlab status, nixlab doctor, and each node's platform and recent failing logs); --out saves it instead of printing it. Refuses to print if anything in it still looks like a secret.";
       }
       {
         name = "install";
@@ -407,9 +407,9 @@ let
       }
       {
         name = "status";
-        usage = "nixlab status [--offline [--json]]";
+        usage = "nixlab status [--offline] [--json]";
         about = "The whole lab on one screen";
-        details = "Every node, the apps, certificates, backups and Longhorn's volumes, over SSH (a node with wakeOnLan that sleeps is woken first). Read-only. --offline (or --routes): from your repository, without SSH, every app's address, who reaches it, where it runs, its volumes and whether they're backed up, and each app namespace's isolation; --json for scripts.";
+        details = "Every node, the apps, certificates, backups and Longhorn's volumes, over SSH (a node with wakeOnLan that sleeps is woken first). Read-only. --offline (or --routes): from your repository, without SSH, every app's address, who reaches it, where it runs, its volumes and whether they're backed up, and each app namespace's isolation. --json: one object (version 1) instead, nothing else on stdout: nodes, apps, core, health and handovers (docs/cli.md); with --offline, the routes array (as nixlab routes --json).";
       }
       {
         name = "backup";
@@ -469,9 +469,9 @@ let
       }
       {
         name = "secrets";
-        usage = "nixlab secrets list | sync [--yes | --generated-only] [--no-commit] [--apply] | set <value> [--generate] [--force] [--no-commit] [--apply] | get <value>";
+        usage = "nixlab secrets list [--json] | sync [--yes | --generated-only] [--no-commit] [--apply] | set <value> [--generate] [--force] [--no-commit] [--apply] | get <value>";
         about = "Every password and key: the cluster's Secrets (secrets/k8s/) and the nodes' (secrets.yaml)";
-        details = "list: every value, where it comes from, set or missing (never a value). sync: create what's missing, asking only for values from elsewhere (--generated-only: only the cluster's generated values, no key needed, as the render workflow does on every push). set/get: one value, in every Secret that carries it, or one of the nodes' (the ones your nodes' config declares). A change to the nodes' secrets is committed and pushed (--no-commit: not); they get it at their next upgrade, or now with --apply.";
+        details = "list: every value, where it comes from, set or missing (never a value); --json: one object (version 1) instead, nothing else on stdout: values and nodeValues (each with name, source, state and the Secrets or nodes that carry it), unmanaged (keys in secrets.yaml nothing declares), and nodesError (why nodeValues/unmanaged are empty, or null). sync: create what's missing, asking only for values from elsewhere (--generated-only: only the cluster's generated values, no key needed, as the render workflow does on every push). set/get: one value, in every Secret that carries it, or one of the nodes' (the ones your nodes' config declares). A change to the nodes' secrets is committed and pushed (--no-commit: not); they get it at their next upgrade, or now with --apply.";
       }
       {
         name = "rekey";
@@ -487,9 +487,9 @@ let
       }
       {
         name = "update";
-        usage = "nixlab update [list | apply <id>]";
+        usage = "nixlab update [list [--json] | apply <id>]";
         about = "Update inputs, charts and images";
-        details = "One change at a time, each checked; what the weekly CI job runs. One update per app: update:<kind>/<app> (its chart within the major version, its images' digests), version:<kind>/<app> (its images' newer tags, its releases), major:<kind>/<app> (new major versions); a pin no app owns gets its own (input:<name>, chart:<name>, image:<ref>, ...). list: the ones with an update; apply <id>: one of them.";
+        details = "One change at a time, each checked; what the weekly CI job runs. One update per app: update:<kind>/<app> (its chart within the major version, its images' digests), version:<kind>/<app> (its images' newer tags, its releases), major:<kind>/<app> (new major versions); a pin no app owns gets its own (input:<name>, chart:<name>, image:<ref>, ...). list: the ones with an update, as an array (id, key, title, automerge); --json: the same, as one object (version 1, field updates) instead. apply <id>: one of them.";
       }
       {
         name = "fix";

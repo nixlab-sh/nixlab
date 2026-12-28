@@ -50,9 +50,18 @@ let
 in
 {
   git-server = expect "git-server" [
+    (is
+      (lab.vars._nixlab.derived.gitRepository == url && lab.vars.gitRepository == baseVars.gitRepository)
+      "the nodes and the cluster read the read-only address on the first master; gitRepository stays what it was"
+    )
     (is (
-      lab.vars.gitRepository == url
-    ) "gitRepository defaults to the read-only address on the first master")
+      let
+        script = m.systemd.services.nixlab-git-repository.script;
+      in
+      lib.hasInfix "upstream=${lib.escapeShellArg baseVars.gitRepository}" script
+      && lib.hasInfix "fetch -q \"$upstream\" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'" script
+      && m.systemd.services.nixlab-git-repository.serviceConfig.Restart == "on-failure"
+    ) "at that deploy the node mirrors gitRepository's branches and tags itself, retrying until it can")
     (is (
       (lib.head m.services.comin.remotes).url == url && (lib.head w.services.comin.remotes).url == url
     ) "continuous deploys (comin) follow main of the lab-hosted repository, on every node")
@@ -89,6 +98,7 @@ in
         && lib.hasInfix "refs/heads/k8s-rendered" pre
         && lib.hasInfix "can't be deleted" pre
         && lib.hasInfix "nothing was taken" pre
+        && lib.hasInfix "turns gitServer off" pre
       )
       "pre-receive: a push to main is checked first, niced, within check.timeoutMinutes; the rendered branch is never pushed"
     )

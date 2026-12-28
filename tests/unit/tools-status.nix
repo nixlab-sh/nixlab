@@ -98,6 +98,67 @@ testLib.withFishLogin [ "tool-status" "tool-logs" "tool-ca" ] {
       ];
     };
 
+  # --json (online): one object (version 1), nothing else on stdout: nodes,
+  # apps, core, health and handovers, from the same SSH calls as the human
+  # view (progress and the table go to stderr instead).
+  tool-status-json =
+    let
+      inherit ((mkTools { vars = baseVars; })) status;
+      ssh = pkgs.writeShellScriptBin "fake-ssh" ''
+        cmd="$(${testLib.sshCommand} "''${@: -1}")"
+        case "$cmd" in
+          *nixos-upgrade*)
+            printf 'success Thu 2026-11-26 03:30:00 UTC\n0\n'
+            printf 'system-7-link /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-x-26.05 26.05.20261120.abcdef (Yarara)\n'
+            ;;
+          *"kubectl get nodes -o json"*)
+            echo '{"items":[{"metadata":{"name":"tmaster"},"status":{"conditions":[{"type":"Ready","status":"True"}],"nodeInfo":{"kubeletVersion":"v1.30.0","osImage":"NixOS 26.05"}}}]}'
+            ;;
+          *"kubectl get crd"*) ;; # none installed: every has_crd false, no further calls
+          *"kubectl get cronjobs -A -o json"*)
+            echo '{"items":[{"metadata":{"namespace":"longhorn-system","name":"backup-daily"},"status":{"lastSuccessfulTime":"2026-11-29T03:00:12Z"},"spec":{"schedule":"0 3 * * *"}}]}'
+            ;;
+          *"kubectl get pods -A -o json"*)
+            echo '{"items":[{"metadata":{"namespace":"myapp","name":"myapp-x"},"status":{"phase":"CrashLoopBackOff"}}]}'
+            ;;
+          *"kubectl get jobs -A -l nixlab.dev/handover=retire -o json"*) echo '{"items":[]}' ;;
+        esac
+        exit 0
+      '';
+    in
+    testLib.mkSandboxTest {
+      name = "status-json";
+      runtimeInputs = [
+        status
+        pkgs.jq
+      ];
+      setup = "mkdir repo && cd repo && touch flake.nix vars.nix && export NIXLAB_SSH=${ssh}/bin/fake-ssh";
+      steps = [
+        {
+          desc = "one object (version 1) on stdout and nothing else; progress on stderr";
+          succeed = ''
+            nixlab-status --json > out 2>err
+            jq -e . out >/dev/null
+            [ "$(jq -r .version out)" = 1 ]
+            [ -s err ]
+          '';
+        }
+        {
+          desc = "nodes, apps, core, health and handovers, as documented";
+          succeed = ''
+            jq -e '.nodes | type == "array" and length == 2' out >/dev/null
+            jq -e '.nodes[] | select(.hostname == "tmaster") | .reachable == true and (.generation.version | startswith("26.05.20261120.abcdef"))' out >/dev/null
+            jq -e '.apps | type == "array"' out >/dev/null
+            jq -e '.core | type == "array"' out >/dev/null
+            jq -e '.health.kubernetesNodes | length == 1' out >/dev/null
+            jq -e '.health.backups[0].name == "backup-daily"' out >/dev/null
+            jq -e '.health.podsNotRunning[0].name == "myapp-x"' out >/dev/null
+            jq -e '.handovers | type == "array"' out >/dev/null
+          '';
+        }
+      ];
+    };
+
   # With Cilium and monitoring: the connections isolation refused, from each
   # node's Cilium agent's metrics (its count since it started).
   tool-status-cilium =

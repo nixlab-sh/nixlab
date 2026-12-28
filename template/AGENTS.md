@@ -29,6 +29,14 @@ nixlab itself is a flake input you upgrade by bumping a version.
    `nixlab status --offline` (your apps, from the repo, no SSH); logs with
    `nixlab logs <app|node>`.
 
+As an agent, read state with `--json` rather than scraping the human
+output: `nixlab status --json` (nodes, apps, core, health, handovers; add
+`--offline` for the no-SSH routes view), `nixlab doctor --json` (problems
+as findings, each with an id, a severity, a fix hint, and whether
+`--fix` can clear it), `nixlab secrets list --json` (names and state,
+never values), `nixlab update list --json`. Each prints one JSON object
+with a top-level `version` and nothing else on stdout.
+
 Docs: <https://nixlab.sh/docs/>. Machine-readable docs index:
 <https://nixlab.sh/llms.txt> (full text: <https://nixlab.sh/llms-full.txt>).
 
