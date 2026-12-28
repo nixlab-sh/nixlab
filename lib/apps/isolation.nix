@@ -79,7 +79,16 @@ in
       namespaces = lib.unique (
         # (The edge proxy, there too, gets into an edge.tcp target on its
         # Service's port only: modules/k8s/isolation.nix.)
-        lib.optional (viaGateway && !cilium) vars.namespaces.gateway
+        # (On your own cluster, kubernetes.external: your gateway's pods
+        # for the route's level.)
+        (
+          if vars.external != null then
+            lib.filter (n: n != null) (
+              lib.optional viaGateway (vars.external.gateways.${routing.level}.podNamespace or null)
+            )
+          else
+            lib.optional (viaGateway && !cilium) vars.namespaces.gateway
+        )
         ++ lib.optional (routes && routing.level == "vpn") vars.namespaces.wireguard
         ++ lib.optional (routes && vars.features.statusPage) vars.namespaces.statusPage
         ++ lib.optional (scraped && vars.monitoring.enable) vars.namespaces.monitoring

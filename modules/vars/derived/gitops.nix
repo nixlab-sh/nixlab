@@ -17,14 +17,14 @@ let
 in
 {
   options._nixlab.derived = {
-    gitopsEngine = str "The GitOps controller: \"argocd\" or \"flux\". Only with layers.gitops.";
-    argocd = bool "Argo CD deploys.";
-    flux = bool "Flux deploys.";
+    gitopsEngine = str "The GitOps controller: \"argocd\" or \"flux\". Only with layers.gitops, or on your own cluster (kubernetes.external.gitops: yours).";
+    argocd = bool "Argo CD deploys the render: nixlab's (layers.gitops), or yours (kubernetes.external).";
+    flux = bool "Flux deploys the render: nixlab's (layers.gitops), or yours (kubernetes.external).";
   };
 
   config._nixlab.derived = {
-    gitopsEngine = config.gitops.engine;
-    argocd = d.layers.gitops && d.gitopsEngine == "argocd";
-    flux = d.layers.gitops && d.gitopsEngine == "flux";
+    gitopsEngine = if d.external != null then d.external.gitops else config.gitops.engine;
+    argocd = (d.layers.gitops || d.external != null) && d.gitopsEngine == "argocd";
+    flux = (d.layers.gitops || d.external != null) && d.gitopsEngine == "flux";
   };
 }

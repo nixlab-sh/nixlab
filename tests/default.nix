@@ -94,7 +94,8 @@ let
 
   # Every variant's master evaluates (forcing the whole configuration without
   # building it); the default master and worker build completely (host-*,
-  # so the default lab has no eval- check).
+  # so the default lab has no eval- check). (A lab without machines - its
+  # apps on your own cluster, kubernetes.external - has no master.)
   evals = lib.mapAttrs' (
     name: lab:
     lib.nameValuePair "eval-${name}"
@@ -105,7 +106,7 @@ let
           builtins.unsafeDiscardStringContext (master lab).system.build.toplevel.drvPath
         )
       )
-  ) (removeAttrs labs [ "default" ]);
+  ) (lib.filterAttrs (_: lab: lab.nixosConfigurations != { }) (removeAttrs labs [ "default" ]));
   hosts = {
     host-master = labs.default.nixosConfigurations.tmaster.config.system.build.toplevel;
     host-worker = labs.default.nixosConfigurations.tworker.config.system.build.toplevel;

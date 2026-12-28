@@ -31,6 +31,7 @@ let
 in
 mkTool {
   name = "install";
+  machines = true;
   runtimeInputs = with pkgs; [
     nixos-anywhere
     openssh

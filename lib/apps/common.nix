@@ -78,7 +78,9 @@ rec {
       firstRule = lib.head route.spec.rules;
       backend = lib.head firstRule.backendRefs;
       filters = lib.concatMap (r: r.filters or [ ]) route.spec.rules;
-      lan = exposure == "lan";
+      # (Your own cluster's gateway, kubernetes.external: its own say on
+      # who reaches it, no allow-list of nixlab's.)
+      lan = exposure == "lan" && vars.external == null;
       cilium = vars.gatewayImplementation == "cilium";
       middlewareName = "nixlab-lan-${name}";
       middleware = {
@@ -175,9 +177,15 @@ rec {
     }:
     let
       level = vars.exposure.of host exposure;
-      routed = host != null && vars.layers.ingress;
+      # A gateway: nixlab's (ingress), or on your own cluster
+      # (kubernetes.external) yours for the route's level.
+      gateway = vars.layers.ingress || vars.external != null;
+      routed = host != null && gateway;
       # A vpn app needs no gateway: the VPN serves it.
-      registered = host != null && (vars.layers.ingress || level == "vpn");
+      registered = host != null && (gateway || level == "vpn");
+      # Your gateway for its level (a level without one is refused:
+      # exposure.errors).
+      yours = vars.external.gateways.${level} or null;
       exposed = exposeRoute {
         inherit
           name
@@ -196,12 +204,21 @@ rec {
         }
         // lib.optionalAttrs (labels != { }) { inherit labels; };
         spec = {
-          # Its host's HTTPS listener (HTTP without cert-manager).
+          # Its host's HTTPS listener (HTTP without cert-manager); on your
+          # own cluster, your gateway's listener (any, without one).
           parentRefs = [
-            {
-              inherit (vars.gateway) name namespace;
-              sectionName = if vars.layers.certManager then vars.gateway.listener host else "http";
-            }
+            (
+              if vars.external != null then
+                {
+                  inherit (yours) name namespace;
+                }
+                // lib.optionalAttrs (yours.sectionName != null) { inherit (yours) sectionName; }
+              else
+                {
+                  inherit (vars.gateway) name namespace;
+                  sectionName = if vars.layers.certManager then vars.gateway.listener host else "http";
+                }
+            )
           ];
           hostnames = [ host ];
           inherit rules;

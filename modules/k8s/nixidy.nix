@@ -21,6 +21,9 @@ let
   engine = gitops.selected vars;
   inherit (nixlab) network;
   inherit (nixlab) leftovers;
+  # nixlab's mark on its namespaces, and on your own cluster
+  # (kubernetes.external.namespaceLabels) your conventions' labels too.
+  namespaceLabels = leftovers.namespaceLabels // (vars.external.namespaceLabels or { });
 
   # Every Namespace an app declares as an object (nixlab-secrets those its
   # Secrets go in, a chart its own, ...). Each namespace has one writer:
@@ -212,7 +215,7 @@ in
         syncPolicy.managedNamespaceMetadata =
           lib.mkIf (!lib.elem config.namespace (leftovers.systemNamespaces ++ declaredNamespaces))
             {
-              labels = leftovers.namespaceLabels;
+              labels = namespaceLabels;
             };
         objectTransforms.nixlab-owner = {
           match.kind = [
@@ -223,7 +226,7 @@ in
             obj:
             if obj.kind == "Namespace" then
               lib.optionalAttrs (!lib.elem obj.metadata.name leftovers.systemNamespaces) {
-                metadata.labels = leftovers.namespaceLabels;
+                metadata.labels = namespaceLabels;
               }
             else
               # (An app's takeover's claims are the app's.)

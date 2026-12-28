@@ -59,7 +59,7 @@ Covered under [Map each app](#map-each-app) above: every Kubernetes Secret your 
 
 Don't run two GitOps controllers against the same cluster - nixlab's Argo CD (or Flux, `gitops.engine`) manages everything it renders from your `vars.nix` and `apps/`, and a second controller fighting over the same objects leads nowhere good.
 
-nixlab doesn't join an existing cluster: it provisions its own nodes (NixOS, k3s, its own Argo CD/Flux bootstrap) from scratch, the same as any other starting point. So the cut-over is the usual one, not a controller migration:
+nixlab doesn't join an existing cluster: it provisions its own nodes (NixOS, k3s, its own Argo CD/Flux bootstrap) from scratch, the same as any other starting point (or keep your cluster and run only nixlab's apps on it - no new nodes, your own GitOps controller, gateway and storage: [Running nixlab's Apps on Your Own Cluster](./running-apps-on-your-cluster.md)). So the cut-over is the usual one, not a controller migration:
 
 1. **Try nixlab on separate hardware or VMs first** - your existing cluster, with its Flux/Argo CD, keeps running untouched the whole time.
 2. **For each app**, turn it on in nixlab (catalog or `chartApp`, [above](#map-each-app)), move its data and secrets ([above](#move-the-data)), and check it at its own address.

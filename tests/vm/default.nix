@@ -131,6 +131,7 @@ in
   # NixOS VM test: HTTPS through the gateway (Traefik, Gateway API), with a
   # cert-manager certificate, behind the edge proxy (tests/vm/gateway.nix).
   vm-gateway = callTest ./gateway.nix { };
+  vm-external-cluster = callTest ./external-cluster.nix { };
   # A fresh cluster bootstrapping every layer through Argo CD, from git.
   vm-bootstrap = callTest ./bootstrap.nix {
     inherit (variants.bootstrap-vm) overrides extraAppModules;

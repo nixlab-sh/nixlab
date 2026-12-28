@@ -39,21 +39,40 @@ let
   }
   // paths;
 
+  # Why `nixlab <name>` (a machines tool: mkTool) can't run in this lab,
+  # or "": with kubernetes.external, nixlab has no machines of its own
+  # (modules/k8s/external/capabilities.nix: machines).
+  machinesRefusal =
+    name:
+    let
+      machines = (import ../modules/k8s/external { inherit lib; }).capabilities.machines;
+    in
+    lib.optionalString ((vars._nixlab.derived.external or null) != null)
+      "nixlab ${name}: this lab's apps run on your own Kubernetes cluster (kubernetes.external.enable), so nixlab has no ${lib.toLower machines.title} (${machines.what}) to install or manage. nixlab render shows what your GitOps controller syncs; your cluster's machines stay yours (docs: Running nixlab's apps on your own cluster).";
+
   # A tool, run from anywhere in the repository: it starts at the root (the
   # first directory up with flake.nix and vars.nix). Shellchecked at build
   # time. NIXLAB_CALLER_DIR: where you ran it (a file a tool saves for you
   # lands there).
+  # machines: it installs or manages the lab's machines, which a lab on
+  # your own cluster (kubernetes.external) doesn't have: refused there, with
+  # what to run instead.
   mkTool =
     {
       name,
       runtimeInputs ? [ ],
       text,
+      machines ? false,
     }:
     pkgs.writeShellApplication {
       name = "nixlab-${name}";
       inherit runtimeInputs;
       text = ''
         export NIXLAB_CALLER_DIR=''${NIXLAB_CALLER_DIR:-$PWD}
+      ''
+      + lib.optionalString machines ''
+        refusal=${lib.escapeShellArg (machinesRefusal name)}
+        [[ -z $refusal ]] || { echo "$refusal" >&2; exit 1; }
       ''
       + (
         if library then
