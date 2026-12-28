@@ -80,15 +80,15 @@
     },
     "prometheus-community/kube-prometheus-stack": {
       "chart": "kube-prometheus-stack",
-      "hash": "sha256-2/xZLyihoH0L0SXjXb8/0nTUZFgwnhGP7mOMJbY1qgA=",
+      "hash": "sha256-Kf3WNsmCcUG+zODUnTzH4x9YUKVwzKMoXJjqnw5PcbY=",
       "repo": "https://prometheus-community.github.io/helm-charts/",
-      "version": "96.11.0"
+      "version": "96.11.1"
     },
     "prometheus-community/prometheus": {
       "chart": "prometheus",
-      "hash": "sha256-MXmCFPSrMHIgvGda7QN43Qe7MBVayi2q9FFoyM3XR1M=",
+      "hash": "sha256-mh8Ug6aUR+X+nkayQQN5XgVQdHsHBAKQETVTzzMv6f4=",
       "repo": "https://prometheus-community.github.io/helm-charts/",
-      "version": "31.3.1"
+      "version": "31.3.3"
     },
     "traefik/traefik": {
       "chart": "traefik",
