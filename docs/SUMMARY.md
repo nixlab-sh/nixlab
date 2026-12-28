@@ -64,6 +64,7 @@
 - [Coming From Proxmox](./coming-from-proxmox.md)
 - [Coming From Kubernetes](./coming-from-kubernetes.md)
 - [Coming From Synology](./coming-from-synology.md)
+- [Running Apps on Ubuntu, Debian and Other Linux](./other-linux-hosts.md)
 - [Leaving nixlab](./eject.md)
 - [Bringing Your Data](./importing-data.md)
 

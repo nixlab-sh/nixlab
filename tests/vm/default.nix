@@ -186,6 +186,9 @@ in
   vm-routes = callTest ./routes.nix { };
   vm-routes-native = callTest ./routes-native.nix { };
   vm-native-app = callTest ./native-app.nix { };
+  # A host (vars.nix hosts) on Ubuntu itself: its apps through
+  # system-manager (modules/hosts).
+  vm-hosts = callTest ./hosts.nix { };
   # A catalog app as a NixOS image on k3s: real systemd in an unprivileged
   # pod (tests/vm/nixos-images.nix).
   vm-nixos-images = callTest ./nixos-images.nix { };

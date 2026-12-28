@@ -138,7 +138,8 @@ let
           "apps.${n}.node = \"${a.node}\" isn't one of your nodes (give its hostname: ${lib.concatStringsSep ", " hostnames})"
       ) (allVars.apps or { })
     );
-  hostnames = lib.catAttrs "hostname" (lib.attrValues allVars.nodes);
+  # The nodes' hostnames, and the hosts' (vars.nix hosts: native apps only).
+  hostnames = lib.catAttrs "hostname" (lib.attrValues allVars.nodes ++ nixlabLib.nodes.hosts allVars);
   # The catalog's apps as vars.nix turns them on, evaluated once for the
   # whole lab: its mistakes (above), its warnings (overrides for the side an
   # app doesn't run on), the render's app modules (nixidy.nix) and the
@@ -476,6 +477,42 @@ let
     ++ lib.optional ((allVars.overrides.nixos or { }) != { }) (
       nixlabLib.priorities.deepForce allVars.overrides.nixos
     );
+
+  # Linux machines nixlab doesn't own (vars.nix hosts): the native apps whose
+  # node is a host, through system-manager (modules/hosts), with nixpkgs for
+  # its platform (imagePkgs) and the nodes' NixOS state version (read from
+  # its one place, without evaluating a node).
+  hostSystems = import ../../modules/hosts/system-manager.nix {
+    inherit lib inputs;
+    nixlab = nixlabLib;
+  };
+  # (Refused, as a node is, while a native app has a mistake: an app on a
+  # host asking for what a host doesn't have among them.)
+  nativeAppErrors = nixidyEnv.config.nixlab.nativeAppErrors;
+  hostSystem =
+    host:
+    if nativeAppErrors != [ ] then
+      throw "nixlab: please fix your native apps:\n${
+        lib.concatMapStrings (e: "  - ${e}\n") nativeAppErrors
+      }"
+    else
+      checked (
+        hostSystems.system {
+          inherit host;
+          apps = builtins.filter (a: a.node == host.hostname) (
+            builtins.attrValues nixidyEnv.config.nixlab.nativeApps
+          );
+          pkgs = imagePkgs.${host.system};
+          inherit
+            ((import ../../modules/nixos/base/system.nix {
+              pkgs = null;
+              userVars = allVars;
+            }).system
+            )
+            stateVersion
+            ;
+        }
+      );
 in
 {
   inherit nixidyEnvs nixidyEnv extraCatalog;
@@ -505,6 +542,10 @@ in
       }
     )
   ) allVars.nodes;
+
+  # Each host's system (system-manager's): nixlab deploy-host <name>
+  # activates it there.
+  systemConfigs = builtins.mapAttrs (_: hostSystem) (allVars.hosts or { });
 
   colmena = {
     meta = {

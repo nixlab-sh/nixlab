@@ -28,6 +28,7 @@ let
         "clusterSshKey"
         "profile"
         "nodes"
+        "hosts"
         "diskEncryption"
         "k3s"
         "autoUpgrade"
@@ -111,6 +112,7 @@ let
   # Where each section's full explanation is.
   guides = {
     nodes = "../adding-nodes.md";
+    hosts = "../other-linux-hosts.md";
     diskEncryption = "../encryption.md";
     k3s = "../configuration.md#k3s";
     autoUpgrade = "../updates.md";

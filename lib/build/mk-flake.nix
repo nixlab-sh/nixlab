@@ -42,7 +42,8 @@ in
   # Kubernetes manifests, rendered by CI (.github/workflows/k8s-render.yml)
   # into the branch Argo CD syncs from. Preview: nixlab render
   nixidyEnvs.${system} = lab.nixidyEnvs;
-  inherit (lab) nixosConfigurations colmena;
+  # Each host's system (vars.nix hosts): nixlab deploy-host activates it.
+  inherit (lab) nixosConfigurations colmena systemConfigs;
 
   # nix run . -- <command> (nixlab <command>), or nix run .#<command> as before.
   apps.${system} =

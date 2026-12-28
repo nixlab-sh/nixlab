@@ -180,6 +180,10 @@ let
         "modules/core/status/"
         "modules/k8s/apps/status-page.nix"
       ];
+      hosts = [
+        "modules/hosts/"
+        "tools/nodes/deploy-host.nix"
+      ];
     };
 
   # tests/index.nix: the hand-written checks' definitions.

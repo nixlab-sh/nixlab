@@ -28,5 +28,6 @@ You don't have to do this all at once, or on separate hardware: nixlab's gateway
 | CasaOS, Umbrel, YunoHost, Runtipi | [Coming From App Platforms](./coming-from-app-platforms.md) |
 | Proxmox (one container or VM per app) | [Coming From Proxmox](./coming-from-proxmox.md) |
 | Kubernetes with Helm (Flux or Argo CD) | [Coming From Kubernetes](./coming-from-kubernetes.md) |
+| A Linux machine that stays Ubuntu or Debian | [Running nixlab apps on Ubuntu, Debian and other Linux](./other-linux-hosts.md): nixlab runs apps on it as a host, without reinstalling it |
 
 Commands that do the copying and mapping for you (importing an app's data, a Compose file, secrets and DNS records) are on the [roadmap](./roadmap.md). Until then, these pages show the manual way, step by step.

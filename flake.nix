@@ -31,6 +31,19 @@
       url = "github:arnarg/nixidy/v0.23.1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # Native apps on Linux machines nixlab doesn't own (hosts: Ubuntu,
+    # Debian): Nix-managed systemd units and /etc files beside the host's
+    # own (modules/hosts). Its main branch is developed against
+    # nixos-unstable, like nixpkgs above (a release branch would refuse it).
+    system-manager = {
+      url = "github:numtide/system-manager";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    # Tests only: VM tests on Ubuntu itself (tests/vm/hosts.nix).
+    nix-vm-test = {
+      url = "github:numtide/nix-vm-test";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
