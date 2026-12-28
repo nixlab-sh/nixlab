@@ -96,6 +96,25 @@ The machines, each one a node: one machine with profile = "single", otherwise ma
   <br>*MAC address (like aa:bb:cc:dd:ee:ff)*
 
 
+<a id="hosts"></a>
+## `hosts`
+
+Linux machines nixlab doesn't own (Ubuntu, Debian, ...): they run only native apps, through system-manager, beside what's already there; nixlab never touches their disks, users, SSH or firewall (docs: Running nixlab apps on Ubuntu, Debian and other Linux). More in the [guide](../other-linux-hosts.md).
+
+<a id="hosts.<name>.address"></a>
+- **`hosts.<name>.address`**: Its fixed IP (DHCP reservation): the lab's gateway reaches its apps there, and nixlab deploy-host reaches it over SSH.
+  <br>*IPv4 address (like 192.168.1.30)*
+<a id="hosts.<name>.hostname"></a>
+- **`hosts.<name>.hostname`**: The host's hostname: an app runs there with apps.&lt;name&gt;.node set to it.
+  <br>*string*
+<a id="hosts.<name>.system"></a>
+- **`hosts.<name>.system`**: The host's platform.
+  <br>*one of "x86_64-linux", "aarch64-linux"*, default `"x86_64-linux"`
+<a id="hosts.<name>.user"></a>
+- **`hosts.<name>.user`**: Your user on it, for SSH (with sudo, for the activation). Default: username.
+  <br>*null or string*, default `null`
+
+
 <a id="diskEncryption"></a>
 ## `diskEncryption`
 
