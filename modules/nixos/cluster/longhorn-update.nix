@@ -36,7 +36,10 @@ let
 in
 {
   config = lib.mkIf here {
-    environment.systemPackages = [ tool ];
+    # lib.mkOrder config.nixlab.order.packages.storage: explicit merge order
+    # (lib/helpers/order.nix) for environment.systemPackages, written from
+    # several files.
+    environment.systemPackages = lib.mkOrder config.nixlab.order.packages.storage [ tool ];
     systemd.services.nixlab-longhorn-update = {
       description = "Apply a new Longhorn render when it's a safe step";
       after = [ "k3s.service" ];

@@ -57,4 +57,29 @@
     # containers' data and volume directories).
     native = 950;
   };
+
+  # environment.systemPackages, the same again: the list is the system
+  # path's (buildEnv's) `paths`, in merge order, so a writer moving in the
+  # import graph would change every node's system. Each of nixlab's own
+  # writers under modules/nixos/{base,cluster} (base/configuration.nix's
+  # imports) wraps its list in `lib.mkOrder packages.<writer>`, in the
+  # order the list has them today (configuration.nix's imports, last
+  # first: the module system's reversal, above), between mkBefore and the
+  # default priority like tmpfiles'. The native apps' own (native/apps,
+  # one level up in the graph) comes after these unbanded, as before.
+  packages = {
+    # modules/nixos/cluster/longhorn-update.nix: Longhorn's gated sync.
+    storage = 910;
+    # modules/nixos/cluster/leftovers.nix: tidying up after removed apps.
+    leftovers = 920;
+    # modules/nixos/cluster/backup-safety.nix: the backups' maintenance.
+    backups = 930;
+    # modules/nixos/cluster/bootstrap: the master's kubectl, helm, the
+    # GitOps engine's CLI and nixlab's node commands.
+    bootstrap = 940;
+    # modules/nixos/cluster/k3s.nix: k3s and what it needs.
+    cluster = 950;
+    # modules/nixos/base/packages: every node's tools.
+    base = 960;
+  };
 }
