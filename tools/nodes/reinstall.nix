@@ -37,6 +37,7 @@ let
 in
 mkTool {
   name = "reinstall";
+  machines = true;
   runtimeInputs = with pkgs; [
     openssh
     coreutils

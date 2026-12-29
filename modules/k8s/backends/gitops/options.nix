@@ -22,7 +22,8 @@
     let
       inherit (lib) mkOption types literalExpression;
       single = config.profile == "single";
-      kube = config.kubernetes.enable;
+      # (Not on a cluster of yours: kubernetes.external.)
+      kube = config.kubernetes.enable && !config.kubernetes.external.enable;
       # Who can reach a web UI (docs: Adding Apps, "Who can reach an app"):
       # the same enum modules/vars/options.nix's own webUis use, redeclared
       # here (like core/dns/options.nix's own ipv4) so this file stays
@@ -41,7 +42,7 @@
             enable = mkOption {
               type = types.bool;
               default = !single && kube;
-              defaultText = literalExpression ''profile != "single"'';
+              defaultText = literalExpression ''profile != "single" && kubernetes.enable && !kubernetes.external.enable'';
               description = "A GitOps controller deploys from the rendered branch. Off: k3s applies nixlab's manifests itself.";
             };
             engine = mkOption {

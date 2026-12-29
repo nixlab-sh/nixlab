@@ -73,6 +73,7 @@ rec {
     };
   };
 
-  # The engine in use, or null without GitOps.
-  selected = vars: if vars.layers.gitops then engines.${vars.gitopsEngine} else null;
+  # The engine deploying the render, or null without GitOps: nixlab's own
+  # (layers.gitops), or yours on your own cluster (kubernetes.external).
+  selected = vars: if vars.argocd || vars.flux then engines.${vars.gitopsEngine} else null;
 }

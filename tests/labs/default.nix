@@ -64,6 +64,7 @@ let
       soloMaster
       gatewayVmApp
       allLayersOff
+      whoamiApp
       ;
   };
   inherit (cluster)

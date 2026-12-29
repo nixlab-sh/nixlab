@@ -114,6 +114,13 @@
     lab = labs.gateway-vm;
     extraImages = [ ];
   };
+  # "Your" gateway (nixlab's Traefik, applied to a plain k3s) and the
+  # app the test applies from external-cluster-vm's render: whoami.
+  vm-external-cluster = {
+    lab = labs.external-gateway-vm;
+    apps = [ "traefik" ];
+    extraImages = [ testImages.whoami ];
+  };
   vm-bootstrap = {
     lab = labs.bootstrap-vm;
     extraImages = [ ];

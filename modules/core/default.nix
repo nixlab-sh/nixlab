@@ -26,6 +26,7 @@ let
     # Settings for every catalog app (mail, signups, timeZone, firstAdmin).
     appSettings = import ../apps/settings { inherit lib; };
     dns = import ./dns { inherit lib; };
+    external = import ../k8s/external { inherit lib; };
     gateway = import ./gateway { inherit lib; };
     gitops = import ../k8s/backends/gitops { inherit lib; };
     monitoring = import ./monitoring { inherit lib; };

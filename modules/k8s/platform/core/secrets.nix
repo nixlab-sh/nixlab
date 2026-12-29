@@ -32,7 +32,8 @@
 }:
 
 let
-  # The GitOps engine in use (gitops/), or null: the master applies them.
+  # The GitOps engine in use (gitops/): nixlab's own, or yours on your own
+  # cluster (kubernetes.external); null: the master applies them.
   engine = (import ../../backends/gitops { inherit lib; }).selected vars;
 
   # Per-app backups (app-backups.nix): each volume's restic repository,
@@ -556,7 +557,7 @@ let
     in
     {
       inherit objects;
-      extraFiles = lib.optionalAttrs vars.layers.gitops (
+      extraFiles = lib.optionalAttrs (engine != null) (
         lib.listToAttrs (
           map (
             s:
@@ -702,7 +703,7 @@ in
         sopsDecrypt = true;
         yamls = map builtins.toJSON platform.objects;
       }
-      // lib.optionalAttrs vars.layers.gitops {
+      // lib.optionalAttrs (engine != null) {
         output.path = "nixlab-secrets/objects";
         deployPath = "nixlab-secrets";
       }
@@ -725,7 +726,7 @@ in
         syncAlone = true;
         yamls = map builtins.toJSON user.objects;
       }
-      // lib.optionalAttrs vars.layers.gitops {
+      // lib.optionalAttrs (engine != null) {
         output.path = "nixlab-secrets-apps/objects";
         deployPath = "nixlab-secrets-apps";
       }

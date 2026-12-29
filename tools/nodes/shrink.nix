@@ -91,6 +91,7 @@ let
 in
 mkTool {
   name = "shrink";
+  machines = true;
   runtimeInputs = with pkgs; [
     coreutils
     gnugrep

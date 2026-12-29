@@ -47,6 +47,7 @@ let
 in
 mkTool {
   name = "promote";
+  machines = true;
   runtimeInputs = with pkgs; [
     coreutils
     gnugrep

@@ -22,7 +22,8 @@
     let
       inherit (lib) mkOption types literalExpression;
       inherit (nixlab) net;
-      kube = config.kubernetes.enable;
+      # (Not on a cluster of yours: kubernetes.external.)
+      kube = config.kubernetes.enable && !config.kubernetes.external.enable;
       ipv4 = types.addCheck types.str net.isIPv4 // {
         description = "IPv4 address (like 192.168.1.10)";
       };
@@ -34,7 +35,7 @@
             enable = mkOption {
               type = types.bool;
               default = kube;
-              defaultText = literalExpression "kubernetes.enable";
+              defaultText = literalExpression "kubernetes.enable && !kubernetes.external.enable";
               description = "Run the lab's DNS server (off: the VPN and your devices use upstreamDns).";
             };
             node = mkOption {

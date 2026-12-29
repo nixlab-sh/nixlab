@@ -25,14 +25,17 @@ let
   nodesLib = nixlab.nodes;
 
   single = config.profile == "single";
-  kube = config.kubernetes.enable;
+  # The cluster's layers run when nixlab runs the cluster: Kubernetes on,
+  # and not a cluster of yours (kubernetes.external: nixlab installs
+  # nothing there).
+  kube = config.kubernetes.enable && !config.kubernetes.external.enable;
   # On with Kubernetes (the layers that run in it); off without it.
   withKube =
     description:
     mkOption {
       type = types.bool;
       default = kube;
-      defaultText = literalExpression "kubernetes.enable";
+      defaultText = literalExpression "kubernetes.enable && !kubernetes.external.enable";
       inherit description;
     };
   inherit (lib) mkOption types literalExpression;
@@ -355,7 +358,14 @@ in
       section
         "Cloudflare: Let's Encrypt certificates, public DNS records and DDNS. Off: an internal certificate authority."
         {
-          enable = enable "Use Cloudflare (needs cloudflare_token in the secrets)." true;
+          enable = mkOption {
+            type = types.bool;
+            # (Not on your own cluster: its records and certificates are
+            # nixlab's core.)
+            default = !config.kubernetes.external.enable;
+            defaultText = literalExpression "!kubernetes.external.enable";
+            description = "Use Cloudflare (needs cloudflare_token in the secrets).";
+          };
           publicIp = mkOption {
             type = types.nullOr ipv4;
             default = null;
@@ -400,7 +410,7 @@ in
       enable = mkOption {
         type = types.bool;
         default = !single && kube && config.network.stack != "cilium";
-        defaultText = literalExpression ''profile != "single" && kubernetes.enable && network.stack != "cilium"'';
+        defaultText = literalExpression ''profile != "single" && kubernetes.enable && !kubernetes.external.enable && network.stack != "cilium"'';
         description = "Off: k3s' own load balancer (or Cilium's, with network.stack = \"cilium\"), on the nodes' addresses.";
       };
     };

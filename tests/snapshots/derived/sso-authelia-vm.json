@@ -156,6 +156,7 @@
       "__functor": "<function>"
     }
   },
+  "external": null,
   "features": {
     "signalProxy": false,
     "sso": true,

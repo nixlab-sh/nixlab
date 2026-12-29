@@ -69,6 +69,7 @@ let
 in
 mkTool {
   name = "replace-node";
+  machines = true;
   runtimeInputs = with pkgs; [
     coreutils
     gnugrep
