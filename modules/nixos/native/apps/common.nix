@@ -223,17 +223,21 @@ rec {
   );
   # Where a retiree's path is kept here: on the NAS's pool, or in /persist
   # (the root is wiped at boot: once the app is gone from this node, only
-  # /persist has it).
+  # /persist has it), or, with nothing wiped (os.wipesOnBoot off), where it
+  # was (nixlab.persist.root, "" then).
   retireDir =
     e: path:
+    let
+      inherit (config.nixlab.persist) root;
+    in
     if e.stateOn == "nas" then
       "/${nasCfg.pool.name}/apps/${e.name}/${pathAsName path}"
     else if e.nixos != null then
-      "/persist${
+      "${root}${
         nixlab.nativeState.persisted (nixlab.nativeState.dynamicStateDirs retireeServices.${e.name}) path
       }"
     else
-      "/persist/var/lib/nixlab/${e.name}/${pathAsName path}";
+      "${root}/var/lib/nixlab/${e.name}/${pathAsName path}";
   # Who a restored path is given to: a service with it as its
   # StateDirectory= gets it from systemd (recursively, a DynamicUser's
   # too), else its User=; a container's uid.

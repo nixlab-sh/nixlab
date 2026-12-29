@@ -187,6 +187,9 @@ in
   vm-routes = callTest ./routes.nix { };
   vm-routes-native = callTest ./routes-native.nix { };
   vm-native-app = callTest ./native-app.nix { };
+  # nixlab inside a NixOS machine it didn't install (os.ownsDisks and
+  # os.wipesOnBoot off), through nixosModules (tests/vm/existing-nixos.nix).
+  vm-existing-nixos = callTest ./existing-nixos.nix { };
   # A catalog app as a NixOS image on k3s: real systemd in an unprivileged
   # pod (tests/vm/nixos-images.nix).
   vm-nixos-images = callTest ./nixos-images.nix { };

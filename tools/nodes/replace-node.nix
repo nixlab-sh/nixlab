@@ -1,5 +1,5 @@
 # nixlab replace-node <old> <new> <target> [--disk /dev/...] [--no-wait]
-#   [--yes] [--dry-run] [--no-commit]: put a new machine in place of a node,
+#   [--yes] [--wipe] [--dry-run] [--no-commit]: put a new machine in place of a node,
 # e.g. a dead one. The old node is drained (from another master), its entry
 # in vars.nix becomes the new one's (same role, tags, disk), the new machine
 # is installed (nixlab install), the change committed and pushed
@@ -81,16 +81,19 @@ mkTool {
     openssh
   ];
   text = ''
-    usage() { echo "usage: nixlab replace-node <old> <new> <root@IP> [--disk /dev/sda] [--no-wait] [--yes] [--dry-run] [--no-commit]" >&2; exit 2; }
+    usage() { echo "usage: nixlab replace-node <old> <new> <root@IP> [--disk /dev/sda] [--no-wait] [--yes] [--wipe] [--dry-run] [--no-commit]" >&2; exit 2; }
     old=''${1:-}; new=''${2:-}; target=''${3:-}
     [[ -n "$old" && -n "$new" && -n "$target" ]] || usage
     shift 3
-    disk="" wait=1 yes=0 dry=0 no_commit=0
+    disk="" wait=1 yes=0 wipe="" dry=0 no_commit=0
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --disk) disk=''${2:?--disk needs a device}; shift ;;
         --no-wait) wait=0 ;;
         --yes) yes=1 ;;
+        # (To install: a disk with data on it, on a machine that isn't a
+        # nixlab node, is erased only then.)
+        --wipe) wipe=--wipe ;;
         --dry-run) dry=1 ;;
         --no-commit) no_commit=1 ;;
         *) usage ;;
@@ -137,7 +140,7 @@ mkTool {
       echo "Would:"
       echo "  - drain $oldHost (on $master)"
       echo "  - in $file: replace $oldKey's entry with $new ($address)"
-      echo "  - install $new: nixlab install $new $target --yes"
+      echo "  - install $new: nixlab install $new $target --yes $wipe"
       [[ $no_commit == 1 ]] || echo "  - commit and push $file and ${hostsDir}/$new/"
       [[ $wait == 1 ]] && echo "  - wait for $new to be Ready"
       echo "  - delete the node $oldHost from the cluster${
@@ -169,8 +172,8 @@ mkTool {
     echo "==> Installing $new"
     # A fresh evaluation, which knows the new node. (NIXLAB_INSTALL: the
     # tests' stand-in.)
-    if [[ -n "''${NIXLAB_INSTALL:-}" ]]; then "$NIXLAB_INSTALL" "$new" "$target" --yes --no-commit
-    else nix run .#install -- "$new" "$target" --yes --no-commit; fi
+    if [[ -n "''${NIXLAB_INSTALL:-}" ]]; then "$NIXLAB_INSTALL" "$new" "$target" --yes $wipe --no-commit
+    else nix run .#install -- "$new" "$target" --yes $wipe --no-commit; fi
     saved=0
     save "nodes: replace $old with $new" "$file" "${hostsDir}/$new" || saved=$?
 

@@ -98,7 +98,7 @@ mkTool {
     nix
   ];
   text = ''
-    usage() { echo "usage: nixlab grow <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--dry-run] [--no-commit]" >&2; exit 2; }
+    usage() { echo "usage: nixlab grow <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--wipe] [--dry-run] [--no-commit]" >&2; exit 2; }
     die() { echo "$*" >&2; exit 1; }
     name=''${1:-}; target=''${2:-}
     [[ -n "$name" && -n "$target" ]] || usage
@@ -106,7 +106,7 @@ mkTool {
     pass=() dry=0 no_commit=0
     while [[ $# -gt 0 ]]; do
       case "$1" in
-        --master | --yes) pass+=("$1") ;;
+        --master | --yes | --wipe) pass+=("$1") ;;
         --disk | --address) pass+=("$1" "''${2:?$1 needs a value}"); shift ;;
         --dry-run) dry=1 ;;
         --no-commit) no_commit=1; pass+=("$1") ;;

@@ -186,6 +186,15 @@ let
     "storage-longhorn-ui-exposure".value = "lan";
     "monitoring-prometheus-ui-exposure".value = "lan";
     "monitoring-alertmanager-ui-exposure".value = "lan";
+    # The wipe at boot needs nixlab's disk layout (modules/os/options.nix):
+    # a machine nixlab didn't install has both off.
+    "os-ownsDisks" = {
+      value = false;
+      override.os = {
+        ownsDisks = false;
+        wipesOnBoot = false;
+      };
+    };
     "metallb-enable" = {
       value = false;
       override = {

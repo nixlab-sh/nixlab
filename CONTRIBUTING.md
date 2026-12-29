@@ -28,7 +28,7 @@ Issues labeled [good first issue](https://github.com/nixlab-sh/nixlab/labels/goo
 - **vars.nix options** - if a service needs a new user-configurable field, declare it in `modules/vars/options.nix` and regenerate the Settings Reference (see [Developing nixlab: Adding a setting](https://nixlab.sh/docs/developing.html#adding-a-setting)).
 - **Catalog apps** - one data file in `catalog/` turns on a popular app with one line of `vars.nix` (see [Adding an app to the catalog](https://nixlab.sh/docs/developing.html#adding-an-app-to-the-catalog)).
 - **Documentation** - the docs live in `docs/`, in two levels: the Guide (running a lab) and Advanced (how it works, developing nixlab). Fix inaccuracies, expand thin sections, or add examples; see [Developing nixlab: The docs](https://nixlab.sh/docs/developing.html#the-docs).
-- **Impermanence entries** - if a service needs state across reboots, add its paths to `modules/nixos/base/impermanence/default.nix`.
+- **Impermanence entries** - if a service needs state across reboots, add its paths to `modules/os/impermanence/default.nix`.
 
 Before starting something large, open an issue to discuss the approach.
 

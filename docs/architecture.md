@@ -139,9 +139,11 @@ During early boot, a systemd initrd service (`rollback`) runs before `/` is moun
 
 The result: every boot starts from a clean slate. Files written to `/` during a session vanish on the next reboot.
 
+Both are switches (`modules/os/`): `os.ownsDisks` (this layout, and GRUB on it) and `os.wipesOnBoot` (the rollback, and the bind mounts below). Off, on a NixOS machine nixlab didn't install, the machine's own filesystems stay, nothing is wiped, and every path below stays a plain path where it is ([Coming From Your Own Flake](./coming-from-nixos.md#use-nixlab-inside-your-existing-flake-or-machine)).
+
 ### What persists
 
-The [impermanence](https://github.com/nix-community/impermanence) module (`modules/nixos/base/impermanence/default.nix`) bind-mounts selected paths from `/persist` into the fresh `/`:
+The [impermanence](https://github.com/nix-community/impermanence) module (`modules/os/impermanence/default.nix`) bind-mounts selected paths from `/persist` into the fresh `/`:
 
 | Paths | What |
 |---|---|
