@@ -1,4 +1,4 @@
-# Commands for per-app backups (modules/k8s/platform/core/app-backups.nix),
+# Commands for per-app backups (modules/core/backups/apps.nix),
 # on masters:
 #   nixlab-backup-now <namespace>/<claim>        back one volume up now
 #   nixlab-restore <namespace>/<claim> [--as-of <time>] [--yes]

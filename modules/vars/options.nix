@@ -178,15 +178,14 @@ in
   # stack's (network.stack) are the same, under modules/k8s/backends/
   # (Kubernetes backends, not core services). The features already on
   # nixlab's top-level evaluation (DNS, single sign-on, the gateway, GitOps,
-  # the network stack, the VPN and monitoring so far: modules/top-level.nix,
+  # the network stack, the VPN, monitoring, backups and storage so far:
+  # modules/top-level.nix,
   # docs/architecture-direction.md step F) aren't named here at all: their
   # settings come with every feature's vars modules
   # (nixlab.core.top's nixlab.modules.vars), the rest by their file until
   # each moves too.
   imports = [
     ../hosts/options.nix
-    ../core/backups/options.nix
-    ../core/storage/options.nix
   ]
   ++ lib.attrValues nixlab.core.top.config.nixlab.modules.vars;
   options = {
@@ -418,8 +417,8 @@ in
       };
     };
     # storage.enable and storage.longhorn.*: the storage aspect's own
-    # settings, declared in modules/core/storage/options.nix (imported
-    # above), not here.
+    # settings, declared in modules/core/storage/options.nix (a module of
+    # the top-level evaluation), not here.
     # gateway.node, gateway.address and gateway.implementation: the
     # gateway aspect's own settings, declared in
     # modules/core/gateway/options.nix (a module of the top-level
@@ -540,7 +539,8 @@ in
         };
 
     # backups.*: the backups aspect's own settings, declared in
-    # modules/core/backups/options.nix (imported above), not here.
+    # modules/core/backups/options.nix (a module of the top-level
+    # evaluation), not here.
     cleanup =
       section
         "What a removed app leaves behind: its volumes and backups. Unused namespaces nixlab made, and Pi-hole records of names no route has, go by themselves."

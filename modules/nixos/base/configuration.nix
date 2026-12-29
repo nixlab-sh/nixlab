@@ -21,9 +21,7 @@
     ../extras/power
     ../extras/tailscale
     ../cluster/bootstrap
-    ../cluster/backup-safety.nix
     ../cluster/leftovers.nix
-    ../cluster/longhorn-update.nix
     ./auto-upgrade
   ];
 

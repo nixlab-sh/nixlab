@@ -233,7 +233,7 @@ in
           succeed = ''
             refuses 'a catalog app already' nixlab-new catalog-app foo-bar
             refuses 'a catalog app already' nixlab-new platform-service vaultwarden
-            refuses 'a platform service already (modules/k8s/platform/core/longhorn.nix)' nixlab-new platform-service longhorn
+            refuses 'a platform service already (modules/core/storage/longhorn.nix)' nixlab-new platform-service longhorn
             refuses 'a setting already' nixlab-new catalog-app k3s
             refuses 'pinned already' nixlab-new catalog-app alpine
             refuses "nixlab's own name" nixlab-new platform-service default

@@ -103,17 +103,16 @@ in
     # the automatic allows) and its report.
     ./isolation.nix
   ]
-  # Every platform/core/ feature (longhorn, metallb, secrets, edge,
-  # backups, app-backups, the UIs, ...), lexically sorted - no
-  # hand list to keep in sync with platform/core/ (nixlab.modulesIn, the
-  # same pattern as the provider folders below).
+  # Every platform/core/ feature (metallb, secrets, edge, the UIs, ...),
+  # lexically sorted - no hand list to keep in sync with platform/core/
+  # (nixlab.modulesIn, the same pattern as the provider folders below).
   ++ nixlab.modulesIn ./platform/core
   # (DNS's nixidy modules - its providers', ExternalDNS, Cloudflare DDNS -,
   # single sign-on's standalone providers', the gateway's dispatcher, the
-  # GitOps engines' controllers, the network stacks' apps, the VPN's pod
-  # and monitoring's charts aren't here at all: all are on nixlab's
-  # top-level evaluation,
-  # whose nixidy modules the render gets alongside this one -
+  # GitOps engines' controllers, the network stacks' apps, the VPN's pod,
+  # monitoring's charts, the backups' and Longhorn's modules aren't here
+  # at all: all are on nixlab's top-level evaluation, whose nixidy modules
+  # the render gets alongside this one -
   # lib/build/mk-nixlab.nix, docs/architecture-direction.md step F.)
   ++ [
     ../core/tls/cert-manager.nix
@@ -256,7 +255,7 @@ in
   # An app no longer rendered (turned off in vars.nix, a removed app file)
   # goes with what it deployed, not only its Application: Argo CD deletes
   # its objects in the background. Volumes, CRDs, namespaces and the Gateway
-  # stay (protect-stateful, below). Longhorn opts out (platform/core/
+  # stay (protect-stateful, below). Longhorn opts out (core/storage/
   # longhorn.nix): storage isn't removed from under volumes.
   nixidy.defaults.finalizer = "background";
 

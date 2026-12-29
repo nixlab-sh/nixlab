@@ -25,6 +25,7 @@ let
   aspects = {
     # Settings for every catalog app (mail, signups, timeZone, firstAdmin).
     appSettings = import ../apps/settings { inherit lib; };
+    backups = import ./backups { inherit lib; };
     dns = import ./dns { inherit lib; };
     external = import ../k8s/external { inherit lib; };
     gateway = import ./gateway { inherit lib; };
@@ -35,6 +36,7 @@ let
     os = import ../os { inherit lib; };
     sso = import ./sso { inherit lib; };
     status = import ./status { inherit lib; };
+    storage = import ./storage { inherit lib; };
     # The lab's size following vars.nix: growing and shrinking (modules/size).
     size = import ../size { inherit lib; };
     # The lab's people (users.<name>).

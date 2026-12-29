@@ -204,7 +204,7 @@ let
         # argument). For an upstream Helm chart instead: pin it in
         # pins/default.nix (charts."<repo>/<chart>") and declare
         # applications.''${name}.helm.releases.''${name} with
-        # chart = charts.<repo>.<chart> (core/longhorn.nix is one).
+        # chart = charts.<repo>.<chart> (modules/core/storage/longhorn.nix is one).
         nixlab.webApp {
           inherit name;
           image = nixlab.images.@NAME@;
@@ -314,7 +314,9 @@ in
         doc=modules/vars/doc.nix
         pins=$(nixlab-update _pins-json) || die "couldn't read pins/default.nix"
         [[ ! -e catalog/$name.nix && ! -e catalog/$name ]] || die "\"$name\" is a catalog app already (catalog/$name)."
-        for f in modules/k8s/platform/*/"$name".nix modules/k8s/platform/*/"$name"; do
+        # (A platform service's module: under modules/k8s/platform/, or a
+        # feature's own on nixlab's top-level evaluation, modules/core/.)
+        for f in modules/k8s/platform/*/"$name".nix modules/k8s/platform/*/"$name" modules/core/"$name" modules/core/*/"$name".nix; do
           [[ ! -e $f ]] || die "\"$name\" is a platform service already ($f)."
         done
         ! grep -qE "^    $camel =" "$options" || die "\"$camel\" is a setting already ($options)."
