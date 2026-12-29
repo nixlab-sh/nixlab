@@ -8,10 +8,10 @@
 # - a lab written as one machine without Kubernetes with
 #   kubernetes.retire (phase "final") carries its transition, like a
 #   specialisation ($out/nixlab-size-transition: the same lab as a cluster
-#   with k3s on). At every switch and boot,
-#   nixlab-size-select picks from the machine's live state: while k3s here
-#   still holds the cluster's state (no /var/lib/nixlab/size/kubernetes-off
-#   yet), the transition. There the controller waits for every app's
+#   with k3s on). The machine picks one from its live state before either
+#   activates (its switch-to-configuration at every switch, wrapped here;
+#   nixlab-size-select at boot): while k3s here still holds the cluster's
+#   state (no /var/lib/nixlab/size/kubernetes-off yet), the transition. There the controller waits for every app's
 #   takeover, drains the machines that left, then marks Kubernetes off,
 #   stops k3s and its pods, and switches back to the lab as written, which
 #   stays from then on;
@@ -350,10 +350,36 @@
         })
 
         # The lab as written, carrying its transition, picks one at every
-        # switch (a new transition: restartTriggers) and boot.
+        # switch (its switch-to-configuration) and boot (nixlab-size-select:
+        # at a switch it finds the choice made already).
         (mkIf transition {
-          system.extraSystemBuilderCmds = ''
+          # Which of the two a switch activates is decided before either
+          # activates (never from inside an activation, which holds the
+          # switch's lock): this system's switch-to-configuration, whoever
+          # runs it (an upgrade, comin, nixlab upgrade), goes to the
+          # transition while k3s here still holds the cluster.
+          system.systemBuilderCommands = lib.mkAfter ''
             ln -s ${cfg.transitionSystem} $out/nixlab-size-transition
+            if [ -e $out/bin/switch-to-configuration ]; then
+              mv $out/bin/switch-to-configuration $out/bin/.nixlab-size-switch
+              cat > $out/bin/switch-to-configuration <<EOF
+            #!${pkgs.runtimeShell}
+            # nixlab (modules/size): while k3s here still holds the cluster,
+            # this system's last cluster step instead.
+            case "\''${1-}" in
+              switch | boot | test)
+                if [ -d /var/lib/rancher/k3s/server ] && [ ! -e ${off} ]; then
+                  ${pkgs.coreutils}/bin/mkdir -p ${dirOf finalFile}
+                  echo $out > ${finalFile}
+                  echo "nixlab: k3s here still holds the cluster: activating the lab's last cluster step to hand the apps back" >&2
+                  exec $out/nixlab-size-transition/bin/switch-to-configuration "\$@"
+                fi
+                ;;
+            esac
+            exec $out/bin/.nixlab-size-switch "\$@"
+            EOF
+              chmod +x $out/bin/switch-to-configuration
+            fi
           '';
           systemd.services.nixlab-size-select = {
             description = "nixlab: the lab's last cluster step while k3s here still holds the cluster";

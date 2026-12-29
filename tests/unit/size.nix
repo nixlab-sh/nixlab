@@ -76,7 +76,7 @@ in
         !lab.vars.kubernetes.enable && lab.catalogApps.placement.whoami.runtime == "native"
       ) "as written: no Kubernetes, whoami natively")
       (is (!m.services.k3s.enable) "no k3s in the system it boots")
-      (is (lib.hasInfix "nixlab-size-transition" m.system.extraSystemBuilderCmds) "which carries its transition")
+      (is (lib.hasInfix "nixlab-size-transition" m.system.systemBuilderCommands) "which carries its transition")
       (is (
         m.systemd.services ? nixlab-size-select && m.systemd.services ? nixlab-size
       ) "and picks it from the machine's live state, its controller saying where it is")
@@ -151,7 +151,7 @@ in
         [
           (is (lab.size.phase == "steady" && lab.size.transitionLab == null) "${name}: no transition")
           (is (
-            !(lib.hasInfix "size-transition" m.system.extraSystemBuilderCmds)
+            !(lib.hasInfix "size-transition" m.system.systemBuilderCommands)
             && !(m.systemd.services ? nixlab-size-select)
             && !(m.systemd.services ? nixlab-size)
           ) "${name}: its system carries none, and runs no size controller")
