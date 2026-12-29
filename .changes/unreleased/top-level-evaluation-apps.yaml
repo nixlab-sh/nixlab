@@ -1,0 +1,13 @@
+kind: Under the hood
+body: |-
+  **The apps' runtime is on nixlab's top-level evaluation too** (step F
+  of `docs/architecture-direction.md`): the native apps' NixOS module and
+  its Kubernetes side (the native apps' Services and routes, the runtime
+  switch) are deferred modules under `nixlab.modules.<class>.apps`
+  (`modules/apps/default.nix`), and nothing imports their files by name
+  any more. Nothing you write or deploy changes:
+    - they read the lab from the top-level configuration (`nixlab.top`)
+      instead of module arguments threaded in through `specialArgs` (all
+      11 they read);
+    - the catalog stays a plain function mkNixlab applies, and app
+      modules keep their `nixlab` argument.

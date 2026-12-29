@@ -9,29 +9,16 @@
 let
   vars = userVars;
   node = nodeVars;
-  # What lib/ needs from modules/ reaches it through the `nixlab` argument
-  # (tests/unit/repo.nix no-cross-imports) - except here: some VM tests
-  # flip a node to a second variant by overriding `nixlab` through
-  # `_module.args` (config), which `imports` can't read (it would need
-  # `config` to build `config`). So, like modules/apps/catalog.nix (also
-  # part of an `imports` list before the module system runs), this reaches
-  # lib/ directly instead.
-  modulesIn = import ../../../lib/helpers/modules-in.nix { inherit lib; };
 in
 {
   imports = [
     ./configuration.nix
   ]
-  # Every native-runtime feature left in ../native/<feature>/ (apps
-  # today), lexically sorted - no hand list to keep in sync with native/
-  # (modulesIn, generalizing the provider folders' own readDir pattern
-  # below to a flat folder of modules).
-  ++ modulesIn ../native
-  # (DNS's, single sign-on's, the gateway's, the VPN's and monitoring's
-  # NixOS modules aren't here at all: they're on nixlab's top-level
-  # evaluation, whose NixOS modules every node gets alongside this one -
-  # lib/build/mk-nixlab.nix modulesFor, docs/architecture-direction.md
-  # step F.)
+  # (DNS's, single sign-on's, the gateway's, the VPN's, monitoring's, the
+  # backups', storage's and the native apps' NixOS modules aren't here at
+  # all: they're on nixlab's top-level evaluation, whose NixOS modules
+  # every node gets alongside this one - lib/build/mk-nixlab.nix
+  # modulesFor, docs/architecture-direction.md step F.)
   ++ [
     ../extras/tunnel
   ];

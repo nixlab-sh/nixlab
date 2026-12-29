@@ -97,8 +97,6 @@ in
     (lib.throwIf (unfinished != [ ]) (lib.concatStringsSep "\n" unfinished) { })
     # The shared nixlab.* options (healthchecks).
     ./interface.nix
-    ./native-apps.nix
-    ./handover.nix
     # Isolation completed with the whole render (allowFrom by app, calls,
     # the automatic allows) and its report.
     ./isolation.nix
@@ -110,10 +108,11 @@ in
   # (DNS's nixidy modules - its providers', ExternalDNS, Cloudflare DDNS -,
   # single sign-on's standalone providers', the gateway's dispatcher, the
   # GitOps engines' controllers, the network stacks' apps, the VPN's pod,
-  # monitoring's charts, the backups' and Longhorn's modules aren't here
-  # at all: all are on nixlab's top-level evaluation, whose nixidy modules
-  # the render gets alongside this one -
-  # lib/build/mk-nixlab.nix, docs/architecture-direction.md step F.)
+  # monitoring's charts, the backups' and Longhorn's modules, and the native
+  # apps' and the runtime switch's (native-apps.nix, handover.nix) aren't
+  # here at all: all are on nixlab's top-level evaluation, whose nixidy
+  # modules the render gets alongside this one - lib/build/mk-nixlab.nix,
+  # docs/architecture-direction.md step F.)
   ++ [
     ../core/tls/cert-manager.nix
     # The internal CA's certificate to download (https://ca.<domain>).
