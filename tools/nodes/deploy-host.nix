@@ -3,13 +3,17 @@
 # as hosts.<name>.user (else username), with sudo there:
 #   1. Nix: there, or (asked first; --yes answers for you) installed with
 #      NixOS's nix-installer, the installer system-manager is tested with;
-#   2. the host builds its system from main of gitRepository, like a node's
+#   2. its own age key, made there once (never yours: the host's Secrets
+#      are encrypted for it, as a recipient of secrets/k8s/ only, added
+#      here with nixlab secrets add-recipient --cluster-only, committed and
+#      pushed);
+#   3. the host builds its system from main of gitRepository, like a node's
 #      upgrade (push your changes first): systemConfigs.<name>, its
 #      native apps through system-manager;
-#   3. it's made system-manager's current generation (its profile: rolled
+#   4. it's made system-manager's current generation (its profile: rolled
 #      back with nix-env --rollback there, docs) and activated.
 # Never anything else on the host: no disk, user, SSH or firewall of its own
-# changes. Upgrades are this again (no timer on the host yet).
+# changes. Upgrades: nightly on the host itself (autoUpgrade), or this again.
 # --dry-run: what it would do, without connecting.
 {
   pkgs,
@@ -17,6 +21,8 @@
   vars,
   mkTool,
   remoteShell,
+  # nixlab secrets (tools/secrets/secrets.nix): add-recipient.
+  secretsTool,
   ...
 }:
 
@@ -36,9 +42,13 @@ let
         )
       ) hosts
     );
-  nixBin = "/nix/var/nix/profiles/default/bin";
-  profile = "/nix/var/nix/profiles/system-manager-profiles";
-  installer = "https://channels.nixos.org/nix-latest/nix-installer";
+  inherit (import ../../modules/hosts/paths.nix)
+    nixBin
+    profile
+    ageKey
+    installer
+    ;
+  nix = "${nixBin}/nix --extra-experimental-features 'nix-command flakes'";
   flake = name: "git+${vars.gitRepository}?ref=main#systemConfigs.${name}";
 in
 mkTool {
@@ -46,6 +56,8 @@ mkTool {
   runtimeInputs = with pkgs; [
     openssh
     coreutils
+    gnugrep
+    secretsTool
   ];
   text = ''
     ${remoteShell}
@@ -99,10 +111,27 @@ mkTool {
       echo "  (dry run) on $dest: if Nix isn't there, install it with ${installer} (asked first)"
     fi
 
-    # One command there: the store path it built is what it activates.
     f=''${flake[$target]}
+    # Its own age key, made there once with age as the host's system pins
+    # it; its public key back here.
+    keygen="age=\$(${nix} build --no-link --print-out-paths --refresh '$f.config.nixpkgs.pkgs.age') && { sudo test -f ${ageKey} || { sudo install -d -m 0700 ${dirOf ageKey} && sudo \"\$age/bin/age-keygen\" -o ${ageKey} 2>/dev/null; }; } && sudo \"\$age/bin/age-keygen\" -y ${ageKey}"
+    if [[ $dry == 1 ]]; then
+      echo "Its own age key, made there once (never yours), a recipient of your cluster's Secrets..."
+      echo "  (dry run) on $dest: $keygen"
+      echo "  (dry run) here: nixlab secrets add-recipient <its public key> --cluster-only, if .sops.yaml doesn't have it yet (committed and pushed)"
+    else
+      echo "Its own age key (made there once, never yours)..."
+      pub=$(there "$keygen" | tr -d '\r' | grep -E '^age1[0-9a-z]+$' | tail -1) || true
+      [[ -n "$pub" ]] || { echo "Couldn't make or read $target's age key (${ageKey})." >&2; exit 1; }
+      if ! grep -qF "$pub" .sops.yaml; then
+        echo "Adding $target's key ($pub) to your cluster's Secrets (secrets/k8s/ only)..."
+        nixlab-secrets add-recipient "$pub" --cluster-only
+      fi
+    fi
+
+    # One command there: the store path it built is what it activates.
     step "Building $target's system from main of your repository, there, and activating it (system-manager)..." \
-      "out=\$(${nixBin}/nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths --refresh '$f') && sudo ${nixBin}/nix-env -p ${profile} --set \"\$out\" && sudo \"\$out/bin/activate\""
+      "out=\$(${nix} build --no-link --print-out-paths --refresh '$f') && sudo ${nixBin}/nix-env -p ${profile} --set \"\$out\" && sudo \"\$out/bin/activate\""
     [[ $dry == 1 ]] || echo "$target is up to date with main."
   '';
 }

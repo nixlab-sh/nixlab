@@ -26,7 +26,7 @@
 #                        in secrets.yaml, a recipient of secrets/k8s/ only),
 #                        so it no longer gets the nodes' key, which also
 #                        opens secrets.yaml. `init` runs it; twice-run safe
-#   add-recipient <age public key or age-plugin-yubikey recipient>
+#   add-recipient <age public key or age-plugin-yubikey recipient> [--cluster-only]
 #                        a second (or further) way to decrypt secrets.yaml
 #                        and secrets/k8s/: added to every rule in .sops.yaml
 #                        and rekeyed into every secret (sops updatekeys, as
@@ -469,9 +469,11 @@ mkTool {
       [[ -d "$DIR" ]] && find "$DIR" -name '*.yaml' | sort
       return 0
     }
+    # (cluster: secrets/k8s/ only.)
     rekey_every_secret() {
-      local f n=0
+      local f n=0 only=''${1:-}
       while IFS= read -r f; do
+        [[ -z "$only" || "$f" != "$SECRETS" ]] || continue
         [[ -n "$f" ]] || continue
         if ! err=$(sops updatekeys -y "$f" 2>&1 >/dev/null); then
           echo "Couldn't re-encrypt $f for .sops.yaml's recipients: $err" >&2
@@ -482,8 +484,17 @@ mkTool {
       done < <(every_secret_file)
       echo "$n"
     }
+    # --cluster-only: a recipient of $DIR's rules only (never $SECRETS, the
+    # nodes' secrets), as the cluster's own key is: a host's
+    # (tools/nodes/deploy-host.nix), which decrypts its apps' Secrets.
     add_recipient() {
-      local pub=''${1:?usage: nixlab secrets add-recipient <age public key or age-plugin-yubikey recipient>}
+      local pub=''${1:?usage: nixlab secrets add-recipient <age public key or age-plugin-yubikey recipient> [--cluster-only]}
+      local only=""
+      case "''${2:-}" in
+        "") ;;
+        --cluster-only) only=cluster ;;
+        *) echo "usage: nixlab secrets add-recipient <age public key> [--cluster-only]" >&2; exit 2 ;;
+      esac
       need_sops_yaml
       [[ $pub =~ $RECIPIENT_RE ]] || { echo "Not an age recipient (age1..., or an age-plugin-yubikey one, age1yubikey1...): $pub" >&2; exit 1; }
       save_check .sops.yaml "$SECRETS" "$DIR"
@@ -493,16 +504,20 @@ mkTool {
         sops -d "$SECRETS" >/dev/null 2>&1 || { echo "Your age key ($SOPS_AGE_KEY_FILE) doesn't decrypt $SECRETS: point SOPS_AGE_KEY_FILE at the one that does." >&2; exit 1; }
         local rules; rules=$(yq -o json 'explode(.) | .creation_rules' .sops.yaml)
         recipient_shape_ok <<<"$rules" || recipient_manual add-recipient "a rule with more than one key group, or something other than age"
-        PUB=$pub yq -i '
-          (.creation_rules[] | select(.key_groups != null) | .key_groups[0].age) += [strenv(PUB)]
-          | (.creation_rules[] | select(.key_groups == null) | select(.age != null) | .age) |=
+        PUB=$pub ONLY=$only DIR=$DIR yq -i '
+          (.creation_rules[] | select(strenv(ONLY) == "" or ((.path_regex // "") | test("^" + strenv(DIR)))) | select(.key_groups != null) | .key_groups[0].age) += [strenv(PUB)]
+          | (.creation_rules[] | select(strenv(ONLY) == "" or ((.path_regex // "") | test("^" + strenv(DIR)))) | select(.key_groups == null) | select(.age != null) | .age) |=
               (if . == "" then strenv(PUB) else . + "," + strenv(PUB) end)
         ' .sops.yaml
-        echo "  added $pub to every rule in .sops.yaml"
+        if [[ -n "$only" ]]; then echo "  added $pub to $DIR's rules in .sops.yaml"; else echo "  added $pub to every rule in .sops.yaml"; fi
       fi
-      local n; n=$(rekey_every_secret)
+      local n; n=$(rekey_every_secret "$only")
       echo
-      echo "Done: $n secret(s) re-encrypted. Either age key now decrypts $SECRETS and $DIR."
+      if [[ -n "$only" ]]; then
+        echo "Done: $n secret(s) re-encrypted. $pub now decrypts $DIR (not $SECRETS)."
+      else
+        echo "Done: $n secret(s) re-encrypted. Either age key now decrypts $SECRETS and $DIR."
+      fi
       [[ $pub != age1yubikey1* ]] || echo "age-plugin-yubikey must be on PATH wherever that key decrypts (docs/secrets.md)."
       save "secrets: add a recipient" .sops.yaml "$SECRETS" "$DIR"
     }
@@ -922,12 +937,12 @@ mkTool {
         ;;
 
       split-key) split_key ;;
-      add-recipient) add_recipient "''${2:-}" ;;
+      add-recipient) add_recipient "''${2:-}" "''${3:-}" ;;
       remove-recipient) remove_recipient "''${2:-}" ;;
       backup-key) backup_key "''${@:2}" ;;
 
       *)
-        echo "usage: nixlab secrets list | sync [--yes | --generated-only] [--no-commit] [--apply] | set <value> [--generate] [--force] [--no-commit] [--apply] | get <value> | edit <ns>/<name> | split-key | add-recipient <age public key> | remove-recipient <age public key> | backup-key [--force-stdout]" >&2
+        echo "usage: nixlab secrets list | sync [--yes | --generated-only] [--no-commit] [--apply] | set <value> [--generate] [--force] [--no-commit] [--apply] | get <value> | edit <ns>/<name> | split-key | add-recipient <age public key> [--cluster-only] | remove-recipient <age public key> | backup-key [--force-stdout]" >&2
         exit 2
         ;;
     esac

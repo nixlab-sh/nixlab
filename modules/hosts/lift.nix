@@ -62,10 +62,14 @@ let
     ]);
 in
 {
-  errors = lib.optional (nixosOnly != [ ]) (
-    "${capabilities.nixosOnly.title} (${lib.concatStringsSep ", " nixosOnly}): "
-    + "${capabilities.nixosOnly.what}, which a host doesn't have: ${capabilities.nixosOnly.fix}"
-  );
+  # (Its failed assertions too: a NixOS evaluation only checks them when
+  # it's built, and this one never is.)
+  errors =
+    map (a: a.message) (lib.filter (a: !a.assertion) apps.assertions)
+    ++ lib.optional (nixosOnly != [ ]) (
+      "${capabilities.nixosOnly.title} (${lib.concatStringsSep ", " nixosOnly}): "
+      + "${capabilities.nixosOnly.what}, which a host doesn't have: ${capabilities.nixosOnly.fix}"
+    );
 
   module = {
     systemd = {

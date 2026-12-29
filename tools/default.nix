@@ -422,7 +422,7 @@ let
         name = "deploy-host";
         usage = "nixlab deploy-host <host> [--yes] [--dry-run]";
         about = "Run a host's apps (Ubuntu, Debian, ...): build and activate them there";
-        details = "A host is a Linux machine nixlab doesn't own (vars.nix hosts): over SSH, it installs Nix there if it's missing (asked first; --yes answers yes), builds the host's system from main of your repository (push your changes first) and activates it with system-manager, beside what's already there. Nothing else on the host changes. Run it again to upgrade. --dry-run: the steps, without connecting.";
+        details = "A host is a Linux machine nixlab doesn't own (vars.nix hosts): over SSH, it installs Nix there if it's missing (asked first; --yes answers yes), makes the host's own age key there once and adds it as a recipient of your cluster's Secrets (secrets/k8s/ only; committed and pushed), builds the host's system from main of your repository (push your changes first) and activates it with system-manager, beside what's already there. Nothing else on the host changes. It upgrades itself nightly after that (autoUpgrade); run this again to upgrade now. --dry-run: the steps, without connecting.";
       }
       {
         name = "status";
@@ -591,7 +591,7 @@ else
       restore = import ./data/restore.nix args;
       import = import ./data/import.nix args;
       upgrade = import ./ops/upgrade.nix args;
-      deploy-host = import ./nodes/deploy-host.nix args;
+      deploy-host = import ./nodes/deploy-host.nix (args // { secretsTool = tools.secrets; });
       routes = import ./ops/routes.nix args;
       mcp = import ./ops/mcp.nix (
         args

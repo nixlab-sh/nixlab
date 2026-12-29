@@ -526,7 +526,7 @@ let
   # host asking for what a host doesn't have among them.)
   nativeAppErrors = nixidyEnv.config.nixlab.nativeAppErrors;
   hostSystem =
-    host:
+    name: host:
     if nativeAppErrors != [ ] then
       throw "nixlab: please fix your native apps:\n${
         lib.concatMapStrings (e: "  - ${e}\n") nativeAppErrors
@@ -534,7 +534,9 @@ let
     else
       checked (
         hostSystems.system {
-          inherit host;
+          inherit name host;
+          # As a node's modules get them (the native apps module's).
+          specialArgs = specialArgsFor host.hostname;
           apps = builtins.filter (a: a.node == host.hostname) (
             builtins.attrValues nixidyEnv.config.nixlab.nativeApps
           );
@@ -583,7 +585,7 @@ in
 
   # Each host's system (system-manager's): nixlab deploy-host <name>
   # activates it there.
-  systemConfigs = builtins.mapAttrs (_: hostSystem) (allVars.hosts or { });
+  systemConfigs = builtins.mapAttrs hostSystem (allVars.hosts or { });
 
   colmena = {
     meta = {
