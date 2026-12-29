@@ -161,7 +161,10 @@ in
       && !(w.services.forgejo-runner.instances ? nixlab-git)
     ) "the read side for the LAN only, and only on its node")
     (is (
-      lib.hasInfix "/nixlab-git'" m.systemd.services.nixlab-backup-git.script
+      lib.any (end: lib.hasInfix "/nixlab-git${end}\n" m.systemd.services.nixlab-backup-git.script) [
+        ""
+        "'"
+      ]
       && lib.hasInfix "systemctl stop nixlab-git.service" m.systemd.services.nixlab-backup-git.script
       && m.systemd.timers ? nixlab-backup-git
       && !(w.systemd.services ? nixlab-backup-git)

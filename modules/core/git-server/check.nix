@@ -141,11 +141,11 @@ in
       fi
 
       # The render, committed to renderedBranch (its own history).
-      mkdir "$work/stage"
-      cp -rL --no-preserve=mode "$work/render/." "$work/stage/"
-      printf '# %s\n\nGenerated Kubernetes manifests. Do not edit by hand: the lab-hosted\nrepository renders them from ${mainBranch} on every push. Argo CD or Flux syncs from here.\n' ${renderedBranch} >"$work/stage/README.md"
+      mkdir "$work/publish"
+      cp -rL --no-preserve=mode "$work/render/." "$work/publish/"
+      printf '# %s\n\nGenerated Kubernetes manifests. Do not edit by hand: the lab-hosted\nrepository renders them from ${mainBranch} on every push. Argo CD or Flux syncs from here.\n' ${renderedBranch} >"$work/publish/README.md"
       export GIT_INDEX_FILE=$work/render-index
-      git --work-tree="$work/stage" add -A
+      git --work-tree="$work/publish" add -A
       tree=$(git write-tree)
       unset GIT_INDEX_FILE
       parents=()
