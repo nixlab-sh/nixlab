@@ -60,11 +60,11 @@
     };
     "prometheus-community/kube-prometheus-stack" = {
       repo = "https://prometheus-community.github.io/helm-charts/";
-      version = "96.11.1";
+      version = "96.11.2";
     };
     "prometheus-community/prometheus" = {
       repo = "https://prometheus-community.github.io/helm-charts/";
-      version = "31.3.3";
+      version = "31.3.4";
     };
     "traefik/traefik" = {
       repo = "https://traefik.github.io/charts/";
@@ -189,7 +189,7 @@
     kanidm-tools = "docker.io/kanidm/tools:1.12.4@sha256:230db50c0567e77b4c2258e1a8e9e98d6e5dacf38e0759003056754074bf0bfa";
     kiwigrid-k8s-sidecar = {
       from = "chart:prometheus-community/kube-prometheus-stack";
-      ref = "quay.io/kiwigrid/k8s-sidecar:2.20.0@sha256:938a2115249efe1b4505444844760222303ea0965f6a640944f83612c819006a";
+      ref = "quay.io/kiwigrid/k8s-sidecar:2.20.1@sha256:3260acaa04490c2dcab11f08040cf4267ee7212a4320d8e86f608ee51078ca42";
     };
     ksops = "docker.io/viaductoss/ksops:v4.5.1@sha256:4def9fdd4e2f850265740ebe9592c5455d19b76891e88e602df8b52d74b95334";
     kube-state-metrics = {
