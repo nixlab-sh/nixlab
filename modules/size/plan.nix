@@ -10,36 +10,41 @@
 # one joins it once installed, and each app moves through its runtime
 # handover (modules/apps/handover).
 #
-# Shrinking to one machine does: vars.nix says Kubernetes off and one node
-# left, but the apps' data is still on Kubernetes, and only Kubernetes can
-# hand it back. The build can't see where the data is, so while vars.nix
-# still says profile = "cluster" (the lab it was), the lab runs an
-# intermediate step instead of the lab as written:
-#   shrinking  k3s stays on, every app runs natively (kubernetes.runsApps
-#              = false), its data handed back through its handover; the
-#              controller drains the machines that left vars.nix and, once
-#              every takeover is done, switches the machine to the lab as
-#              written (Kubernetes off: k3s, Longhorn and MetalLB stop);
-#   held       something can't come along (holds, below): the lab stays as
-#              it was, k3s and the apps where they are, nothing moved, and
-#              nixlab status and doctor say why.
-# The lab as written is phase "final"; every other lab "steady".
+# Shrinking to one machine is one push too: vars.nix as it ends (profile =
+# "single", Kubernetes off, one node). But the apps' data is still on
+# Kubernetes, and only Kubernetes can hand it back, which the build can't
+# see. So such a lab, when its settings still evaluate as a cluster, is
+# built twice: as written (the node's system, phase "final"), and as its
+# transition (a specialisation of it, size-transition), the same lab as a
+# cluster with k3s on:
+#   shrinking  every app runs natively (kubernetes.runsApps = false), its
+#              data handed back. The node picks one of the two from its
+#              live state (./nixos.nix): while k3s still holds the cluster,
+#              the transition; once every takeover is done and the
+#              machines that left are drained out, the lab as written, k3s
+#              off;
+#   held       something can't come along (holds, below): the nodes run
+#              the transition with the apps where they are, nothing moved,
+#              and nixlab status and doctor say why.
+# CI renders the transition (the cluster GitOps still syncs while k3s
+# holds it).
+# Every other lab is "steady".
 { lib }:
 
 let
   list = lib.concatStringsSep ", ";
 in
 rec {
-  # vars.nix (typed) declares a shrink to one machine: Kubernetes off, one
-  # node, the lab still a cluster.
-  shrinking =
-    v: !v.kubernetes.enable && v.profile == "cluster" && lib.length (lib.attrNames v.nodes) == 1;
+  # vars.nix (typed) is one machine without Kubernetes: it may have been
+  # a cluster (its transition says whether it can have been).
+  shrinkable = v: !v.kubernetes.enable && lib.length (lib.attrNames v.nodes) == 1;
 
-  # vars.nix (as written) as the lab runs while it shrinks: k3s on; the
+  # vars.nix (as written) as its transition: a cluster with k3s on; the
   # apps natively, or where they are (stay).
   during =
     vars: stay:
     lib.recursiveUpdate vars {
+      profile = "cluster";
       kubernetes = {
         enable = true;
         runsApps = stay;
@@ -61,13 +66,11 @@ rec {
 
   # What holds a shrink in place, each a sentence saying why and what to
   # do ([ ]: it goes ahead). vars, catalogApps: the lab while it shrinks
-  # (kubernetes.runsApps = false); errors: the lab as written's mistakes
-  # (vars.nix, once Kubernetes is off); first: its first master.
+  # (kubernetes.runsApps = false); first: its first master.
   holds =
     {
       vars,
       catalogApps,
-      errors,
       first,
     }:
     let
@@ -96,6 +99,5 @@ rec {
         }. Start them fresh natively (apps.<name>.fresh = true), or turn them off."
     ++ lib.optional (
       first != null && (first.address or null) == null
-    ) "On its own, ${first.hostname} is reached at its fixed address: set nodes.<name>.address for it."
-    ++ map (e: "Once Kubernetes is off, vars.nix has this to fix: ${e}") errors;
+    ) "On its own, ${first.hostname} is reached at its fixed address: set nodes.<name>.address for it.";
 }

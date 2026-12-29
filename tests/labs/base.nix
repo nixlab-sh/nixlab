@@ -274,6 +274,10 @@ let
         setupSecrets.deps = [ "vmTestAgeKey" ];
         setupSecretsForUsers.deps = [ "vmTestAgeKey" ];
       };
+      # A lab's transition (modules/size: a one-machine lab that was a
+      # cluster) is built from its own NixOS configuration, not the VM's:
+      # none here, unless a test sets one of its own (tests/vm/shrink.nix).
+      nixlab.size.transitionSystem = lib.mkDefault null;
     }
     // lib.optionalAttrs (images != null) {
       services.k3s.images = [ pkgs.k3s.passthru.airgap-images ] ++ images;

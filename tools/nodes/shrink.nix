@@ -1,9 +1,9 @@
 # nixlab shrink <node> [--yes] [--dry-run] [--no-commit]: a cluster becomes
 # one machine, its first master, without reinstalling it. A helper for the
 # declarative way (docs/adding-nodes.md, "From a cluster to one machine"):
-# it makes the change you'd make yourself in vars.nix (kubernetes.enable =
-# false, the other nodes' entries and their hosts/<hostname>/ gone, profile
-# still "cluster" while it shrinks), shows what the lab then does by itself,
+# it makes the one change you'd make yourself in vars.nix (profile =
+# "single", kubernetes.enable = false, the other nodes' entries and their
+# hosts/<hostname>/ gone), shows what the lab then does by itself,
 # in order (its size controller, modules/size), and what would hold it, and
 # commits and pushes that once you say so (--yes: without asking). The plan
 # and the holds are the lab's own (mkNixlab's size.preview.shrink: this lab
@@ -28,6 +28,9 @@ let
   preview = if size == null then null else size.preview.shrink;
   holds = if preview == null then [ ] else preview.holds;
   movers = if preview == null then [ ] else preview.movers;
+  # (null: no transition, as one machine its settings don't evaluate as a
+  # cluster any more.)
+  transition = if preview == null then "shrinking" else preview.transition;
   others = lib.filterAttrs (_: n: n.hostname != box) vars.nodes;
   keep = lib.findFirst (k: vars.nodes.${k}.hostname == box) "" (lib.attrNames vars.nodes);
   othersList = lib.concatMapStringsSep ", " (n: n.hostname) (lib.attrValues others);
@@ -44,6 +47,9 @@ let
       "Without Kubernetes, move each app to the machine that stays (apps.<name>.node) and push, remove the others (nixlab remove-node), then set profile = \"single\"."
     )
     (lib.optionalString (first == null) "This lab has no master.")
+    (lib.optionalString (transition == null)
+      "As one machine, this lab couldn't go through a last cluster step to hand its apps back by itself: its settings with only ${box} don't evaluate as a cluster (nixlab render, after making the change by hand, says why). Fix that, or set kubernetes.runsApps = false first and turn Kubernetes off once the apps run on ${box}."
+    )
   ];
   ops = import ./node-ops.nix;
 in
@@ -93,18 +99,17 @@ mkTool {
     file=${varsPath}
 
     echo "Shrinking to one machine, $box, without reinstalling it. In ${varsPath}:"
-    echo "  kubernetes.enable = false"
+    echo "  profile = \"single\", kubernetes.enable = false"
     echo "  nodes: only $box (${othersList} out, and ${hostsDir}/<hostname>/ with them)"
-    echo "  profile: still \"cluster\", until it's done"
-    echo "Pushed, the lab does the rest by itself, from its next upgrade (tonight, or now: nixlab upgrade), in this order:"
-    echo "  1. k3s stays on; every app runs natively on $box${
+    echo "Pushed (one push), the lab does the rest by itself, from its next upgrade (tonight, or now: nixlab upgrade), in this order:"
+    echo "  1. $box goes through the lab's last cluster step: k3s stays on, every app runs natively on $box${
       lib.optionalString (movers != [ ]) ", its data handed back from Kubernetes (${list movers})"
     }"
     echo "  2. once each one runs there with its data: ${othersList} leave the cluster, one at a time (cordoned, Longhorn's replicas moved off first, drained, k3s stopped there)"
     echo "  3. then $box turns Kubernetes off (k3s, Longhorn, MetalLB): one machine. The gateway, DNS and the VPN come back on its own address${
       lib.optionalString (address != null) " (${address})"
     }: point your router there"
-    echo "  4. yours: power ${othersList} off or wipe them; set profile = \"single\" once nixlab status says it's done"
+    echo "  4. yours: power ${othersList} off or wipe them (they can't do that themselves)"
     echo "nixlab status shows each step (and what holds it)."
     holds=(${lib.escapeShellArgs holds})
     if [[ ''${#holds[@]} -gt 0 ]]; then
@@ -136,22 +141,24 @@ mkTool {
       ranges+=("$range")
     done
     while read -r from to; do sed -i "''${from},''${to}d" "$file.new"; done < <(printf '%s\n' "''${ranges[@]}" | sort -rn)
+    if ! grep -qE '^  profile = "cluster";' "$file.new"; then
+      rm -f "$file.new"
+      die "Can't find '  profile = \"cluster\";' in $file: set profile = \"single\", kubernetes.enable = false and leave only $box in nodes by hand, then commit and push."
+    fi
+    sed -i 's|^  profile = "cluster";|  profile = "single";|' "$file.new"
     if grep -qE '^  kubernetes.enable = ' "$file.new"; then
       sed -i 's|^  kubernetes.enable = .*|  kubernetes.enable = false;|' "$file.new"
-    elif grep -qE '^  profile = "cluster";' "$file.new"; then
-      sed -i '/^  profile = "cluster";/a\  kubernetes.enable = false;' "$file.new"
     else
-      rm -f "$file.new"
-      die "Can't find where to set kubernetes.enable in $file: set kubernetes.enable = false and leave only $box in nodes by hand, then commit and push."
+      sed -i '/^  profile = "single";/a\  kubernetes.enable = false;' "$file.new"
     fi
-    left=$(nix-instantiate --eval --json -E "let v = import ./$file.new; in { nodes = builtins.attrNames v.nodes; kube = (v.kubernetes or { }).enable or true; }" 2>/dev/null || echo "")
-    if [[ -z "$left" ]] || [[ "$(jq -c '.nodes' <<<"$left")" != "$(jq -cn --arg k ${lib.escapeShellArg keep} '[$k]')" ]] || [[ "$(jq -r '.kube' <<<"$left")" != false ]]; then
+    left=$(nix-instantiate --eval --json -E "let v = import ./$file.new; in { nodes = builtins.attrNames v.nodes; kube = (v.kubernetes or { }).enable or true; profile = v.profile or ""; }" 2>/dev/null || echo "")
+    if [[ -z "$left" ]] || [[ "$(jq -c '.nodes' <<<"$left")" != "$(jq -cn --arg k ${lib.escapeShellArg keep} '[$k]')" ]] || [[ "$(jq -r '.kube' <<<"$left")" != false ]] || [[ "$(jq -r '.profile' <<<"$left")" != single ]]; then
       rm -f "$file.new"
-      die "The change didn't leave a vars.nix with Kubernetes off and only $box: make it by hand (kubernetes.enable = false, only $box in nodes), then commit and push."
+      die "The change didn't leave a vars.nix with profile = \"single\", Kubernetes off and only $box: make it by hand, then commit and push."
     fi
     mv "$file.new" "$file"
     for h in "''${hosts[@]}"; do rm -rf "${hostsDir}/''${h:?}"; done
-    echo "${varsPath}: kubernetes.enable = false, nodes: $box."
+    echo "${varsPath}: profile = \"single\", kubernetes.enable = false, nodes: $box."
     save "lab: shrink to one machine ($box)" "''${paths[@]}"
     echo "The lab shrinks by itself from its next upgrade (nixlab upgrade: now). nixlab status shows each step."
   '';

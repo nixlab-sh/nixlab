@@ -1,22 +1,25 @@
 # NixOS VM test of shrinking a cluster to one machine without reinstalling
-# the one that stays, by changing vars.nix alone (docs/adding-nodes.md,
+# the one that stays, by one change to vars.nix (docs/adding-nodes.md,
 # "From a cluster to one machine"; modules/size): two nodes with Kubernetes
 # run a catalog app (tests/catalog/whoami.nix, through extraCatalog: /data
 # in its image, /var/lib/whoami natively) with data in its volume, per-app
 # backups to S3 (an S3 target on a machine of its own, as in grow.nix).
-# Then tmaster switches to the systems those vars.nix evaluate to, as a
-# push would make it (nothing else is done by hand):
-# - Kubernetes off but tmaster about to lose its data with it (its system
-#   as written, straight away): the check before the switch refuses it;
-# - Kubernetes off and tworker gone, but whoami set to run on Kubernetes:
-#   the lab holds, nothing moved (k3s and the app where they are, tworker
-#   still in the cluster), and the size controller says why;
-# - Kubernetes off and tworker gone: the lab shrinks by itself. k3s stays
-#   on while the app leaves Kubernetes for tmaster, natively, its data
-#   handed over (the retire Job, then the node's takeover); then the size
-#   controller drains tworker out of the cluster (it stops its own k3s),
-#   turns k3s off on tmaster and switches it to the lab as written: one
-#   machine, the app and its data still there.
+# Then tmaster switches to the system that vars.nix, written as it ends
+# (profile = "single", Kubernetes off, tworker gone), evaluates to, as a
+# push would make it, and nothing else is done by hand:
+# - with the app set to run on Kubernetes, it can't come back: the lab
+#   holds in its last cluster step, nothing moved (k3s and the app where
+#   they are, tworker still in the cluster), the size controller saying
+#   why;
+# - without that, the lab shrinks by itself: tmaster switches to the lab as
+#   written, which carries its last cluster step (size-transition) and
+#   goes into it from the machine's live state (k3s still holds the
+#   cluster); there k3s runs while the app leaves Kubernetes for tmaster,
+#   natively, its data handed over (the retire Job, then the node's
+#   takeover); then the size controller drains tworker out of the cluster
+#   (it stops its own k3s), turns k3s off on tmaster and switches back to
+#   the lab as written, which stays: one machine, the app and its data
+#   still there.
 #
 # The new systems are the booted one extended: the app's NixOS module (on
 # tmaster only once it runs there natively: mk-nixlab.nix modulesFor) is
@@ -57,11 +60,12 @@ let
       extraCatalog = ../catalog;
       overrides = removeAttrs allLayersOff [ "metallb" ] // common // twoNodes;
     };
-    # vars.nix shrinking it: Kubernetes off, tworker gone (profile still
-    # "cluster"). It evaluates to the step on its way (modules/size): k3s
-    # on, the app natively.
+    # vars.nix shrinking it, in one push: one machine, tworker gone. Built
+    # as written, with its transition (modules/size: k3s on, the app
+    # natively).
     shrunk = shrunkWith { };
-    # The same, with the app set to run on Kubernetes: it holds.
+    # The same, with the app set to run on Kubernetes: it holds (its nodes
+    # run its transition, the apps where they are).
     held = shrunkWith { apps.whoami.runtime = "kubernetes"; };
   };
   shrunkWith =
@@ -69,16 +73,23 @@ let
     mkVmLab {
       extraCatalog = ../catalog;
       overrides = lib.recursiveUpdate (
-        removeAttrs allLayersOff [ "metallb" ] // common // { kubernetes.enable = false; }
+        removeAttrs allLayersOff [ "metallb" ]
+        // common
+        // {
+          profile = "single";
+          kubernetes.enable = false;
+        }
       ) extra;
       replace.nodes.tmaster = soloMaster "192.168.1.2";
     };
   # What each system is made of: its lab, and the app's NixOS module on
-  # tmaster when it runs there natively. final: the shrunk lab as written
-  # (Kubernetes off), what the size controller switches to.
+  # tmaster when it runs there natively. shrunk, the lab as written,
+  # carries its transition (shrunk-transition); held is its nodes' system,
+  # its transition.
   phases = {
-    inherit (labs) shrunk held;
-    final = labs.shrunk.writtenLab;
+    inherit (labs) shrunk;
+    shrunk-transition = labs.shrunk.size.transitionLab;
+    held = labs.held.size.transitionLab;
   };
   nativeModules =
     lab:
@@ -152,9 +163,9 @@ let
       fi
       ${k} -n whoami logs ${name}'';
   dataDir = "/var/lib/private/whoami";
-  # The systems tmaster switches to (the booted one extended). The shrunk
-  # one's size controller switches to the final one (switch-to-configuration
-  # test: the VM's boot loader isn't nixlab's).
+  # The systems tmaster switches to (the booted one extended), each lab as
+  # written carrying its transition built the same way
+  # (switch-to-configuration test: the VM's boot loader isn't nixlab's).
   systemOf =
     extendModules: phase:
     (extendModules {
@@ -162,9 +173,11 @@ let
         {
           nixlabTest.phase = phase;
           _module.args = lib.mapAttrs (_: lib.mkForce) (phases.${phase}.specialArgsFor "tmaster");
-          nixlab.size = lib.mkIf (phase == "shrunk") {
-            finalSystem = lib.mkForce (systemOf extendModules "final");
+          nixlab.size = {
             switchAction = "test";
+            transitionSystem = lib.mkIf (phases ? "${phase}-transition") (
+              lib.mkForce (systemOf extendModules "${phase}-transition")
+            );
           };
         }
       ]
@@ -196,9 +209,12 @@ mkVmTest {
         modules.k8s.stripImageDigests = true;
         system.switch.enable = true;
         environment.etc = lib.mkIf (config.nixlabTest.phase == "cluster") (
-          lib.mapAttrs' (
-            phase: _: lib.nameValuePair "nixlab-test-${phase}" { source = systemOf extendModules phase; }
-          ) phases
+          lib.listToAttrs (
+            map (phase: lib.nameValuePair "nixlab-test-${phase}" { source = systemOf extendModules phase; }) [
+              "shrunk"
+              "held"
+            ]
+          )
         );
       };
     };
@@ -231,7 +247,7 @@ mkVmTest {
         }
         {
           desc = "the systems it may switch to (its /etc/nixlab-test-* go with the first switch)";
-          succeed = "for p in final held shrunk; do readlink -f /etc/nixlab-test-$p > /tmp/$p-system; done";
+          succeed = "for p in held shrunk; do readlink -f /etc/nixlab-test-$p > /tmp/$p-system; done";
         }
         {
           on = "tworker";
@@ -259,18 +275,7 @@ mkVmTest {
     }
     (allPodsReady { })
     {
-      name = "Kubernetes off at once, with the app's data still on it: refused before the switch";
-      steps = [
-        {
-          desc = "the check before the switch names the app";
-          succeed = "if out=$($(cat /tmp/final-system)/bin/switch-to-configuration test 2>&1); then exit 1; fi; echo \"$out\" >&2; echo \"$out\" | grep -c 'still runs Kubernetes, with these apps. data on it: whoami' >/dev/null";
-          timeout = 300;
-        }
-        { succeed = "systemctl is-active --quiet k3s.service"; }
-      ];
-    }
-    {
-      name = "Kubernetes off and tworker gone, but the app set to run on Kubernetes: it holds, nothing moved";
+      name = "one machine without Kubernetes, but the app set to run on Kubernetes: it holds, nothing moved";
       steps = [
         {
           succeed = "$(cat /tmp/held-system)/bin/switch-to-configuration test";
@@ -296,16 +301,22 @@ mkVmTest {
       ];
     }
     {
-      name = "Kubernetes off and tworker gone: the lab shrinks by itself, the app and its data on tmaster";
+      name = "one machine without Kubernetes (one push): the lab shrinks by itself, the app and its data on tmaster";
       steps = [
         {
-          desc = "tmaster switches to what vars.nix evaluates to (its takeover waits for the retire Job)";
+          desc = "tmaster switches to the lab as written (its takeover waits for the retire Job)";
           succeed = "$(cat /tmp/shrunk-system)/bin/switch-to-configuration test";
           timeout = 1800;
         }
         {
-          desc = "k3s stays on meanwhile";
-          succeed = "systemctl is-active --quiet k3s.service";
+          desc = "k3s still holds the cluster here: it goes into the lab's last cluster step, k3s on";
+          waitUntil = "[ \"$(readlink -f /run/current-system)\" = \"$(readlink -f \"$(cat /tmp/shrunk-system)/specialisation/size-transition\")\" ] && systemctl is-active --quiet k3s.service";
+          timeout = 900;
+        }
+        {
+          desc = "its size controller says so";
+          waitUntil = "grep -cx 'phase shrinking' ${status} >/dev/null";
+          timeout = 300;
         }
         {
           desc = "the retire Job handed the volume over";
@@ -327,8 +338,8 @@ mkVmTest {
           timeout = 1200;
         }
         {
-          desc = "and Kubernetes turns off on tmaster: it switches to the lab as written";
-          waitUntil = "[ -e /var/lib/nixlab/size/kubernetes-off ] && [ \"$(readlink -f /run/current-system)\" = \"$(cat /tmp/final-system)\" ]";
+          desc = "and Kubernetes turns off on tmaster: it switches back to the lab as written, for good";
+          waitUntil = "[ -e /var/lib/nixlab/size/kubernetes-off ] && [ \"$(readlink -f /run/current-system)\" = \"$(cat /tmp/shrunk-system)\" ]";
           timeout = 1200;
         }
         {

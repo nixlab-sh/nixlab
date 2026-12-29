@@ -17,9 +17,9 @@ args@{
   extraSecrets ? [ ], # more Kubernetes Secrets (format: modules/k8s/secrets/default.nix)
   allowUnencryptedSecrets ? false, # tests only: plaintext Kubernetes Secrets may be rendered
   extraCatalog ? null, # your catalog entries (a directory or an attrset), over nixlab's: catalog/default.nix
-  # Internal: the lab exactly as vars.nix writes it, without the step a
-  # shrink takes on its way there (modules/size/plan.nix).
-  asWritten ? false,
+  # Internal: this lab is the transition step of a lab shrinking to one
+  # machine ({ phase = "shrinking" or "held"; holds; }: modules/size/plan.nix).
+  sizeStep ? null,
 }:
 
 let
@@ -82,85 +82,100 @@ let
         vars = v;
         inherit extraVarsModules;
       };
-  # The lab's size (modules/size/plan.nix): vars.nix shrinking the lab to
-  # one machine (Kubernetes off, one node, profile still "cluster") runs
-  # an intermediate step first, k3s still on and the apps natively, their
-  # data handed back (shrinking), or, when something can't come along, the
-  # lab as it was (held). The lab as written is what it ends as (written,
-  # asWritten): its mistakes hold it too.
+  # The lab's size (modules/size/plan.nix). vars.nix is always built as
+  # written. A lab written as one machine without Kubernetes that was a
+  # cluster (its settings still evaluate as one) also gets its transition:
+  # the same lab as a cluster (k3s on), its apps natively and their data
+  # handed back (shrinking), or, when something can't come along, the apps
+  # where they are (held). Each node picks one of the two from its live
+  # state (modules/size/nixos.nix): the build can't see where data is.
   sizePlan = core.size.plan;
-  writtenEval = evalVars vars;
-  shrinking = !asWritten && sizePlan.shrinking writtenEval.vars;
-  written = import ./mk-nixlab.nix { inherit inputs; } (args // { asWritten = true; });
-  duringEval = evalVars (sizePlan.during vars false);
-  sizeHolds = lib.optionals shrinking (
+  varsEval = evalVars vars;
+  transitionOf =
+    stay: holds:
+    import ./mk-nixlab.nix { inherit inputs; } (
+      args
+      // {
+        vars = sizePlan.during vars stay;
+        sizeStep = {
+          phase = if stay then "held" else "shrinking";
+          inherit holds;
+        };
+      }
+    );
+  shrinkable = sizeStep == null && sizePlan.shrinkable varsEval.vars;
+  moving = transitionOf false [ ];
+  sizeHolds = lib.optionals shrinkable (
     sizePlan.holds {
-      inherit (duringEval) vars;
-      catalogApps = import ../../modules/apps/catalog.nix {
-        inherit lib extraCatalog;
-        userVars = duringEval.vars;
-        nixpkgs = inputs.nixpkgs.narHash or "";
-      };
-      inherit (written) errors;
-      first = nixlabLib.nodes.firstMaster writtenEval.vars;
+      inherit (moving) vars catalogApps;
+      first = nixlabLib.nodes.firstMaster varsEval.vars;
     }
   );
-  varsEval =
-    if !shrinking then
-      writtenEval
+  transitionLab =
+    if !shrinkable || moving.errors != [ ] then
+      null
     else if sizeHolds == [ ] then
-      duringEval
+      moving
     else
-      evalVars (sizePlan.during vars true);
-  sizePhase =
-    if shrinking then
-      (if sizeHolds == [ ] then "shrinking" else "held")
-    else if sizePlan.shrinking writtenEval.vars then
-      "final"
-    else
-      "steady";
+      transitionOf true sizeHolds;
   # What the size controller, nixlab status and the tools read
   # (modules/top-level.nix nixlab.lab.size).
   size = {
-    phase = sizePhase;
-    holds = sizeHolds;
+    phase =
+      if sizeStep != null then
+        sizeStep.phase
+      else if transitionLab != null then
+        "final"
+      else
+        "steady";
+    holds = if sizeStep != null then sizeStep.holds else sizeHolds;
+    # The transition's own phase (shrinking, held), or null.
+    transition = if transitionLab == null then null else transitionLab.size.phase;
     movers = sizePlan.movers {
       vars = allVars;
       inherit catalogApps;
     };
     nodes = hostnames;
     longhorn = allVars._nixlab.derived.layers.storage;
-    finalFor =
+    inherit transitionLab;
+    # A node's transition system (null: none).
+    transitionFor =
       hostname:
-      if sizePhase != "shrinking" then
+      if transitionLab == null then
         null
       else
         let
-          key = lib.findFirst (k: written.vars.nodes.${k}.hostname == hostname) null (
-            lib.attrNames written.vars.nodes
+          key = lib.findFirst (k: transitionLab.vars.nodes.${k}.hostname == hostname) null (
+            lib.attrNames transitionLab.vars.nodes
           );
         in
-        if key == null then null else written.nixosConfigurations.${key}.config.system.build.toplevel;
-    # nixlab shrink's plan: this lab with Kubernetes off and its first
-    # master alone (keep), as it would go (phase, holds, movers).
+        if key == null then null else transitionLab.nixosConfigurations.${key}.config.system.build.toplevel;
+    # nixlab shrink's plan: this lab as one machine, its first master
+    # (keep), without Kubernetes, as it would go (transition, holds,
+    # movers).
     preview.shrink =
       let
-        first = nixlabLib.nodes.firstMaster writtenEval.vars;
-        keep = lib.findFirst (k: writtenEval.vars.nodes.${k}.hostname == first.hostname) null (
-          lib.attrNames writtenEval.vars.nodes
+        first = nixlabLib.nodes.firstMaster varsEval.vars;
+        keep = lib.findFirst (k: varsEval.vars.nodes.${k}.hostname == first.hostname) null (
+          lib.attrNames varsEval.vars.nodes
         );
         shrunk = import ./mk-nixlab.nix { inherit inputs; } (
           args
           // {
-            vars = lib.recursiveUpdate vars { kubernetes.enable = false; } // {
-              nodes = lib.filterAttrs (k: _: k == keep) vars.nodes;
-            };
+            vars =
+              lib.recursiveUpdate vars {
+                kubernetes.enable = false;
+                profile = "single";
+              }
+              // {
+                nodes = lib.filterAttrs (k: _: k == keep) vars.nodes;
+              };
           }
         );
       in
       {
         inherit keep;
-        inherit (shrunk.size) phase holds movers;
+        inherit (shrunk.size) transition holds movers;
       };
   };
   allVars = varsEval.vars;
@@ -599,60 +614,82 @@ let
       nixlab.os.imported = true;
     };
 in
-{
-  inherit nixidyEnvs nixidyEnv extraCatalog;
-  # Each node as one NixOS module (nixosModuleFor), by its name in nodes.
-  nixosModules = builtins.mapAttrs nixosModuleFor allVars.nodes;
-  # The shared library as this lab has it (its catalog with your entries,
-  # your pins over nixlab's).
-  inherit nixlabLib;
-  # The catalog's apps, evaluated once (the tools' app data: apps-data.nix).
-  inherit catalogApps;
-  # Every vars.nix mistake, as the build lists them (for the tests: each
-  # says how to fix it).
-  inherit errors;
-  # The typed settings, as the modules get them (userVars): while the lab
-  # shrinks, the step it's on (size).
-  vars = allVars;
-  # The lab's size against vars.nix (modules/size/plan.nix): its phase,
-  # what holds it, the apps it hands back; and the lab exactly as vars.nix
-  # writes it (what a shrinking lab ends as: the VM tests switch to it).
-  inherit size;
-  writtenLab = written;
-  # The typed options, for docs/options/.
-  varsOptions = varsEval.options;
-  # A node's modules and special arguments, e.g. to boot it in a NixOS VM test.
-  inherit modulesFor specialArgsFor;
-  # The top-level evaluation, given this lab (modules/top-level.nix).
-  inherit top;
+let
+  own = {
+    inherit nixidyEnvs nixidyEnv extraCatalog;
+    # Each node as one NixOS module (nixosModuleFor), by its name in nodes.
+    nixosModules = builtins.mapAttrs nixosModuleFor allVars.nodes;
+    # The shared library as this lab has it (its catalog with your entries,
+    # your pins over nixlab's).
+    inherit nixlabLib;
+    # The catalog's apps, evaluated once (the tools' app data: apps-data.nix).
+    inherit catalogApps;
+    # Every vars.nix mistake, as the build lists them (for the tests: each
+    # says how to fix it).
+    inherit errors;
+    # The typed settings, as the modules get them (userVars): while the lab
+    # shrinks, the step it's on (size).
+    vars = allVars;
+    # The lab's size against vars.nix (modules/size/plan.nix): its phase,
+    # its transition (size.transitionLab), what holds it, the apps it hands
+    # back.
+    inherit size;
+    # The typed options, for docs/options/.
+    varsOptions = varsEval.options;
+    # A node's modules and special arguments, e.g. to boot it in a NixOS VM test.
+    inherit modulesFor specialArgsFor;
+    # The top-level evaluation, given this lab (modules/top-level.nix).
+    inherit top;
 
-  nixosConfigurations = builtins.mapAttrs (
-    _: node:
-    checked (
-      nixpkgs.lib.nixosSystem {
-        specialArgs = specialArgsFor node.hostname;
-        modules = modulesFor node.hostname;
+    nixosConfigurations = builtins.mapAttrs (
+      _: node:
+      checked (
+        nixpkgs.lib.nixosSystem {
+          specialArgs = specialArgsFor node.hostname;
+          modules = modulesFor node.hostname;
+        }
+      )
+    ) allVars.nodes;
+
+    colmena = {
+      meta = {
+        nixpkgs = pkgs;
+        nodeSpecialArgs = builtins.mapAttrs (_: node: specialArgsFor node.hostname) allVars.nodes;
+      };
+    }
+    // builtins.mapAttrs (_: node: {
+      imports = modulesFor node.hostname;
+      deployment = {
+        # Its fixed address, else its mDNS name.
+        targetHost = nixlabLib.nodes.sshAddress node;
+        targetUser = allVars.username;
+        privilegeEscalationCommand = [
+          "sudo"
+          "-S"
+        ];
+        inherit (node) tags;
+      };
+    }) allVars.nodes;
+  };
+  # A lab with a transition (modules/size): CI renders the transition
+  # (nixidyEnvs: the cluster it still is while k3s holds it, GitOps keeps
+  # syncing that, the apps handed back from there); held, the nodes run it
+  # too, nothing moved (the lab as written isn't reached until it goes on).
+  viaTransition =
+    if size.transitionLab == null then
+      { }
+    else
+      {
+        inherit (size.transitionLab) nixidyEnvs;
       }
-    )
-  ) allVars.nodes;
-
-  colmena = {
-    meta = {
-      nixpkgs = pkgs;
-      nodeSpecialArgs = builtins.mapAttrs (_: node: specialArgsFor node.hostname) allVars.nodes;
-    };
-  }
-  // builtins.mapAttrs (_: node: {
-    imports = modulesFor node.hostname;
-    deployment = {
-      # Its fixed address, else its mDNS name.
-      targetHost = nixlabLib.nodes.sshAddress node;
-      targetUser = allVars.username;
-      privilegeEscalationCommand = [
-        "sudo"
-        "-S"
-      ];
-      inherit (node) tags;
-    };
-  }) allVars.nodes;
-}
+      // lib.optionalAttrs (size.transition == "held") {
+        inherit (size.transitionLab)
+          nixosModules
+          modulesFor
+          specialArgsFor
+          nixosConfigurations
+          colmena
+          ;
+      };
+in
+own // viaTransition

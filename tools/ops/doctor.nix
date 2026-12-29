@@ -261,18 +261,18 @@ mkTool {
     if git ls-remote --exit-code ${lib.escapeShellArg vars.gitRepository} >/dev/null 2>&1; then ok "gitRepository is reachable (${vars.gitRepository})"
     else bad "gitRepository isn't reachable: ${vars.gitRepository}" "push this repo there; the nodes and the cluster read it (a public repo, or credentials: docs/updates.md)"; fi
 
-    ${lib.optionalString (size != null && size.phase != "steady") (
+    ${lib.optionalString (size != null && (size.transition or null) != null) (
       ''
         step "Size"
       ''
-      + {
-        shrinking = ''note "the lab shrinks to one machine (vars.nix: Kubernetes off, one node): k3s stays on until every app runs natively on it with its data, the machines that left are drained out, then Kubernetes turns off by itself. nixlab status shows each step"'';
-        held = lib.concatMapStrings (h: ''
-          bad ${lib.escapeShellArg "vars.nix shrinks the lab to one machine, but it holds, nothing moved: ${h}"} "fix that in vars.nix and push: the lab goes on by itself (docs/adding-nodes.md)"
-        '') size.holds;
-        final = ''note "one machine without Kubernetes, as vars.nix says: set profile = \"single\" once nixlab status says Kubernetes is off here (until then each upgrade passes through the cluster's system on its way)"'';
-      }
-      .${size.phase}
+      + (
+        if size.transition == "held" then
+          lib.concatMapStrings (h: ''
+            bad ${lib.escapeShellArg "vars.nix makes the lab one machine without Kubernetes, but while k3s still holds the cluster it holds, nothing moved: ${h}"} "fix that in vars.nix and push: the lab goes on by itself (docs/adding-nodes.md)"
+          '') size.holds
+        else
+          ''note "vars.nix makes the lab one machine without Kubernetes: while k3s still holds the cluster there, it goes through its last cluster step (size-transition), the apps back natively with their data, the machines that left drained out, then Kubernetes off. nixlab status shows each step"''
+      )
     )}
     step "Nodes (over SSH)"
     ${

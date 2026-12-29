@@ -5,8 +5,8 @@
 # what would hold it (an app's data without per-app backups), which it
 # refuses to push, changing nothing; another machine than the first master
 # is refused; it asks first; and otherwise (--yes) it makes the declarative
-# change - Kubernetes off, tworker's entry and hosts/tworker/ gone, profile
-# still "cluster" - and commits it. The lab does the rest by itself
+# change in one go - profile = "single", Kubernetes off, tworker's entry
+# and hosts/tworker/ gone - and commits it. The lab does the rest by itself
 # (modules/size: tests/unit/size.nix, tests/vm/shrink.nix).
 {
   lib,
@@ -93,7 +93,7 @@ in
           ${shrink} tmaster --dry-run > plan.txt
           grep -c 'kubernetes.enable = false' plan.txt >/dev/null
           grep -c 'nodes: only tmaster (tworker out' plan.txt >/dev/null
-          grep -c '1\. k3s stays on; every app runs natively on tmaster, its data handed back from Kubernetes (whoami)' plan.txt >/dev/null
+          grep -c '1\. tmaster goes through the lab.s last cluster step: k3s stays on, every app runs natively on tmaster, its data handed back from Kubernetes (whoami)' plan.txt >/dev/null
           grep -c '2\. once each one runs there with its data: tworker leave the cluster' plan.txt >/dev/null
           grep -c '3\. then tmaster turns Kubernetes off' plan.txt >/dev/null
           if grep -c 'It would hold' plan.txt >/dev/null; then exit 1; fi
@@ -109,13 +109,13 @@ in
         '';
       }
       {
-        desc = "--yes: Kubernetes off, tmaster alone (tworker's entry and hosts/tworker/ gone), profile still \"cluster\", committed";
+        desc = "--yes: profile = \"single\", Kubernetes off, tmaster alone (tworker's entry and hosts/tworker/ gone), committed";
         succeed = ''
           ${shrink} tmaster --yes > out.txt
           [ "$(${eval "kubernetes.enable"})" = false ]
           [ "$(${eval "nodes"} | jq -c 'keys')" = '["tmaster"]' ]
           [ "$(${eval "nodes.tmaster.address"})" = '"192.168.1.10"' ]
-          [ "$(${eval "profile"})" = '"cluster"' ]
+          [ "$(${eval "profile"})" = '"single"' ]
           [ ! -e hosts/tworker ] && [ -e hosts/tmaster/hardware-configuration.nix ]
           [ "$(git log -1 --format=%s)" = 'lab: shrink to one machine (tmaster)' ]
           git diff --quiet HEAD

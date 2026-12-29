@@ -1,10 +1,13 @@
 # The lab's size following vars.nix (modules/size/plan.nix, as mkNixlab
-# evaluates it): a cluster whose vars.nix says Kubernetes off and one node
-# runs the intermediate step instead (k3s on, every app natively, its data
-# handed back; the size controller on the first master, k3s off for good
-# once it says so), and what holds it is data: per-app backups off, an app
-# set to run on Kubernetes. Then the lab stays as it was, nothing moved.
-# nixlab shrink's plan is the same evaluation (size.preview.shrink).
+# evaluates it): a cluster's vars.nix written as one machine without
+# Kubernetes (profile = "single", one node) is built as written, carrying
+# its transition (specialisation/size-transition): the same lab as a
+# cluster, k3s on, every app natively, its data handed back, the size
+# controller turning k3s off for good once it says so; CI renders the
+# transition. What holds it is data: per-app backups off, an app set to
+# run on Kubernetes; then the machine runs the transition with the apps
+# where they are. nixlab shrink's plan is the
+# same evaluation (size.preview.shrink).
 {
   lib,
   expect,
@@ -35,12 +38,19 @@ let
       extraCatalog = ../catalog;
       overrides = lib.recursiveUpdate (common // { nodes.tmaster.address = "192.168.1.10"; }) extra;
     };
-  # The same, as vars.nix shrinks it: Kubernetes off, tmaster alone.
+  # The same, as vars.nix shrinks it in one push: one machine, tmaster,
+  # without Kubernetes.
   shrunk =
     extra:
     mkTestLab {
       extraCatalog = ../catalog;
-      overrides = lib.recursiveUpdate (common // { kubernetes.enable = false; }) extra;
+      overrides = lib.recursiveUpdate (
+        common
+        // {
+          profile = "single";
+          kubernetes.enable = false;
+        }
+      ) extra;
       replace.nodes.tmaster = soloMaster "192.168.1.10";
     };
   master = lab: lab.nixosConfigurations.tmaster.config;
@@ -50,43 +60,58 @@ in
   size-shrinking =
     let
       lab = shrunk { };
+      t = lab.size.transitionLab;
       m = master lab;
+      tm = master t;
     in
     expect "size-shrinking" [
       (is (
-        lab.size.phase == "shrinking"
-      ) "Kubernetes off and one node left, profile still \"cluster\": it shrinks")
+        lab.size.phase == "final" && lab.size.transition == "shrinking"
+      ) "one machine without Kubernetes, once a cluster: built as written, with its transition")
       (is (lab.size.holds == [ ]) "nothing holds it: per-app backups carry whoami's data")
       (is (
-        lab.vars.kubernetes.enable && !lab.vars.kubernetes.runsApps
-      ) "on its way, k3s stays on, and the apps run natively (kubernetes.runsApps = false)")
-      (is (lab.catalogApps.placement.whoami.runtime == "native") "whoami runs natively on tmaster")
-      (is (lab.size.movers == [ "whoami" ]) "whoami's data is handed back")
-      (is m.services.k3s.enable "tmaster still runs k3s")
+        !lab.vars.kubernetes.enable && lab.catalogApps.placement.whoami.runtime == "native"
+      ) "as written: no Kubernetes, whoami natively")
+      (is (!m.services.k3s.enable) "no k3s in the system it boots")
+      (is (lib.hasInfix "specialisation/size-transition" m.system.extraSystemBuilderCmds) "which carries its transition")
       (is (
-        m.systemd.services.k3s.unitConfig.ConditionPathExists == "!/var/lib/nixlab/size/kubernetes-off"
+        m.systemd.services ? nixlab-size-select && m.systemd.services ? nixlab-size
+      ) "and picks it from the machine's live state, its controller saying where it is")
+      (is (!(m.system.preSwitchChecks ? nixlab-size)) "Kubernetes off in one push isn't refused")
+      (is (
+        t.vars.profile == "cluster" && t.vars.kubernetes.enable && !t.vars.kubernetes.runsApps
+      ) "the transition: a cluster, k3s on, the apps natively (kubernetes.runsApps = false)")
+      (is (
+        lab.nixidyEnvs.homelab.config.nixlab.nativeApps ? whoami
+      ) "CI renders the transition: the cluster GitOps still syncs, whoami handed back from there")
+      (is (t.catalogApps.placement.whoami.runtime == "native") "whoami runs natively on tmaster there")
+      (is (lab.size.movers == [ "whoami" ]) "whoami's data is handed back")
+      (is tm.services.k3s.enable "tmaster still runs k3s in the transition")
+      (is (
+        tm.systemd.services.k3s.unitConfig.ConditionPathExists == "!/var/lib/nixlab/size/kubernetes-off"
       ) "once the controller turned Kubernetes off, k3s stays off")
       (is (
-        m.systemd.services ? nixlab-size && m.systemd.timers ? nixlab-size
+        tm.systemd.services ? nixlab-size && tm.systemd.timers ? nixlab-size
       ) "the size controller runs on the first master")
-      (is (m.systemd.services ? nixlab-size-leave) "and each node with k3s has its way out")
+      (is (tm.systemd.services ? nixlab-size-leave) "and each node with k3s has its way out")
     ];
 
   size-held-without-backups =
     let
       lab = shrunk { backups.apps.enable = false; };
+      t = lab.size.transitionLab;
     in
     expect "size-held-without-backups" [
-      (is (lab.size.phase == "held") "whoami's data couldn't come back: it holds")
+      (is (lab.size.transition == "held") "whoami's data couldn't come back: it holds")
       (is (hasHold lab [
         "whoami"
         "backups.apps.enable"
       ]) "saying which app, and what to turn on")
       (is (
-        lab.vars.kubernetes.enable && lab.vars.kubernetes.runsApps
+        t.vars.kubernetes.enable && t.vars.kubernetes.runsApps
       ) "nothing moves: k3s on, the apps where they were")
-      (is (lab.catalogApps.placement.whoami.runtime == "kubernetes") "whoami stays on Kubernetes")
-      (is (lab.size.finalFor "tmaster" == null) "and there's no system to switch to")
+      (is (t.catalogApps.placement.whoami.runtime == "kubernetes") "whoami stays on Kubernetes")
+      (is (master lab).services.k3s.enable "the machine runs the transition itself: k3s stays")
     ];
 
   size-held-pinned =
@@ -94,32 +119,22 @@ in
       lab = shrunk { apps.whoami.runtime = "kubernetes"; };
     in
     expect "size-held-pinned" [
-      (is (lab.size.phase == "held") "an app set to run on Kubernetes holds it")
+      (is (lab.size.transition == "held") "an app set to run on Kubernetes holds it")
       (is (hasHold lab [
         "set to run on Kubernetes"
         "whoami"
       ]) "saying which")
     ];
 
-  # The other labs: as written.
+  # A cluster as written.
   size-steady =
     let
-      one = mkTestLab {
-        extraCatalog = ../catalog;
-        overrides = common // {
-          profile = "single";
-          kubernetes.enable = false;
-        };
-        replace.nodes.tmaster = soloMaster "192.168.1.10";
-      };
       lab = cluster { };
     in
     expect "size-steady" [
       (is (
-        one.size.phase == "steady" && !one.vars.kubernetes.enable
-      ) "one machine without Kubernetes is just that")
-      (is (!((master one).systemd.services ? nixlab-size)) "with no controller")
-      (is (lab.size.phase == "steady" && lab.vars.kubernetes.runsApps) "a cluster is just that")
+        lab.size.phase == "steady" && lab.size.transition == null && lab.vars.kubernetes.runsApps
+      ) "a cluster is just that")
       (is (
         lab.size.nodes == [
           "tmaster"
@@ -128,10 +143,10 @@ in
       ) "the controller keeps the machines in vars.nix in the cluster")
       (is ((master lab).systemd.services ? nixlab-size) "its controller says which haven't joined")
       (is (
-        lab.size.preview.shrink.phase == "shrinking" && lab.size.preview.shrink.keep == "tmaster"
+        lab.size.preview.shrink.transition == "shrinking" && lab.size.preview.shrink.keep == "tmaster"
       ) "nixlab shrink's plan: the same evaluation, onto tmaster")
       (is (
-        (cluster { backups.apps.enable = false; }).size.preview.shrink.phase == "held"
+        (cluster { backups.apps.enable = false; }).size.preview.shrink.transition == "held"
       ) "and what would hold it")
     ];
 }

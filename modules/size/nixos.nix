@@ -1,18 +1,26 @@
 # The lab's size on the nodes (./plan.nix says what it is):
-# - the size controller, on the first master (nixlab-size, every
-#   minute): drains the machines that left vars.nix out
-#   of the cluster (Longhorn's replicas off them first, its volumes healthy,
-#   etcd's member removed for a master), says which machines in vars.nix
-#   haven't joined yet, and while the lab shrinks to one machine waits for
-#   every app's takeover here, then turns k3s off and switches to the lab
-#   as written. What holds it, and what it waits for, it writes to
+# - the size controller, on the first master (nixlab-size, every minute):
+#   drains the machines that left vars.nix out of the cluster (Longhorn's
+#   replicas off them first, its volumes healthy, etcd's member removed for
+#   a master), and says which machines in vars.nix haven't joined yet.
+#   What holds it, and what it waits for, it writes to
 #   /var/lib/nixlab/size/status (nixlab status, nixlab doctor);
+# - a lab written as one machine without Kubernetes that was a cluster
+#   (phase "final") carries its transition (specialisation/size-transition,
+#   the same lab as a cluster with k3s on). At every switch and boot,
+#   nixlab-size-select picks from the machine's live state: while k3s here
+#   still holds the cluster's state (no /var/lib/nixlab/size/kubernetes-off
+#   yet), the transition. There the controller waits for every app's
+#   takeover, drains the machines that left, then marks Kubernetes off,
+#   stops k3s and its pods, and switches back to the lab as written, which
+#   stays from then on;
 # - on every node with k3s, its way out (nixlab-size-leave): once the
 #   controller marks it as having left (the node's annotation
 #   nixlab.dev/leave), it stops its k3s (until its next boot: a machine
 #   can't power itself off);
-# - without Kubernetes, the check before every switch: never off while k3s
-#   still runs here with an app's data not yet handed back to it.
+# - without Kubernetes and with no transition, the check before every
+#   switch: never off while k3s still runs here with an app's data not yet
+#   handed back to it.
 {
   nixlab.modules.nixos.size =
     {
@@ -37,6 +45,9 @@
       dir = "/var/lib/nixlab/size";
       off = "${dir}/kubernetes-off";
       controller = isFirst && (k3s || size.phase == "final");
+      transition = isFirst && size.phase == "final" && cfg.transitionSystem != null;
+      # Where the transition is told which system to switch back to.
+      finalFile = "/run/nixlab/size/final";
       ops = import ./ops.nix;
       # What the controller acts on (./plan.nix, as mkNixlab evaluated it).
       plan = pkgs.writeText "nixlab-size.json" (
@@ -49,7 +60,6 @@
             longhorn
             ;
           inherit host;
-          final = if cfg.finalSystem == null then "" else "${cfg.finalSystem}";
           action = cfg.switchAction;
         }
       );
@@ -76,7 +86,6 @@
           mkdir -p "$dir"
           phase=$(jq -r .phase "$plan")
           host=$(jq -r .host "$plan")
-          final=$(jq -r .final "$plan")
           action=$(jq -r .action "$plan")
           longhorn=$(jq -r .longhorn "$plan")
           lines=()
@@ -102,9 +111,12 @@
           ${ops.shell}
           self=${lib.escapeShellArg host}
 
-          # The lab as written (Kubernetes off), once every app is here.
+          # The lab as written (Kubernetes off), once every app is here: the
+          # system that switched here (nixlab-size-select), else the boot one.
           select_final() {
-            [[ -n $final ]] || { say "hold the lab as written has no system for $host"; return 0; }
+            local final
+            final=$(cat ${finalFile} 2>/dev/null || readlink -f /nix/var/nix/profiles/system)
+            [[ -e $final/specialisation/size-transition ]] || { say "hold no system without Kubernetes to switch to (${finalFile}): nixlab upgrade"; return 0; }
             [[ "$(readlink -f /run/current-system)" != "$(readlink -f "$final")" ]] || return 0
             say "step $host switches to the lab as written: one machine, without Kubernetes"
             # k3s doesn't stop its pods (KillMode=process): they go with it.
@@ -113,7 +125,6 @@
             for c in /sys/fs/cgroup/kubepods /sys/fs/cgroup/kubepods.slice; do
               if [[ -e $c/cgroup.kill ]]; then echo 1 >"$c/cgroup.kill" || true; fi
             done
-            if [[ $action == switch ]]; then nix-env -p /nix/var/nix/profiles/system --set "$final" || true; fi
             systemd-run --unit="nixlab-size-switch-$(date +%s)" --collect --no-block "$final/bin/switch-to-configuration" "$action"
           }
 
@@ -187,7 +198,8 @@
             final)
               if [[ -e $off ]]; then
                 say "done one machine: Kubernetes is off here since $(date -d "@$(stat -c %Y "$off")" '+%F %R')"
-                say "wait set profile = \"single\" in vars.nix to finish: until then each upgrade passes through the cluster's system on its way here"
+              elif [[ -d /var/lib/rancher/k3s/server ]]; then
+                say "wait Kubernetes still holds the cluster here: the lab goes through its last cluster step (size-transition) to hand the apps back"
               else
                 say "done one machine, without Kubernetes"
               fi
@@ -258,11 +270,11 @@
     in
     {
       options.nixlab.size = {
-        finalSystem = mkOption {
+        transitionSystem = mkOption {
           type = types.nullOr types.package;
-          default = size.finalFor host;
-          defaultText = lib.literalMD "this node's system in the lab as vars.nix writes it, while the lab shrinks; else null";
-          description = "The system the size controller switches to once the lab has shrunk to this machine (Kubernetes off).";
+          default = size.transitionFor host;
+          defaultText = lib.literalMD "this node's system in the lab's transition (./plan.nix), when it has one; else null";
+          description = "The lab's last cluster step on its way to one machine without Kubernetes (specialisation/size-transition), which this system switches to while k3s here still holds the cluster's state.";
         };
         switchAction = mkOption {
           type = types.enum [
@@ -270,7 +282,7 @@
             "test"
           ];
           default = "switch";
-          description = "How the size controller switches to finalSystem: switch (and boot it from then on), or test (the VM tests).";
+          description = "How the size switches go between the lab as written and its transition: switch, or test (the VM tests).";
         };
       };
 
@@ -335,13 +347,45 @@
           };
         })
 
+        # The lab as written, carrying its transition, picks one at every
+        # switch (a new transition: restartTriggers) and boot.
+        (mkIf transition {
+          system.extraSystemBuilderCmds = ''
+            mkdir -p $out/specialisation
+            ln -s ${cfg.transitionSystem} $out/specialisation/size-transition
+          '';
+          systemd.services.nixlab-size-select = {
+            description = "nixlab: the lab's last cluster step while k3s here still holds the cluster";
+            wantedBy = [ "multi-user.target" ];
+            after = [ "local-fs.target" ];
+            restartTriggers = [ cfg.transitionSystem ];
+            path = [
+              pkgs.coreutils
+              config.systemd.package
+            ];
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+            };
+            script = ''
+              [ -d /var/lib/rancher/k3s/server ] || exit 0
+              [ ! -e ${off} ] || exit 0
+              self=$(readlink -f /run/current-system)
+              mkdir -p "$(dirname ${finalFile})"
+              echo "$self" > ${finalFile}
+              echo "k3s here still holds the cluster: switching to the lab's last cluster step (size-transition) to hand the apps back"
+              systemd-run --unit="nixlab-size-transition-$(date +%s)" --collect --no-block "$self/specialisation/size-transition/bin/switch-to-configuration" ${cfg.switchAction}
+            '';
+          };
+        })
+
         # While it shrinks: once Kubernetes is off here, k3s stays off.
         (mkIf (k3s && size.phase == "shrinking") {
           systemd.services.k3s.unitConfig.ConditionPathExists = "!${off}";
         })
 
         # Without Kubernetes: never while k3s here still holds an app's data.
-        (mkIf (!settings.kubernetes.enable && size.movers != [ ]) {
+        (mkIf (!settings.kubernetes.enable && size.movers != [ ] && size.transitionLab == null) {
           system.preSwitchChecks.nixlab-size = ''
             if ${config.systemd.package}/bin/systemctl is-active --quiet k3s.service && [ ! -e ${off} ]; then
               pending=""
@@ -351,7 +395,7 @@
                 case "$state" in ok | restored) ;; *) pending="$pending $app" ;; esac
               done
               if [ -n "$pending" ]; then
-                echo "nixlab: this machine still runs Kubernetes, with these apps' data on it:$pending. Turning it off now would leave that data behind. Let the lab shrink in steps: keep profile = \"cluster\" while kubernetes.enable = false and one node (docs/adding-nodes.md), or set kubernetes.runsApps = false first and turn Kubernetes off once they run here (nixlab status)." >&2
+                echo "nixlab: this machine still runs Kubernetes, with these apps' data on it:$pending. Turning it off now would leave that data behind. Set kubernetes.runsApps = false first and turn Kubernetes off once they run here (nixlab status; docs/adding-nodes.md)." >&2
                 exit 1
               fi
             fi

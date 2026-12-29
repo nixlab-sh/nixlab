@@ -360,7 +360,7 @@ let
         name = "shrink";
         usage = "nixlab shrink <node> [--yes] [--dry-run] [--no-commit]";
         about = "Turn a cluster into one machine, without reinstalling it";
-        details = "The declarative way is a change in vars.nix: kubernetes.enable = false and only the first master (the node that stays) in nodes, profile left \"cluster\" until it's done; pushed, the lab shrinks by itself, over more than one upgrade: every app comes back natively to that machine with its data (k3s stays on until each one has), the other machines are drained out of the cluster (Longhorn's replicas moved off first), then Kubernetes turns off there. This helper makes that change (asking first; --yes: doesn't), shows that plan in order and what would hold it (an app that can't run without Kubernetes, data without per-app backups to S3, a node with no fixed address), and commits and pushes it. nixlab status shows each step. --dry-run: the plan.";
+        details = "The declarative way is one change in vars.nix: profile = \"single\", kubernetes.enable = false and only the first master (the node that stays) in nodes; pushed, the lab shrinks by itself: the machine goes through the lab's last cluster step (k3s on) while every app comes back natively with its data, the other machines are drained out of the cluster (Longhorn's replicas moved off first), then Kubernetes turns off there for good. This helper makes that change (asking first; --yes: doesn't), shows that plan in order and what would hold it (an app that can't run without Kubernetes, data without per-app backups to S3, a node with no fixed address), and commits and pushes it. nixlab status shows each step. --dry-run: the plan.";
       }
       {
         name = "replace-node";
