@@ -2,8 +2,8 @@
 # one machine, its first master, without reinstalling it. A helper for the
 # declarative way (docs/adding-nodes.md, "From a cluster to one machine"):
 # it makes the one change you'd make yourself in vars.nix (profile =
-# "single", kubernetes.enable = false, the other nodes' entries and their
-# hosts/<hostname>/ gone), shows what the lab then does by itself,
+# "single", kubernetes.enable = false, kubernetes.retire = true, the other
+# nodes' entries and their hosts/<hostname>/ gone), shows what the lab then does by itself,
 # in order (its size controller, modules/size), and what would hold it, and
 # commits and pushes that once you say so (--yes: without asking). The plan
 # and the holds are the lab's own (mkNixlab's size.preview.shrink: this lab
@@ -99,7 +99,7 @@ mkTool {
     file=${varsPath}
 
     echo "Shrinking to one machine, $box, without reinstalling it. In ${varsPath}:"
-    echo "  profile = \"single\", kubernetes.enable = false"
+    echo "  profile = \"single\", kubernetes.enable = false, kubernetes.retire = true (it was a cluster: hand the apps back first)"
     echo "  nodes: only $box (${othersList} out, and ${hostsDir}/<hostname>/ with them)"
     echo "Pushed (one push), the lab does the rest by itself, from its next upgrade (tonight, or now: nixlab upgrade), in this order:"
     echo "  1. $box goes through the lab's last cluster step: k3s stays on, every app runs natively on $box${
@@ -109,7 +109,7 @@ mkTool {
     echo "  3. then $box turns Kubernetes off (k3s, Longhorn, MetalLB): one machine. The gateway, DNS and the VPN come back on its own address${
       lib.optionalString (address != null) " (${address})"
     }: point your router there"
-    echo "  4. yours: power ${othersList} off or wipe them (they can't do that themselves)"
+    echo "  4. yours: power ${othersList} off or wipe them (they can't do that themselves); once nixlab status says the shrink finished, remove kubernetes.retire = true (nixlab doctor --fix does)"
     echo "nixlab status shows each step (and what holds it)."
     holds=(${lib.escapeShellArgs holds})
     if [[ ''${#holds[@]} -gt 0 ]]; then
@@ -151,14 +151,16 @@ mkTool {
     else
       sed -i '/^  profile = "single";/a\  kubernetes.enable = false;' "$file.new"
     fi
-    left=$(nix-instantiate --eval --json -E "let v = import ./$file.new; in { nodes = builtins.attrNames v.nodes; kube = (v.kubernetes or { }).enable or true; profile = v.profile or ""; }" 2>/dev/null || echo "")
-    if [[ -z "$left" ]] || [[ "$(jq -c '.nodes' <<<"$left")" != "$(jq -cn --arg k ${lib.escapeShellArg keep} '[$k]')" ]] || [[ "$(jq -r '.kube' <<<"$left")" != false ]] || [[ "$(jq -r '.profile' <<<"$left")" != single ]]; then
+    sed -i '/^  kubernetes.retire = /d' "$file.new"
+    sed -i '/^  kubernetes.enable = false;/a\  kubernetes.retire = true; # shrinking from a cluster: remove once nixlab status says it finished' "$file.new"
+    left=$(nix-instantiate --eval --json -E "let v = import ./$file.new; in { nodes = builtins.attrNames v.nodes; kube = (v.kubernetes or { }).enable or true; profile = v.profile or ""; retire = (v.kubernetes or { }).retire or false; }" 2>/dev/null || echo "")
+    if [[ -z "$left" ]] || [[ "$(jq -c '.nodes' <<<"$left")" != "$(jq -cn --arg k ${lib.escapeShellArg keep} '[$k]')" ]] || [[ "$(jq -r '.kube' <<<"$left")" != false ]] || [[ "$(jq -r '.profile' <<<"$left")" != single ]] || [[ "$(jq -r '.retire' <<<"$left")" != true ]]; then
       rm -f "$file.new"
       die "The change didn't leave a vars.nix with profile = \"single\", Kubernetes off and only $box: make it by hand, then commit and push."
     fi
     mv "$file.new" "$file"
     for h in "''${hosts[@]}"; do rm -rf "${hostsDir}/''${h:?}"; done
-    echo "${varsPath}: profile = \"single\", kubernetes.enable = false, nodes: $box."
+    echo "${varsPath}: profile = \"single\", kubernetes.enable = false, kubernetes.retire = true, nodes: $box."
     save "lab: shrink to one machine ($box)" "''${paths[@]}"
     echo "The lab shrinks by itself from its next upgrade (nixlab upgrade: now). nixlab status shows each step."
   '';

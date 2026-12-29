@@ -39,7 +39,7 @@ let
       overrides = lib.recursiveUpdate (common // { nodes.tmaster.address = "192.168.1.10"; }) extra;
     };
   # The same, as vars.nix shrinks it in one push: one machine, tmaster,
-  # without Kubernetes.
+  # without Kubernetes, and the line saying it was a cluster.
   shrunk =
     extra:
     mkTestLab {
@@ -48,7 +48,10 @@ let
         common
         // {
           profile = "single";
-          kubernetes.enable = false;
+          kubernetes = {
+            enable = false;
+            retire = true;
+          };
         }
       ) extra;
       replace.nodes.tmaster = soloMaster "192.168.1.10";
@@ -125,6 +128,48 @@ in
         "whoami"
       ]) "saying which")
     ];
+
+  # One machine without Kubernetes and without kubernetes.retire: a lab that
+  # never was a cluster, or finished shrinking (the line removed), carries
+  # nothing of one: no transition, no cluster render.
+  size-no-transition =
+    let
+      fresh = mkTestLab {
+        extraCatalog = ../catalog;
+        overrides = common // {
+          profile = "single";
+          kubernetes.enable = false;
+        };
+        replace.nodes.tmaster = soloMaster "192.168.1.10";
+      };
+      finished = shrunk { kubernetes.retire = false; };
+      none =
+        name: lab:
+        let
+          m = master lab;
+        in
+        [
+          (is (lab.size.phase == "steady" && lab.size.transitionLab == null) "${name}: no transition")
+          (is (
+            !(lib.hasInfix "size-transition" m.system.extraSystemBuilderCmds)
+            && !(m.systemd.services ? nixlab-size-select)
+            && !(m.systemd.services ? nixlab-size)
+          ) "${name}: its system carries none, and runs no size controller")
+          (is (
+            lab.nixidyEnvs.homelab.environmentPackage.drvPath == lab.nixidyEnv.environmentPackage.drvPath
+          ) "${name}: CI renders the lab as written, not a cluster")
+        ];
+    in
+    expect "size-no-transition" (
+      none "a fresh one-machine lab" fresh ++ none "a finished shrink" finished
+    );
+
+  # kubernetes.retire where it means nothing is a mistake.
+  size-retire-refused = expect "size-retire-refused" [
+    (is (lib.any (e: lib.hasInfix "kubernetes.retire = true is for shrinking" e)
+      (cluster { kubernetes.retire = true; }).errors
+    ) "on a cluster with Kubernetes on")
+  ];
 
   # A cluster as written.
   size-steady =

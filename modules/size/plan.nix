@@ -11,10 +11,11 @@
 # handover (modules/apps/handover).
 #
 # Shrinking to one machine is one push too: vars.nix as it ends (profile =
-# "single", Kubernetes off, one node). But the apps' data is still on
-# Kubernetes, and only Kubernetes can hand it back, which the build can't
-# see. So such a lab, when its settings still evaluate as a cluster, is
-# built twice: as written (the node's system, phase "final"), and as its
+# "single", Kubernetes off, one node) and kubernetes.retire = true, the one
+# line saying it was a cluster. The apps' data is still on Kubernetes, and
+# only Kubernetes can hand it back, which the build can't see. So while
+# that line is there (and only then: a lab that never was a cluster, or
+# finished shrinking, builds nothing of it) the lab is built twice: as written (the node's system, phase "final"), and as its
 # transition (a specialisation of it, size-transition), the same lab as a
 # cluster with k3s on:
 #   shrinking  every app runs natively (kubernetes.runsApps = false), its
@@ -35,9 +36,17 @@ let
   list = lib.concatStringsSep ", ";
 in
 rec {
-  # vars.nix (typed) is one machine without Kubernetes: it may have been
-  # a cluster (its transition says whether it can have been).
-  shrinkable = v: !v.kubernetes.enable && lib.length (lib.attrNames v.nodes) == 1;
+  # vars.nix (typed) shrinks a cluster to one machine: kubernetes.retire,
+  # Kubernetes off, one node.
+  shrinkable =
+    v: v.kubernetes.retire && !v.kubernetes.enable && lib.length (lib.attrNames v.nodes) == 1;
+
+  # kubernetes.retire where it means nothing: a mistake.
+  retireErrors =
+    v:
+    lib.optional
+      (v.kubernetes.retire && (v.kubernetes.enable || lib.length (lib.attrNames v.nodes) != 1))
+      "kubernetes.retire = true is for shrinking a cluster to one machine: with kubernetes.enable = false and one node in nodes (docs/adding-nodes.md). Remove it otherwise.";
 
   # vars.nix (as written) as its transition: a cluster with k3s on; the
   # apps natively, or where they are (stay).
@@ -48,6 +57,7 @@ rec {
       kubernetes = {
         enable = true;
         runsApps = stay;
+        retire = false;
       };
     };
 

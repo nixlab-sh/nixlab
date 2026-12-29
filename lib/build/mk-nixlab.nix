@@ -83,8 +83,8 @@ let
         inherit extraVarsModules;
       };
   # The lab's size (modules/size/plan.nix). vars.nix is always built as
-  # written. A lab written as one machine without Kubernetes that was a
-  # cluster (its settings still evaluate as one) also gets its transition:
+  # written. A lab written as one machine without Kubernetes with
+  # kubernetes.retire (it was a cluster) also gets its transition:
   # the same lab as a cluster (k3s on), its apps natively and their data
   # handed back (shrinking), or, when something can't come along, the apps
   # where they are (held). Each node picks one of the two from its live
@@ -112,7 +112,7 @@ let
     }
   );
   transitionLab =
-    if !shrinkable || moving.errors != [ ] then
+    if !shrinkable then
       null
     else if sizeHolds == [ ] then
       moving
@@ -164,7 +164,10 @@ let
           // {
             vars =
               lib.recursiveUpdate vars {
-                kubernetes.enable = false;
+                kubernetes = {
+                  enable = false;
+                  retire = true;
+                };
                 profile = "single";
               }
               // {
@@ -207,7 +210,14 @@ let
         catalogErrors'.value
       else
         [ ]
-    );
+    )
+    # kubernetes.retire (modules/size): meant for a shrink, and the lab's
+    # last cluster step evaluates.
+    ++ sizePlan.retireErrors allVars
+    ++ map (
+      e:
+      "kubernetes.retire: the lab's last cluster step (this lab as a cluster, Kubernetes on) doesn't evaluate: ${e}"
+    ) (lib.optionals (shrinkable && settingsErrors == [ ]) moving.errors);
   # The catalog (catalog/, vars.nix apps): names it has, and somewhere to run.
   catalogErrors =
     let

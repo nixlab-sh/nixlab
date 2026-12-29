@@ -54,6 +54,9 @@ Kubernetes (k3s) on the nodes. Off: every app runs natively, behind a gateway on
 <a id="kubernetes.external.storageClass"></a>
 - **`kubernetes.external.storageClass`**: The storage class every volume is on (kubectl get storageclass). Needed.
   <br>*null or string*, default `null`
+<a id="kubernetes.retire"></a>
+- **`kubernetes.retire`**: Shrinking a cluster to one machine (docs/adding-nodes.md): with kubernetes.enable = false and one node, the lab carries its last cluster step (k3s on, the apps handed back natively), which the machine runs while its k3s still holds the cluster, then turns Kubernetes off by itself. nixlab shrink sets it; remove it once nixlab status says the shrink finished (nixlab doctor --fix does).
+  <br>*boolean*, default `false`
 <a id="kubernetes.runsApps"></a>
 - **`kubernetes.runsApps`**: Apps without a runtime of their own run on Kubernetes when they can. Off: natively (on their node, by default the first master), Kubernetes still on, each app's data handed over through its per-app backups: what a lab shrinking to one machine runs by itself on its way (docs/adding-nodes.md), and the first step of turning Kubernetes off on one machine.
   <br>*boolean*, default `true`

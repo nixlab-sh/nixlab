@@ -5,7 +5,8 @@
 # in its image, /var/lib/whoami natively) with data in its volume, per-app
 # backups to S3 (an S3 target on a machine of its own, as in grow.nix).
 # Then tmaster switches to the system that vars.nix, written as it ends
-# (profile = "single", Kubernetes off, tworker gone), evaluates to, as a
+# (profile = "single", Kubernetes off with kubernetes.retire, tworker
+# gone), evaluates to, as a
 # push would make it, and nothing else is done by hand:
 # - with the app set to run on Kubernetes, it can't come back: the lab
 #   holds in its last cluster step, nothing moved (k3s and the app where
@@ -77,7 +78,10 @@ let
         // common
         // {
           profile = "single";
-          kubernetes.enable = false;
+          kubernetes = {
+            enable = false;
+            retire = true;
+          };
         }
       ) extra;
       replace.nodes.tmaster = soloMaster "192.168.1.2";

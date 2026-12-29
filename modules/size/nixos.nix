@@ -5,8 +5,8 @@
 #   a master), and says which machines in vars.nix haven't joined yet.
 #   What holds it, and what it waits for, it writes to
 #   /var/lib/nixlab/size/status (nixlab status, nixlab doctor);
-# - a lab written as one machine without Kubernetes that was a cluster
-#   (phase "final") carries its transition (specialisation/size-transition,
+# - a lab written as one machine without Kubernetes with
+#   kubernetes.retire (phase "final") carries its transition (specialisation/size-transition,
 #   the same lab as a cluster with k3s on). At every switch and boot,
 #   nixlab-size-select picks from the machine's live state: while k3s here
 #   still holds the cluster's state (no /var/lib/nixlab/size/kubernetes-off
@@ -18,9 +18,9 @@
 #   controller marks it as having left (the node's annotation
 #   nixlab.dev/leave), it stops its k3s (until its next boot: a machine
 #   can't power itself off);
-# - without Kubernetes and with no transition, the check before every
-#   switch: never off while k3s still runs here with an app's data not yet
-#   handed back to it.
+# - without Kubernetes and with no transition (no kubernetes.retire), the
+#   check before every switch: never off while k3s still runs here with an
+#   app's data not yet handed back to it.
 {
   nixlab.modules.nixos.size =
     {
@@ -198,6 +198,7 @@
             final)
               if [[ -e $off ]]; then
                 say "done one machine: Kubernetes is off here since $(date -d "@$(stat -c %Y "$off")" '+%F %R')"
+                say "done the shrink finished: remove kubernetes.retire = true from vars.nix (nixlab doctor --fix does), and the lab stops carrying its last cluster step"
               elif [[ -d /var/lib/rancher/k3s/server ]]; then
                 say "wait Kubernetes still holds the cluster here: the lab goes through its last cluster step (size-transition) to hand the apps back"
               else
@@ -395,7 +396,7 @@
                 case "$state" in ok | restored) ;; *) pending="$pending $app" ;; esac
               done
               if [ -n "$pending" ]; then
-                echo "nixlab: this machine still runs Kubernetes, with these apps' data on it:$pending. Turning it off now would leave that data behind. Set kubernetes.runsApps = false first and turn Kubernetes off once they run here (nixlab status; docs/adding-nodes.md)." >&2
+                echo "nixlab: this machine still runs Kubernetes, with these apps' data on it:$pending. Turning it off now would leave that data behind. Shrinking a cluster to one machine: add kubernetes.retire = true to vars.nix (the lab then hands them back by itself first; nixlab shrink writes it), or set kubernetes.runsApps = false first and turn Kubernetes off once they run here (docs/adding-nodes.md)." >&2
                 exit 1
               fi
             fi

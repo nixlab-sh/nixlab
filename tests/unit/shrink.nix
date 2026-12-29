@@ -5,8 +5,9 @@
 # what would hold it (an app's data without per-app backups), which it
 # refuses to push, changing nothing; another machine than the first master
 # is refused; it asks first; and otherwise (--yes) it makes the declarative
-# change in one go - profile = "single", Kubernetes off, tworker's entry
-# and hosts/tworker/ gone - and commits it. The lab does the rest by itself
+# change in one go - profile = "single", Kubernetes off,
+# kubernetes.retire = true, tworker's entry and hosts/tworker/ gone - and
+# commits it. The lab does the rest by itself
 # (modules/size: tests/unit/size.nix, tests/vm/shrink.nix).
 {
   lib,
@@ -109,13 +110,14 @@ in
         '';
       }
       {
-        desc = "--yes: profile = \"single\", Kubernetes off, tmaster alone (tworker's entry and hosts/tworker/ gone), committed";
+        desc = "--yes: profile = \"single\", Kubernetes off, kubernetes.retire = true, tmaster alone (tworker's entry and hosts/tworker/ gone), committed";
         succeed = ''
           ${shrink} tmaster --yes > out.txt
           [ "$(${eval "kubernetes.enable"})" = false ]
           [ "$(${eval "nodes"} | jq -c 'keys')" = '["tmaster"]' ]
           [ "$(${eval "nodes.tmaster.address"})" = '"192.168.1.10"' ]
           [ "$(${eval "profile"})" = '"single"' ]
+          [ "$(${eval "kubernetes.retire"})" = true ]
           [ ! -e hosts/tworker ] && [ -e hosts/tmaster/hardware-configuration.nix ]
           [ "$(git log -1 --format=%s)" = 'lab: shrink to one machine (tmaster)' ]
           git diff --quiet HEAD

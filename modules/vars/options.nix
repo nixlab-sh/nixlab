@@ -218,6 +218,7 @@ in
         "Kubernetes (k3s) on the nodes. Off: every app runs natively, behind a gateway on the master (docs: Without Kubernetes)."
         {
           enable = enable "Run k3s and the platform's Kubernetes layers." true;
+          retire = enable "Shrinking a cluster to one machine (docs/adding-nodes.md): with kubernetes.enable = false and one node, the lab carries its last cluster step (k3s on, the apps handed back natively), which the machine runs while its k3s still holds the cluster, then turns Kubernetes off by itself. nixlab shrink sets it; remove it once nixlab status says the shrink finished (nixlab doctor --fix does)." false;
           runsApps = enable "Apps without a runtime of their own run on Kubernetes when they can. Off: natively (on their node, by default the first master), Kubernetes still on, each app's data handed over through its per-app backups: what a lab shrinking to one machine runs by itself on its way (docs/adding-nodes.md), and the first step of turning Kubernetes off on one machine." true;
         };
 
