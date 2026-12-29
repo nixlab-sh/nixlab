@@ -641,6 +641,9 @@ let
         || lib.any (
           m:
           m.metadata.namespace == o.metadata.namespace
+          # (Only allow-list middlewares: a namespace may also hold another
+          # kind, e.g. the login's forwardAuth, in any order.)
+          && m.spec ? ipAllowList
           && m.spec.ipAllowList.sourceRange == r.sources
           && (lib.head (lib.head o.spec.rules).filters).extensionRef.name == m.metadata.name
         ) (middlewares lab)
