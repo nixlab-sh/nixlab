@@ -175,9 +175,9 @@ in
     )
     (is
       (
-        lib.hasInfix "name='alice'" usersUnit.script
+        lib.hasInfix "name=${lib.escapeShellArg "alice"}" usersUnit.script
         && lib.hasInfix "admin=true" usersUnit.script
-        && lib.hasInfix "name='bob'" usersUnit.script
+        && lib.hasInfix "name=${lib.escapeShellArg "bob"}" usersUnit.script
         && lib.hasInfix "admin=false" usersUnit.script
         && lib.hasInfix "/admin/users/$name" usersUnit.script
         && lib.elem "user-alice:/run/secrets/nixlab-nixlab-git-user-alice-password" usersUnit.serviceConfig.LoadCredential
@@ -196,7 +196,7 @@ in
         };
         u = o.nixosConfigurations.tmaster.config.systemd.services.nixlab-git-users;
       in
-      !(lib.hasInfix "name='bob'" u.script)
+      !(lib.hasInfix "name=${lib.escapeShellArg "bob"}" u.script)
       && lib.hasInfix "/.nixlab-users" u.script
       && !((secretsOf o) ? nixlab-git-user-bob)
     ) "bob removed: no account made for him, his kept listed to be disabled (git-server-users runs it)")
