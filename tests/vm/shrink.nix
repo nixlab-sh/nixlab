@@ -314,7 +314,7 @@ mkVmTest {
         }
         {
           desc = "k3s still holds the cluster here: it goes into the lab's last cluster step, k3s on";
-          waitUntil = "[ \"$(readlink -f /run/current-system)\" = \"$(readlink -f \"$(cat /tmp/shrunk-system)/specialisation/size-transition\")\" ] && systemctl is-active --quiet k3s.service";
+          waitUntil = "[ \"$(readlink -f /run/current-system)\" = \"$(readlink -f \"$(cat /tmp/shrunk-system)/nixlab-size-transition\")\" ] && systemctl is-active --quiet k3s.service";
           timeout = 900;
         }
         {

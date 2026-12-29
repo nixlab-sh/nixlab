@@ -1,7 +1,7 @@
 # The lab's size following vars.nix (modules/size/plan.nix, as mkNixlab
 # evaluates it): a cluster's vars.nix written as one machine without
 # Kubernetes (profile = "single", one node) is built as written, carrying
-# its transition (specialisation/size-transition): the same lab as a
+# its transition (nixlab-size-transition): the same lab as a
 # cluster, k3s on, every app natively, its data handed back, the size
 # controller turning k3s off for good once it says so; CI renders the
 # transition. What holds it is data: per-app backups off, an app set to
@@ -76,7 +76,7 @@ in
         !lab.vars.kubernetes.enable && lab.catalogApps.placement.whoami.runtime == "native"
       ) "as written: no Kubernetes, whoami natively")
       (is (!m.services.k3s.enable) "no k3s in the system it boots")
-      (is (lib.hasInfix "specialisation/size-transition" m.system.extraSystemBuilderCmds) "which carries its transition")
+      (is (lib.hasInfix "nixlab-size-transition" m.system.extraSystemBuilderCmds) "which carries its transition")
       (is (
         m.systemd.services ? nixlab-size-select && m.systemd.services ? nixlab-size
       ) "and picks it from the machine's live state, its controller saying where it is")

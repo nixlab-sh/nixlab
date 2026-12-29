@@ -6,8 +6,9 @@
 #   What holds it, and what it waits for, it writes to
 #   /var/lib/nixlab/size/status (nixlab status, nixlab doctor);
 # - a lab written as one machine without Kubernetes with
-#   kubernetes.retire (phase "final") carries its transition (specialisation/size-transition,
-#   the same lab as a cluster with k3s on). At every switch and boot,
+#   kubernetes.retire (phase "final") carries its transition, like a
+#   specialisation ($out/nixlab-size-transition: the same lab as a cluster
+#   with k3s on). At every switch and boot,
 #   nixlab-size-select picks from the machine's live state: while k3s here
 #   still holds the cluster's state (no /var/lib/nixlab/size/kubernetes-off
 #   yet), the transition. There the controller waits for every app's
@@ -116,7 +117,7 @@
           select_final() {
             local final
             final=$(cat ${finalFile} 2>/dev/null || readlink -f /nix/var/nix/profiles/system)
-            [[ -e $final/specialisation/size-transition ]] || { say "hold no system without Kubernetes to switch to (${finalFile}): nixlab upgrade"; return 0; }
+            [[ -e $final/nixlab-size-transition ]] || { say "hold no system without Kubernetes to switch to (${finalFile}): nixlab upgrade"; return 0; }
             [[ "$(readlink -f /run/current-system)" != "$(readlink -f "$final")" ]] || return 0
             say "step $host switches to the lab as written: one machine, without Kubernetes"
             # k3s doesn't stop its pods (KillMode=process): they go with it.
@@ -275,7 +276,7 @@
           type = types.nullOr types.package;
           default = size.transitionFor host;
           defaultText = lib.literalMD "this node's system in the lab's transition (./plan.nix), when it has one; else null";
-          description = "The lab's last cluster step on its way to one machine without Kubernetes (specialisation/size-transition), which this system switches to while k3s here still holds the cluster's state.";
+          description = "The lab's last cluster step on its way to one machine without Kubernetes (nixlab-size-transition), which this system switches to while k3s here still holds the cluster's state.";
         };
         switchAction = mkOption {
           type = types.enum [
@@ -352,8 +353,7 @@
         # switch (a new transition: restartTriggers) and boot.
         (mkIf transition {
           system.extraSystemBuilderCmds = ''
-            mkdir -p $out/specialisation
-            ln -s ${cfg.transitionSystem} $out/specialisation/size-transition
+            ln -s ${cfg.transitionSystem} $out/nixlab-size-transition
           '';
           systemd.services.nixlab-size-select = {
             description = "nixlab: the lab's last cluster step while k3s here still holds the cluster";
@@ -375,7 +375,7 @@
               mkdir -p "$(dirname ${finalFile})"
               echo "$self" > ${finalFile}
               echo "k3s here still holds the cluster: switching to the lab's last cluster step (size-transition) to hand the apps back"
-              systemd-run --unit="nixlab-size-transition-$(date +%s)" --collect --no-block "$self/specialisation/size-transition/bin/switch-to-configuration" ${cfg.switchAction}
+              systemd-run --unit="nixlab-size-transition-$(date +%s)" --collect --no-block "$self/nixlab-size-transition/bin/switch-to-configuration" ${cfg.switchAction}
             '';
           };
         })

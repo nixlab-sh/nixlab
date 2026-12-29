@@ -153,7 +153,7 @@ mkTool {
     fi
     sed -i '/^  kubernetes.retire = /d' "$file.new"
     sed -i '/^  kubernetes.enable = false;/a\  kubernetes.retire = true; # shrinking from a cluster: remove once nixlab status says it finished' "$file.new"
-    left=$(nix-instantiate --eval --json -E "let v = import ./$file.new; in { nodes = builtins.attrNames v.nodes; kube = (v.kubernetes or { }).enable or true; profile = v.profile or ""; retire = (v.kubernetes or { }).retire or false; }" 2>/dev/null || echo "")
+    left=$(nix-instantiate --eval --json -E "let v = import ./$file.new; in { nodes = builtins.attrNames v.nodes; kube = (v.kubernetes or { }).enable or true; profile = v.profile or null; retire = (v.kubernetes or { }).retire or false; }" 2>/dev/null || echo "")
     if [[ -z "$left" ]] || [[ "$(jq -c '.nodes' <<<"$left")" != "$(jq -cn --arg k ${lib.escapeShellArg keep} '[$k]')" ]] || [[ "$(jq -r '.kube' <<<"$left")" != false ]] || [[ "$(jq -r '.profile' <<<"$left")" != single ]] || [[ "$(jq -r '.retire' <<<"$left")" != true ]]; then
       rm -f "$file.new"
       die "The change didn't leave a vars.nix with profile = \"single\", Kubernetes off and only $box: make it by hand, then commit and push."
