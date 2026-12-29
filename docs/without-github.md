@@ -9,7 +9,7 @@ gitServer.enable = true;
 
 Commit and push it as usual. At that deploy, one of your nodes (the first master, unless `gitServer.node` says otherwise) starts **the lab's git server**: a Forgejo of the lab's own, with a web UI at `https://git.<domain>` (`gitServer.host`, reached through the gateway like an app, `lan` by default: `gitServer.exposure`). It copies the repository from `gitRepository` by itself, with its history, its branches (the rendered one included) and its tags. Until it can reach `gitRepository`, it tries again every 30 seconds. From then on the nodes and Argo CD or Flux read that copy, the repository never leaves your network, and every push to it is checked on the node.
 
-Your own clone's `origin` is the one thing a deploy can't change. The next `nixlab` command you run notices and offers to point it at the lab, keeping the old one as `previous`, and pushes anything the lab doesn't have yet. `nixlab remote` does the same on its own (`--yes` doesn't ask). Pushing there asks for a login: the admin, `nixlab`, whose password is on the node (`sudo cat /var/lib/nixlab-git/admin-password`; let git's credential helper remember it), or an account you make for yourself in its web UI.
+Your own clone's `origin` is the one thing a deploy can't change. The next `nixlab` command you run notices and offers to point it at the lab, keeping the old one as `previous`, and pushes anything the lab doesn't have yet. `nixlab remote` does the same on its own (`--yes` doesn't ask). Pushing there asks for a login: the admin, `nixlab`, whose password is on the node (`sudo cat /var/lib/nixlab-git/admin-password`; let git's credential helper remember it), or an account you make for yourself in its web UI. Accounts made from the lab's users (`users.<name>`, admins from `admin = true`) and single sign-on are coming next, as for other apps.
 
 **Turning it off** works the same way back: set `gitServer.enable = false;` and commit. The next `nixlab` command pushes that commit to `gitRepository` first, then to the lab, and points `origin` back. The lab's check won't let the nodes follow a commit that turns it off before `gitRepository` has it, because the nodes read `gitRepository` again once they deploy it. The lab's git server's data stays on the node (`/var/lib/nixlab-git`), unused, until you delete it.
 
@@ -38,6 +38,8 @@ They share nothing but the Forgejo program itself. You can run either one, or bo
 The workflow that runs the check (`.forgejo/workflows/nixlab.yml`) is nixlab's: the lab's git server puts it in the repository, and puts it back if it's changed. Forgejo then ignores the repository's `.github/workflows/`.
 
 The nodes and Argo CD or Flux read the repository over plain HTTP, read-only, at `http://<node address>:3030/homelab/lab.git` (`gitServer.owner`, `gitServer.name`), open to `lan.subnet` only. The node needs its fixed address (`nodes.<name>.address`).
+
+Why plain HTTP and not `https://git.<domain>` for them? Their upgrades must work even when the very things HTTPS goes through are what's broken. If a bad change breaks the gateway, the lab's DNS or its certificates, a node reading through them couldn't fetch the fix, and you'd have to repair it by hand. The direct address depends on nothing but the node and your LAN. Without Cloudflare, HTTPS would also mean every node and Argo CD's pods trusting the lab's own CA first. What they read is what GitHub would show them anyway: secrets stay encrypted. Your own browser and `git push` do go through the gateway's HTTPS.
 
 ## Resources
 

@@ -138,6 +138,15 @@ in
       )
       "the runner: on the node, with its Nix, one job at a time, niced, idle I/O, under check.memoryMax"
     )
+    (is (
+      let
+        persisted = map (d: d.directory or d) m.environment.persistence."/persist".directories;
+      in
+      lib.all (f: dirOf f == "/var/lib/nixlab-git") parts.registration
+      && lib.elem "/var/lib/nixlab-git" persisted
+      && lib.elem "UUID:${lib.head parts.registration}" runner.serviceConfig.LoadCredential
+      && instance.secrets.server.connections.default.token_url == lib.last parts.registration
+    ) "the runner's registration is kept across reboots (never registered again, no stale runner)")
     (is
       (
         lib.hasInfix "timeout --kill-after=60 45m " run

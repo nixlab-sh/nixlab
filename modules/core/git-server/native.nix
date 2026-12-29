@@ -17,7 +17,8 @@
 #   secrets are encrypted, as on GitHub). Every boot it puts nixlab's
 #   workflow (./workflow.nix) back if it's missing or changed, sets the
 #   workflow's secret (the repository's URL with a token, for the check to
-#   push the render), and registers the runner (once);
+#   push the render), and registers the runner once (its UUID and token
+#   kept in dir, persisted with Forgejo's database);
 # - the runner (forgejo-runner, host mode, its own instance and user): jobs run on the
 #   node itself with its Nix (./check.nix's nixlab-lab-check), one at a
 #   time, niced, at idle I/O priority, under gitServer.check.memoryMax.
@@ -118,7 +119,10 @@
       repoApi = "${api}/repos/${cfg.owner}/${cfg.name}";
       workflowFile = pkgs.writeText "nixlab.yml" workflow.text;
       tokenFile = "${server.dir}/token";
-      # The runner's registration (made once through Forgejo's API).
+      # The runner's registration (made once through Forgejo's API), in dir:
+      # kept across reboots with Forgejo's own database, so a reboot never
+      # registers it again or leaves a stale runner behind. (The runner's
+      # own StateDirectory only holds job workspaces and caches.)
       runnerUuid = "${dir}/runner-uuid";
       runnerToken = "${dir}/runner-token";
       runnerUser = "${user}-runner";
@@ -135,7 +139,13 @@
         type = lib.types.raw;
         readOnly = true;
         internal = true;
-        default = { inherit check workflow runner; };
+        default = {
+          inherit check workflow runner;
+          registration = [
+            runnerUuid
+            runnerToken
+          ];
+        };
       };
 
       config = lib.mkIf here {
