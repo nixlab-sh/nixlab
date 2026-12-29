@@ -3,7 +3,7 @@
 # Builds a whole nixlab from a set of vars: the Kubernetes render (nixidy),
 # the NixOS configurations and the Colmena hive. flake.nix calls it with your
 # vars.nix; the tests (tests/) call it with fake setups.
-{
+args@{
   vars, # contents of vars.nix
   extraVarsModules ? [ ], # modules adding settings of your own (options), checked like nixlab's
   secretsFile, # SOPS secrets file for the nodes
