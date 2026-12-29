@@ -62,7 +62,6 @@ in
             ++ lib.optionals native.backups (map (a: "nixlab-backup-${a.name}") native.backedUp);
         in
         {
-          _module.args = specialArgs;
           options.nixlab = {
             order = lib.mkOption {
               type = lib.types.raw;
@@ -86,6 +85,7 @@ in
             };
           };
           config = {
+            _module.args = specialArgs;
             sops = {
               age.keyFile = paths.ageKey;
               age.sshKeyPaths = [ ];

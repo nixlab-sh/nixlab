@@ -489,12 +489,12 @@ mkTool {
     # (tools/nodes/deploy-host.nix), which decrypts its apps' Secrets.
     add_recipient() {
       local pub=''${1:?usage: nixlab secrets add-recipient <age public key or age-plugin-yubikey recipient> [--cluster-only]}
-      local only=""
-      case "''${2:-}" in
-        "") ;;
-        --cluster-only) only=cluster ;;
-        *) echo "usage: nixlab secrets add-recipient <age public key> [--cluster-only]" >&2; exit 2 ;;
-      esac
+      local only="" arg
+      # (The command's other flags, --no-commit and the like, are read
+      # where every command reads them.)
+      for arg in "''${@:2}"; do
+        [[ "$arg" != --cluster-only ]] || only=cluster
+      done
       need_sops_yaml
       [[ $pub =~ $RECIPIENT_RE ]] || { echo "Not an age recipient (age1..., or an age-plugin-yubikey one, age1yubikey1...): $pub" >&2; exit 1; }
       save_check .sops.yaml "$SECRETS" "$DIR"
@@ -937,7 +937,7 @@ mkTool {
         ;;
 
       split-key) split_key ;;
-      add-recipient) add_recipient "''${2:-}" "''${3:-}" ;;
+      add-recipient) add_recipient "''${2:-}" "''${@:3}" ;;
       remove-recipient) remove_recipient "''${2:-}" ;;
       backup-key) backup_key "''${@:2}" ;;
 
