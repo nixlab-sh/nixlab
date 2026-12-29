@@ -12,6 +12,7 @@
     {
       lib,
       config,
+      options,
       nixlab,
       ...
     }:
@@ -61,25 +62,29 @@
         };
       };
 
-      config.assertions = lib.concatMap (
-        n:
-        let
-          l = layersOf n;
-        in
-        [
-          {
-            assertion = l.ownsDisks || !l.wipesOnBoot;
-            message = "nodes.${n.hostname}: wipesOnBoot needs ownsDisks (the wipe resets nixlab's own disk layout): turn wipesOnBoot off too, or ownsDisks on";
-          }
-          {
-            assertion = l.ownsDisks || !n.encrypt;
-            message = "nodes.${n.hostname}: encrypt needs ownsDisks (nixlab encrypts the disk when it partitions it): with ownsDisks off, encrypt it yourself, as the machine is";
-          }
-          {
-            assertion = !l.ownsDisks || n.disk != null;
-            message = "nodes.${n.hostname}: give it a disk (nodes.${n.hostname}.disk, e.g. /dev/nvme0n1: lsblk lists them), the one nixlab installs on, or turn ownsDisks off for a machine whose disks stay as they are";
-          }
-        ]
-      ) nodes;
+      # (Only where the checks across settings are declared: the settings
+      # evaluation mkNixlab runs, not an options-only one, e.g. the docs'.)
+      config = lib.optionalAttrs (options ? assertions) {
+        assertions = lib.concatMap (
+          n:
+          let
+            l = layersOf n;
+          in
+          [
+            {
+              assertion = l.ownsDisks || !l.wipesOnBoot;
+              message = "nodes.${n.hostname}: wipesOnBoot needs ownsDisks (the wipe resets nixlab's own disk layout): turn wipesOnBoot off too, or ownsDisks on";
+            }
+            {
+              assertion = l.ownsDisks || !n.encrypt;
+              message = "nodes.${n.hostname}: encrypt needs ownsDisks (nixlab encrypts the disk when it partitions it): with ownsDisks off, encrypt it yourself, as the machine is";
+            }
+            {
+              assertion = !l.ownsDisks || n.disk != null;
+              message = "nodes.${n.hostname}: give it a disk (nodes.${n.hostname}.disk, e.g. /dev/nvme0n1: lsblk lists them), the one nixlab installs on, or turn ownsDisks off for a machine whose disks stay as they are";
+            }
+          ]
+        ) nodes;
+      };
     };
 }

@@ -317,19 +317,19 @@ let
       }
       {
         name = "install";
-        usage = "nixlab install <node> <target> [--yes] [--dry-run] [--no-commit]";
+        usage = "nixlab install <node> <target> [--yes] [--wipe] [--dry-run] [--no-commit]";
         about = "Install a node over SSH, erasing its disk";
-        details = "target: how to reach it, e.g. root@192.168.1.20. Other options go to nixos-anywhere. A hardware config it reads off the machine (hosts/<hostname>/) is committed and pushed; --no-commit: not.";
+        details = "target: how to reach it, e.g. root@192.168.1.20. Other options go to nixos-anywhere. A hardware config it reads off the machine (hosts/<hostname>/) is committed and pushed; --no-commit: not. Before it erases anything it looks at the disk over SSH: partitions or filesystems on a machine that isn't a nixlab node stop it unless --wipe. A node whose disks nixlab doesn't own (ownsDisks off) is refused: add nixlab to the NixOS it runs instead (nixosModules).";
       }
       {
         name = "add-node";
-        usage = "nixlab add-node <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--dry-run] [--no-commit]";
+        usage = "nixlab add-node <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--wipe] [--dry-run] [--no-commit]";
         about = "Add a machine: its entry in vars.nix, then the install";
         details = "It joins the cluster when it boots. The machine: any Linux with SSH. Once installed, its entry and hardware config are committed and pushed; --no-commit: not.";
       }
       {
         name = "grow";
-        usage = "nixlab grow <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--dry-run] [--no-commit]";
+        usage = "nixlab grow <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--wipe] [--dry-run] [--no-commit]";
         about = "Turn one machine into a cluster, without reinstalling it";
         details = "For profile = \"single\": sets profile = \"cluster\" and Kubernetes on in vars.nix, commits and pushes it, then adds the new machine (add-node). At its next upgrade your machine becomes the first master, keeping its data, and each app that moves onto Kubernetes takes its data along through its per-app backups. Refuses, changing nothing, when an app would move without per-app backups to S3, or a service has no address of its own yet (metallbPool, gateway.address, dns.address, vpn.address). --dry-run: the plan.";
       }
@@ -341,7 +341,7 @@ let
       }
       {
         name = "replace-node";
-        usage = "nixlab replace-node <old> <new> <root@IP> [--disk /dev/sda] [--no-wait] [--yes] [--dry-run] [--no-commit]";
+        usage = "nixlab replace-node <old> <new> <root@IP> [--disk /dev/sda] [--no-wait] [--yes] [--wipe] [--dry-run] [--no-commit]";
         about = "Put a new machine in place of a node (e.g. a dead one)";
         details = "Drains the old node, gives the new one its role in vars.nix, installs it, commits and pushes the change (--no-commit: not), then forgets the old node and its Longhorn disk.";
       }
