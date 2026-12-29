@@ -61,7 +61,17 @@ Same as [Coming From Docker Compose: Proxy and DNS](./coming-from-docker-compose
 4. Keep the TrueNAS app stopped, not deleted, and keep your pre-move snapshot, until nixlab has backed the app up at least once (`nixlab status` shows it). Rolling back is pointing DNS at TrueNAS's address again and starting the app.
 5. Only then delete the app and its data on TrueNAS. The rest of the pool can keep running as a plain NAS - see [above](#truenas-datasets-as-nas-mounts).
 
-Leaving nixlab again later, altogether: `nixlab eject` writes your lab out as a NixOS flake without nixlab, your data and secrets where they are ([Leaving nixlab](./eject.md)).
+## Adopt step by step
+
+You don't have to move everything at once. nixlab's gateway can sit in front of the TrueNAS box you already have, and apps move over one at a time, each when you're ready.
+
+**Try it first:** `sh nixlab.sh try` runs a whole demo lab on your computer, and `sh nixlab.sh try --keep <folder>` then turns it into your real lab, with your apps and keys of your own ([Try it](./try.md#keeping-it)).
+
+A route (`routes.<name>` in `vars.nix`) puts nixlab's gateway in front of an app still running on TrueNAS, at `https://<name>.<domain>`, with the same certificate, DNS record, exposure and login as an app - the setting and its fields are [Coming From Docker Compose: Keep your Docker box, put nixlab in front of it](./coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it); it works the same whichever box answers behind it. A NAS admin UI that only speaks HTTPS is the `scheme = "https"` case there - natively only, for now; Kubernetes refuses it.
+
+When an app's ready to move, delete its route and turn its app on ([Map each app](#map-each-app) above), then copy its data over ([Move the data](#move-the-data) above). nixlab refuses a route and an app with the same name, so the name can't point at both. Keep the TrueNAS app stopped, not deleted, until nixlab has backed the app up ([Cut-over and rollback](#cut-over-and-rollback) above); rolling back is the route again.
+
+**Leaving again:** if nixlab turns out not to be for you after all, `nixlab eject` writes your lab out as a NixOS flake without nixlab: the same machines, your data where it is, your secrets still encrypted ([Leaving nixlab](./eject.md)). Apps you haven't moved yet never left TrueNAS.
 
 ## What isn't automatic yet
 

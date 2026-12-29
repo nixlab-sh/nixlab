@@ -21,7 +21,7 @@ Upgrading nixlab means changing that one release in `inputs.nixlab.url` (Renovat
 
 On every machine, nixlab owns the operating system's base and the platform on top of it:
 
-- **The system itself:** boot, the disk layout, the clean root on every boot (only `/persist` is kept), networking, the firewall, users and SSH.
+- **The system itself:** boot, the disk layout, the clean root on every boot (only `/persist` is kept), networking, the firewall, users and SSH. The disk layout (with its boot loader) and the clean root are switches: off, nixlab goes into a NixOS machine you already have, without repartitioning or wiping it ([below](#use-nixlab-inside-your-existing-flake-or-machine)).
 - **How apps are reached:** the gateway (Traefik or Cilium's on Kubernetes, Caddy without it), certificates, DNS, single sign-on and the VPN.
 - **Running and keeping apps:** Kubernetes (k3s) and its GitOps controller when you use it, backups, monitoring, updates.
 
@@ -59,6 +59,104 @@ in
 
 A whole existing Caddyfile can go in as is with `services.caddy.extraConfig = builtins.readFile ./Caddyfile;`, as long as its sites don't clash with nixlab's. Change one of nixlab's own settings with `lib.mkForce`.
 
+## Adopt step by step
+
+**Try it first:** `sh nixlab.sh try` runs a whole demo lab on your computer, and `sh nixlab.sh try --keep <folder>` then turns it into your real lab ([Try it](./try.md#keeping-it)) - worth doing even as an existing NixOS user, to see what nixlab's own modules do before touching your machine.
+
+### Keep this machine running as is, put nixlab in front of it
+
+nixlab can go into this machine as it is ([Use nixlab inside your existing flake or machine](#use-nixlab-inside-your-existing-flake-or-machine)), or run on separate hardware or a VM with its gateway in front of whatever still answers on this one: a route (`routes.<name>` in `vars.nix`) works the same for a plain NixOS service as for anything else - see [Coming From Docker Compose: Keep your Docker box, put nixlab in front of it](./coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it).
+
+### Move one service at a time
+
+Turn the service into a catalog app, a [`composeApp`](./coming-from-docker-compose.md#compose-files-as-one-app) if it's containerized, or your own app ([Apps in Depth](./app-modules.md)) if neither fits, then bring its data over - [`nixlab import data`](./importing-data.md) for a catalog app, or by hand ([Bringing Your Data: doing it by hand instead](./importing-data.md#doing-it-by-hand-instead)) for your own - and delete its route.
+
+### Bringing nixlab into this machine directly
+
+Turn off the two layers that own the machine outright, and import the node into your own flake: [Use nixlab inside your existing flake or machine](#use-nixlab-inside-your-existing-flake-or-machine). Nothing is repartitioned or wiped; your filesystems, boot loader and everything on the root stay. Reinstalling the machine as a nixlab node instead (`nixlab install`) is the same irreversible disk-erasing step as any fresh install ([Before you install](./getting-started.md#before-you-install)).
+
+### Leaving again
+
+`nixlab eject` writes your lab out as a flake without nixlab, building the same machines from a copy of nixlab's source ([Leaving nixlab](./eject.md)).
+
+## Use nixlab inside your existing flake or machine
+
+Two layers of nixlab own a machine's OS outright, and both are on for a machine nixlab installs:
+
+- **The disk layout** (`os.ownsDisks`): at install, nixlab partitions and formats the disk (`nodes.<name>.disk`, with disko: an ESP, LVM, btrfs subvolumes for `/`, `/persist` and `/nix`) and boots it with GRUB.
+- **The wipe at boot** (`os.wipesOnBoot`): `/` is a fresh btrfs subvolume at every boot, and only what nixlab keeps in `/persist` survives (impermanence). It needs nixlab's disk layout.
+
+Turn both off, and nixlab runs inside a NixOS machine you already have: its filesystems and `hardware-configuration.nix`, its boot loader and everything on its root stay as they are. Every path nixlab keeps (an app's data, k3s' state, `/var/log`) stays a plain path where it is, the same path either way; nothing is bind-mounted over what the machine already keeps there. sshd keeps the machine's own host keys (`/etc/ssh/`).
+
+```nix
+# lab/vars.nix (your lab's settings, in a folder of your flake)
+{
+  os = {
+    ownsDisks = false;
+    wipesOnBoot = false;
+  };
+  nodes.box = {
+    hostname = "box";
+    master = true;
+    address = "192.168.1.10";
+    # no disk: nixlab never installs this machine
+  };
+  # ... domain, apps, the rest of your settings, as in any lab
+}
+```
+
+One node only: `nodes.<name>.ownsDisks` and `nodes.<name>.wipesOnBoot` (null takes `os.*`).
+
+Your flake imports the node as one NixOS module, `nixosModules.<name>` of the lab:
+
+```nix
+{
+  inputs.nixlab.url = "github:nixlab-sh/nixlab/v0.42.0";
+  outputs =
+    { nixlab, ... }:
+    let
+      lab = nixlab.lib.mkFlake { src = ./lab; };
+    in
+    {
+      # Named after the node: its nightly upgrade (autoUpgrade) builds
+      # nixosConfigurations.<name> of gitRepository, this flake's repo.
+      nixosConfigurations.box = nixlab.inputs.nixpkgs.lib.nixosSystem {
+        modules = [
+          ./configuration.nix # yours, with its hardware-configuration.nix
+          lab.nixosModules.box
+        ];
+      };
+      # nixlab's commands for the lab: nix run .#secrets, .#render, ...
+      inherit (lab) apps;
+    };
+}
+```
+
+- **Its nixpkgs is nixlab's** (`nixlab.inputs.nixpkgs`), the one nixlab is tested against. With your own, make it follow nixlab's (`inputs.nixpkgs.follows = "nixlab/nixpkgs";`). nixlab sets `nixpkgs.config.allowUnfree` and an overlay, so a configuration with `nixpkgs.pkgs` set from outside doesn't take it.
+- **The machine gets the age key** at `/persist/etc/sops-nix/keys.txt` (root, mode 0400) before the first switch: sops-nix decrypts the lab's secrets with it. `/persist` is a plain directory here; nothing wipes it.
+- **Switch with `nixos-rebuild switch --flake .#box`.** `nixlab install` refuses a node with `ownsDisks` off, and the lab's own `nixosConfigurations`/`colmena` (what `nixlab deploy` builds) don't have your `configuration.nix`.
+- **Module arguments:** the node module reads arguments of its own (`hostname`, `username`, `userVars`, `nodeVars`, `nixlab`, ...). Your `nixosSystem`'s `specialArgs` win over them, so one of the same name replaces nixlab's: rename yours (a different `hostname` or `username` is refused at evaluation).
+
+### The warnings and refusals
+
+Nothing repartitions or wipes a machine by accident:
+
+- **At evaluation:** `nixosModules.<name>` warns while that node's `ownsDisks` or `wipesOnBoot` is still on (a configuration of your own is a machine nixlab didn't install: its disk layout would replace your filesystems, the wipe would empty your root at the next boot).
+- **In `vars.nix`:** `wipesOnBoot` without `ownsDisks`, `encrypt` without `ownsDisks`, and `ownsDisks` without a `disk` are refused, each naming the node.
+- **`nixlab install`** (and `nixlab start`, `add-node`, `replace-node`, `grow`, which install through it) refuses a node with `ownsDisks` off. For any other node, before it erases anything, it looks at the disk over SSH. Partitions or filesystems on a machine that isn't a nixlab node (every node nixlab installed has `/etc/nixlab/installed`) are shown, with their sizes, labels and mount points (never a file's contents), and erased only once you type the node's name at a terminal; without a terminal it stops there. Not being able to look stops it too. `--wipe`, given by you on the command, erases without looking: no nixlab command passes it for you (`--yes` only skips the first question, not this one).
+- **`nixlab reinstall`** checks the running node for `/etc/nixlab/installed` first (the installer it reboots into can't see it): there, it reinstalls as asked; without it, the same: its disks shown, its name typed at a terminal, or nothing happens.
+
+### Still owned by nixlab
+
+The boot loader follows `ownsDisks` and sshd's host keys follow `wipesOnBoot`. The rest of the base system is nixlab's on an imported machine too; your own settings merge with it like any NixOS module, and `lib.mkForce` wins over it:
+
+| Piece | What nixlab sets | Proposal |
+|---|---|---|
+| Users | `username` (a normal user in `wheel`, passwordless sudo, `clusterSshKey`, its password from `user_password` in `secrets.yaml`) and root's password | A switch that only adds `clusterSshKey` to an existing user, leaving passwords and sudo yours |
+| SSH | sshd on, keys only, no root login (nixlab deploys and upgrades over it) | Keep it on; make the hardening defaults yours to override without `mkForce` |
+| Firewall | on, with the ports its services need and nftables rules for apps and the LAN | Keep it (apps' isolation depends on it); your own rules merge already |
+| Networking, Nix, upgrades | hostname, `/etc/hosts` for the nodes, Nix settings, the nightly upgrade from `gitRepository` (name your configuration after the node, or `autoUpgrade.enable = false`) | Keep; each already takes your overrides |
+
 ## What stays yours
 
 | In your repo | What it is |
@@ -70,7 +168,7 @@ A whole existing Caddyfile can go in as is with `services.caddy.extraConfig = bu
 | `secrets.yaml`, `secrets/k8s/` | Your secrets, encrypted with [sops](https://github.com/getsops/sops) and your [age key](./glossary.md#age-key). See [Secrets](./secrets.md). |
 | `pins/` | Images, charts and releases you pin yourself. |
 
-And if you want your own flake back: `nixlab eject` writes the lab out as a flake without nixlab, building the same machines from a copy of nixlab's source ([Leaving nixlab](./eject.md)).
+And if you want your own flake back: [Leaving again](#leaving-again) above.
 
 ## Bringing your own NixOS modules
 

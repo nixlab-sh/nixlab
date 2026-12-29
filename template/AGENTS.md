@@ -36,6 +36,10 @@ as findings, each with an id, a severity, a fix hint, and whether
 `--fix` can clear it), `nixlab secrets list --json` (names and state,
 never values), `nixlab update list --json`. Each prints one JSON object
 with a top-level `version` and nothing else on stdout.
+If your client speaks MCP, `nixlab mcp` serves the same as structured,
+read-only tools (status, apps, doctor, secrets_list, update_list, logs,
+docs), every result redacted (Claude Code: `claude mcp add nixlab --
+nixlab mcp`, from this repo).
 
 Docs: <https://nixlab.sh/docs/>. Machine-readable docs index:
 <https://nixlab.sh/llms.txt> (full text: <https://nixlab.sh/llms-full.txt>).

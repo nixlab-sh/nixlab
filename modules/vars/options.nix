@@ -25,14 +25,17 @@ let
   nodesLib = nixlab.nodes;
 
   single = config.profile == "single";
-  kube = config.kubernetes.enable;
+  # The cluster's layers run when nixlab runs the cluster: Kubernetes on,
+  # and not a cluster of yours (kubernetes.external: nixlab installs
+  # nothing there).
+  kube = config.kubernetes.enable && !config.kubernetes.external.enable;
   # On with Kubernetes (the layers that run in it); off without it.
   withKube =
     description:
     mkOption {
       type = types.bool;
       default = kube;
-      defaultText = literalExpression "kubernetes.enable";
+      defaultText = literalExpression "kubernetes.enable && !kubernetes.external.enable";
       inherit description;
     };
   inherit (lib) mkOption types literalExpression;
@@ -112,10 +115,11 @@ let
       };
       master = enable "Runs the control plane (k3s server and etcd). One master, or three for high availability." false;
       disk = mkOption {
-        type = checkedStr "device path (like /dev/sda or /dev/nvme0n1: lsblk lists them)" (
-          lib.hasPrefix "/dev/"
+        type = types.nullOr (
+          checkedStr "device path (like /dev/sda or /dev/nvme0n1: lsblk lists them)" (lib.hasPrefix "/dev/")
         );
-        description = "The disk nixlab installs on (erased), e.g. /dev/nvme0n1.";
+        default = null;
+        description = "The disk nixlab installs on (erased), e.g. /dev/nvme0n1. Needed unless ownsDisks is off (os.ownsDisks).";
       };
       tags = mkOption {
         type = types.listOf types.str;
@@ -174,14 +178,13 @@ in
   # stack's (network.stack) are the same, under modules/k8s/backends/
   # (Kubernetes backends, not core services). The features already on
   # nixlab's top-level evaluation (DNS, single sign-on, the gateway, GitOps,
-  # the network stack and the VPN so far: modules/top-level.nix,
+  # the network stack, the VPN and monitoring so far: modules/top-level.nix,
   # docs/architecture-direction.md step F) aren't named here at all: their
   # settings come with every feature's vars modules
   # (nixlab.core.top's nixlab.modules.vars), the rest by their file until
   # each moves too.
   imports = [
     ../core/backups/options.nix
-    ../core/monitoring/options.nix
     ../core/storage/options.nix
   ]
   ++ lib.attrValues nixlab.core.top.config.nixlab.modules.vars;
@@ -356,7 +359,14 @@ in
       section
         "Cloudflare: Let's Encrypt certificates, public DNS records and DDNS. Off: an internal certificate authority."
         {
-          enable = enable "Use Cloudflare (needs cloudflare_token in the secrets)." true;
+          enable = mkOption {
+            type = types.bool;
+            # (Not on your own cluster: its records and certificates are
+            # nixlab's core.)
+            default = !config.kubernetes.external.enable;
+            defaultText = literalExpression "!kubernetes.external.enable";
+            description = "Use Cloudflare (needs cloudflare_token in the secrets).";
+          };
           publicIp = mkOption {
             type = types.nullOr ipv4;
             default = null;
@@ -401,7 +411,7 @@ in
       enable = mkOption {
         type = types.bool;
         default = !single && kube && config.network.stack != "cilium";
-        defaultText = literalExpression ''profile != "single" && kubernetes.enable && network.stack != "cilium"'';
+        defaultText = literalExpression ''profile != "single" && kubernetes.enable && !kubernetes.external.enable && network.stack != "cilium"'';
         description = "Off: k3s' own load balancer (or Cilium's, with network.stack = \"cilium\"), on the nodes' addresses.";
       };
     };
@@ -551,7 +561,8 @@ in
         };
     # monitoring.enable, .node, .flavor, .prometheus.ui, .alertmanager.ui,
     # .retention, .storage and .alerts: monitoring's own settings, declared
-    # in modules/core/monitoring/options.nix (imported above), not here.
+    # in modules/core/monitoring/options.nix (a module of the top-level
+    # evaluation), not here.
     autoUpgrade = section "Upgrades of the nodes from gitRepository (docs: Updates)." {
       enable = enable "Upgrade the nodes from main of gitRepository." true;
       mode = mkOption {

@@ -131,6 +131,7 @@ in
   # NixOS VM test: HTTPS through the gateway (Traefik, Gateway API), with a
   # cert-manager certificate, behind the edge proxy (tests/vm/gateway.nix).
   vm-gateway = callTest ./gateway.nix { };
+  vm-external-cluster = callTest ./external-cluster.nix { };
   # A fresh cluster bootstrapping every layer through Argo CD, from git.
   vm-bootstrap = callTest ./bootstrap.nix {
     inherit (variants.bootstrap-vm) overrides extraAppModules;
@@ -189,6 +190,9 @@ in
   # node deploying it (tests/vm/git-server.nix).
   vm-git-server = callTest ./git-server.nix { };
   vm-native-app = callTest ./native-app.nix { };
+  # nixlab inside a NixOS machine it didn't install (os.ownsDisks and
+  # os.wipesOnBoot off), through nixosModules (tests/vm/existing-nixos.nix).
+  vm-existing-nixos = callTest ./existing-nixos.nix { };
   # A catalog app as a NixOS image on k3s: real systemd in an unprivileged
   # pod (tests/vm/nixos-images.nix).
   vm-nixos-images = callTest ./nixos-images.nix { };

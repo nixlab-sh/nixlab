@@ -9,6 +9,12 @@
 # With nodes.<name>.encrypt: the disk is encrypted with the recovery
 # passphrase from secrets.yaml, and the machine's TPM is enrolled so the node
 # boots unattended (docs/encryption.md).
+# Before it erases anything, it looks at the disk over SSH: partitions or
+# filesystems on it, on a machine that isn't a nixlab node (no
+# nixlab.nodes.installedMarker), are shown and erased only once you type
+# the node's name at a terminal (refused without one), unless --wipe. A node whose disks
+# nixlab doesn't own (os.ownsDisks off) isn't installed at all: nixlab goes
+# into the NixOS it has (docs/coming-from-nixos.md).
 {
   pkgs,
   lib,
@@ -18,6 +24,8 @@
   varsPath,
   saveHelpers,
   hostsDir,
+  nixlab,
+  remoteShell,
   ...
 }:
 
@@ -25,12 +33,15 @@ let
   nodes = lib.mapAttrs (name: n: {
     inherit (n) hostname disk;
     encrypt = n.encrypt or false;
+    inherit (nixlab.nodes.osLayers vars n) ownsDisks;
   }) vars.nodes;
+  marker = nixlab.nodes.installedMarker;
   # Typed, with their defaults (modules/vars/options.nix).
   enc = vars.diskEncryption;
 in
 mkTool {
   name = "install";
+  machines = true;
   runtimeInputs = with pkgs; [
     nixos-anywhere
     openssh
@@ -42,12 +53,15 @@ mkTool {
   text = ''
     usage() {
       cat <<'EOF'
-    Usage: nixlab install <node> <target> [--yes] [--dry-run] [--no-commit] [nixos-anywhere options]
+    Usage: nixlab install <node> <target> [--yes] [--wipe] [--dry-run] [--no-commit] [nixos-anywhere options]
 
       <node>    a node in vars.nix
       <target>  how to reach the machine over SSH: root@192.168.1.20, or a user
                 with sudo (nixos-anywhere asks for its password if needed)
       --yes     don't ask before erasing the disk
+      --wipe    erase the disk even if it has partitions or filesystems and
+                the machine isn't a nixlab node (otherwise they're shown, and
+                you type the node's name to go on; without a terminal, refused)
       --dry-run print what would run, change nothing
       --no-commit
                 don't commit and push the hardware config it reads off the
@@ -66,10 +80,11 @@ mkTool {
     fi
     node=$1; target=$2; shift 2
 
-    yes=0; dry=0; no_commit=0; storePaths=0; rest=(); ssh=(); phases=kexec,disko,install,reboot
+    yes=0; wipe=0; dry=0; no_commit=0; storePaths=0; rest=(); ssh=(); phases=kexec,disko,install,reboot
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --yes) yes=1 ;;
+        --wipe) wipe=1 ;;
         --dry-run) dry=1 ;;
         --no-commit) no_commit=1 ;;
         --store-paths) storePaths=1; rest+=("$1") ;;
@@ -88,7 +103,7 @@ mkTool {
     phases=$(tr ',' '\n' <<<"$phases" | grep -vx reboot | paste -sd, -)
 
     # The node's hostname and disk, from vars.nix.
-    hostname=""; disk=""; encrypt=0
+    hostname=""; disk=""; encrypt=0; owns=1
     case "$node" in
     ${lib.concatStrings (
       lib.mapAttrsToList (name: n: ''
@@ -96,7 +111,7 @@ mkTool {
           lib.optionalString (n.hostname != name) "|${lib.escapeShellArg n.hostname}"
         }) node=${lib.escapeShellArg name}; hostname=${lib.escapeShellArg n.hostname}; disk=${lib.escapeShellArg n.disk}; encrypt=${
           if n.encrypt then "1" else "0"
-        } ;;
+        }; owns=${if n.ownsDisks then "1" else "0"} ;;
       '') nodes
     )}
     esac
@@ -104,6 +119,19 @@ mkTool {
       echo "No node \"$node\" in vars.nix (nodes: ${
         if nodes == { } then "none yet" else lib.concatStringsSep ", " (lib.attrNames nodes)
       })." >&2
+      exit 1
+    fi
+
+    # Its disks aren't nixlab's (os.ownsDisks off): nixlab goes into the
+    # NixOS the machine runs, and installing would erase it.
+    if [[ $owns = 0 ]]; then
+      cat >&2 <<EOF
+    nixlab install $node: ownsDisks is off for it (os.ownsDisks, nodes.$node.ownsDisks),
+    so nixlab doesn't partition its disk, and installing would. Nothing was changed.
+      - Keep the machine as it is: add nixlab to the NixOS it runs (nixosModules.$node;
+        docs: Coming from NixOS, "Use nixlab inside your existing flake or machine").
+      - Install it from scratch, erasing its disk: turn ownsDisks on for it.
+    EOF
       exit 1
     fi
 
@@ -152,6 +180,10 @@ mkTool {
       [[ $encrypt = 0 ]] || echo "(the disk would be encrypted${
         if enc.tpm then ", and the TPM enrolled to unlock it" else ""
       })"
+      if [[ ",$phases," == *,disko,* ]]; then
+        if [[ $wipe = 1 ]]; then echo "(--wipe: $disk is erased whatever is on it)"
+        else echo "(first, $disk on $target is checked over SSH: partitions or filesystems on a machine that isn't a nixlab node are shown, and you type the node's name to erase them, unless --wipe)"; fi
+      fi
       [[ $reboot = 0 ]] || echo "(then the machine reboots)"
       exit 0
     fi
@@ -175,6 +207,56 @@ mkTool {
       echo "This ERASES $disk on $target and installs the node \"$node\" there."
       read -r -p "Type the node's name to continue: " answer
       [[ "$answer" = "$node" ]] || { echo "Cancelled."; exit 1; }
+    fi
+
+    # What's on the disk, before anything erases it: partitions or
+    # filesystems, on a machine that isn't a nixlab node (no ${marker}),
+    # are shown (devices, sizes, labels, mount points: never a file's
+    # contents), and erased only once you type the node's name at a
+    # terminal; without one, refused. --wipe (yours: no nixlab command
+    # passes it for you but reinstall, on a nixlab node) skips the look.
+    # Only when the disk is partitioned (disko).
+    # NIXLAB_SSH: a stand-in for ssh; NIXLAB_TTY: for the terminal (the tests).
+    if [[ $wipe = 0 && ",$phases," == *,disko,* ]]; then
+      ${remoteShell}
+      d=$(printf %q "$disk")
+      probe_rc=0
+      probe=$("''${NIXLAB_SSH:-ssh}" "''${ssh[@]}" "$target" "$(remote_line "if [ -e ${lib.escapeShellArg marker} ]; then echo nixlab-node; fi; lsblk -nrpo NAME,TYPE,FSTYPE $d && echo nixlab-table && lsblk -npo NAME,TYPE,FSTYPE,SIZE,LABEL,MOUNTPOINT $d")") || probe_rc=$?
+      if [[ $probe_rc != 0 ]]; then
+        echo "nixlab install: couldn't look at $disk on $target (ssh or lsblk failed: exit $probe_rc), so nothing was erased. Check that you can log in there and that $disk is its disk (lsblk lists them); or erase it without looking: --wipe." >&2
+        exit 1
+      fi
+      if ! grep -qx nixlab-node <<<"$probe"; then
+        found=() table=() past=0
+        while IFS= read -r line; do
+          if [[ $line == nixlab-table ]]; then past=1; continue; fi
+          if [[ $past = 1 ]]; then table+=("$line"); continue; fi
+          read -r dev type fstype <<<"$line"
+          [[ -n ''${dev:-} ]] || continue
+          if [[ $type != disk || -n ''${fstype:-} ]]; then found+=("$dev ($type''${fstype:+, $fstype})"); fi
+        done <<<"$probe"
+        if [[ ''${#found[@]} -gt 0 ]]; then
+          {
+            echo "$disk on $target has data on it, and the machine isn't a nixlab node (no ${marker}):"
+            if [[ ''${#table[@]} -gt 0 ]]; then printf '    %s\n' "''${table[@]}"; else printf '    %s\n' "''${found[@]}"; fi
+            echo "nixlab install would erase all of it."
+            echo "  - Keep it: nixlab runs inside the NixOS a machine has, without repartitioning or wiping it"
+            echo "    (nodes.$node.ownsDisks = false; wipesOnBoot = false; docs: Coming from NixOS)."
+          } >&2
+          tty=''${NIXLAB_TTY:-/dev/tty}
+          if { : <"$tty"; } 2>/dev/null; then
+            answer=""
+            read -r -p "Type the node's name ($node) to erase it anyway: " answer <"$tty" || true
+            [[ $answer == "$node" ]] || { echo "Cancelled. Nothing was changed." >&2; exit 1; }
+          else
+            {
+              echo "Nothing was changed (no terminal to confirm at)."
+              echo "  - Erase it anyway: nixlab install $node $target --wipe (or run it at a terminal and type its name)"
+            } >&2
+            exit 1
+          fi
+        fi
+      fi
     fi
 
     ${saveHelpers}

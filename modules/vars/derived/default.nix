@@ -30,5 +30,6 @@
     ./storage.nix
     ./features.nix
     ./apps.nix
+    ./external.nix
   ];
 }

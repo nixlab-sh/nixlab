@@ -21,6 +21,9 @@ let
   engine = gitops.selected vars;
   inherit (nixlab) network;
   inherit (nixlab) leftovers;
+  # nixlab's mark on its namespaces, and on your own cluster
+  # (kubernetes.external.namespaceLabels) your conventions' labels too.
+  namespaceLabels = leftovers.namespaceLabels // (vars.external.namespaceLabels or { });
 
   # Every Namespace an app declares as an object (nixlab-secrets those its
   # Secrets go in, a chart its own, ...). Each namespace has one writer:
@@ -101,14 +104,15 @@ in
     ./isolation.nix
   ]
   # Every platform/core/ feature (longhorn, metallb, secrets, edge,
-  # backups, app-backups, monitoring, the UIs, ...), lexically sorted - no
+  # backups, app-backups, the UIs, ...), lexically sorted - no
   # hand list to keep in sync with platform/core/ (nixlab.modulesIn, the
   # same pattern as the provider folders below).
   ++ nixlab.modulesIn ./platform/core
   # (DNS's nixidy modules - its providers', ExternalDNS, Cloudflare DDNS -,
   # single sign-on's standalone providers', the gateway's dispatcher, the
-  # GitOps engines' controllers, the network stacks' apps and the VPN's
-  # pod aren't here at all: all are on nixlab's top-level evaluation,
+  # GitOps engines' controllers, the network stacks' apps, the VPN's pod
+  # and monitoring's charts aren't here at all: all are on nixlab's
+  # top-level evaluation,
   # whose nixidy modules the render gets alongside this one -
   # lib/build/mk-nixlab.nix, docs/architecture-direction.md step F.)
   ++ [
@@ -212,7 +216,7 @@ in
         syncPolicy.managedNamespaceMetadata =
           lib.mkIf (!lib.elem config.namespace (leftovers.systemNamespaces ++ declaredNamespaces))
             {
-              labels = leftovers.namespaceLabels;
+              labels = namespaceLabels;
             };
         objectTransforms.nixlab-owner = {
           match.kind = [
@@ -223,7 +227,7 @@ in
             obj:
             if obj.kind == "Namespace" then
               lib.optionalAttrs (!lib.elem obj.metadata.name leftovers.systemNamespaces) {
-                metadata.labels = leftovers.namespaceLabels;
+                metadata.labels = namespaceLabels;
               }
             else
               # (An app's takeover's claims are the app's.)

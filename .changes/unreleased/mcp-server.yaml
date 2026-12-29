@@ -1,0 +1,15 @@
+kind: New
+body: |-
+  **`nixlab mcp`: an MCP server for your coding agent.** A Model Context
+  Protocol server on stdin/stdout, run from your lab's repo (Claude Code:
+  `claude mcp add nixlab -- nixlab mcp`), so an agent reads the lab's
+  state through structured tools instead of scraping the CLI.
+    - Read-only tools over the commands' `--json`: `status`, `apps`
+      (`status --offline`), `doctor`, `secrets_list` (names and state,
+      never a value), `update_list`; plus `logs` (an app's or a node's)
+      and `docs` (nixlab's docs for the version your lab runs, offline).
+    - Nothing it does changes your lab; arguments that reach a command
+      line must be plain names, never options.
+    - Every result goes through `nixlab doctor --report`'s redaction and
+      leak guard, and is refused whole if anything in it still looks like
+      a secret.

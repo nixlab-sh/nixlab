@@ -69,8 +69,8 @@ The machines, each one a node: one machine with profile = "single", otherwise ma
 - **`nodes.<name>.clusterInit`**: On one master of several: the one that has the cluster, which the others join (default: the first master by hostname).
   <br>*boolean*, default `false`
 <a id="nodes.<name>.disk"></a>
-- **`nodes.<name>.disk`**: The disk nixlab installs on (erased), e.g. /dev/nvme0n1.
-  <br>*device path (like /dev/sda or /dev/nvme0n1: lsblk lists them)*
+- **`nodes.<name>.disk`**: The disk nixlab installs on (erased), e.g. /dev/nvme0n1. Needed unless ownsDisks is off (os.ownsDisks).
+  <br>*null or device path (like /dev/sda or /dev/nvme0n1: lsblk lists them)*, default `null`
 <a id="nodes.<name>.encrypt"></a>
 - **`nodes.<name>.encrypt`**: Encrypt the disk, unlocked by the TPM (docs: Encryption at Rest). Only at install.
   <br>*boolean*, default `false`
@@ -80,6 +80,9 @@ The machines, each one a node: one machine with profile = "single", otherwise ma
 <a id="nodes.<name>.master"></a>
 - **`nodes.<name>.master`**: Runs the control plane (k3s server and etcd). One master, or three for high availability.
   <br>*boolean*, default `false`
+<a id="nodes.<name>.ownsDisks"></a>
+- **`nodes.<name>.ownsDisks`**: This node's os.ownsDisks (null: the lab's).
+  <br>*null or boolean*, default `null`
 <a id="nodes.<name>.system"></a>
 - **`nodes.<name>.system`**: The node's platform (aarch64-linux for a Raspberry Pi 4/5).
   <br>*one of "x86_64-linux", "aarch64-linux"*, default `"x86_64-linux"`
@@ -94,6 +97,22 @@ The machines, each one a node: one machine with profile = "single", otherwise ma
 <a id="nodes.<name>.wakeOnLan.mac"></a>
 - **`nodes.<name>.wakeOnLan.mac`**: The network card's MAC address.
   <br>*MAC address (like aa:bb:cc:dd:ee:ff)*
+<a id="nodes.<name>.wipesOnBoot"></a>
+- **`nodes.<name>.wipesOnBoot`**: This node's os.wipesOnBoot (null: the lab's).
+  <br>*null or boolean*, default `null`
+
+
+<a id="os"></a>
+## `os`
+
+The layers of the nodes' OS nixlab owns: their disk layout and boot loader, and wiping the root at boot. Both off: nixlab inside a NixOS machine you already have, without repartitioning or wiping it. More in the [guide](../coming-from-nixos.md#use-nixlab-inside-your-existing-flake-or-machine).
+
+<a id="os.ownsDisks"></a>
+- **`os.ownsDisks`**: nixlab partitions and formats each node's disk (nodes.&lt;name&gt;.disk) when it installs it, and sets up its boot loader. false: the machine's own filesystems and boot loader stay as they are (its hardware-configuration.nix has them): nixlab install refuses such a node, you add nixlab to the NixOS it already runs. nodes.&lt;name&gt;.ownsDisks for one node.
+  <br>*boolean*, default `true`
+<a id="os.wipesOnBoot"></a>
+- **`os.wipesOnBoot`**: The root is wiped at every boot, and only what nixlab keeps in /persist survives (impermanence). Needs ownsDisks (its disk layout). false: nothing is wiped, every path stays where it is (apps' data at the same paths). nodes.&lt;name&gt;.wipesOnBoot for one node.
+  <br>*boolean*, default `true`
 
 
 <a id="diskEncryption"></a>

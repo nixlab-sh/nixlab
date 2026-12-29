@@ -202,7 +202,7 @@
         # DynamicUser's shared /var/lib/private root (every DynamicUser
         # service's own state lives under it, AdGuard's included) needs to
         # stay 0700 for systemd to use it at all - fixed generically for
-        # every node, not here (modules/nixos/base/impermanence): this
+        # every node, not here (modules/os/impermanence): this
         # module only persists its own leaf under it.
         nixlab.persist.directories.${stateDirectory} = { };
       };

@@ -117,7 +117,7 @@ mkTool {
         (if vars.kubernetes.enable then "1" else "")
         nodePairs
       ]
-      (builtins.readFile ./doctor-report.sh)
+      (builtins.readFile ./redact.sh + builtins.readFile ./doctor-report.sh)
   + ''
         exit 0
       fi

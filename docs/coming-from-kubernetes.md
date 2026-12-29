@@ -59,7 +59,7 @@ Covered under [Map each app](#map-each-app) above: every Kubernetes Secret your 
 
 Don't run two GitOps controllers against the same cluster - nixlab's Argo CD (or Flux, `gitops.engine`) manages everything it renders from your `vars.nix` and `apps/`, and a second controller fighting over the same objects leads nowhere good.
 
-nixlab doesn't join an existing cluster: it provisions its own nodes (NixOS, k3s, its own Argo CD/Flux bootstrap) from scratch, the same as any other starting point. So the cut-over is the usual one, not a controller migration:
+nixlab doesn't join an existing cluster: it provisions its own nodes (NixOS, k3s, its own Argo CD/Flux bootstrap) from scratch, the same as any other starting point. So the cut-over is the usual one, not a controller migration. To run nixlab's app layer directly on your existing cluster instead - no new nodes, your own GitOps controller, gateway and storage - see [Running nixlab's Apps on Your Own Cluster](./running-apps-on-your-cluster.md).
 
 1. **Try nixlab on separate hardware or VMs first** - your existing cluster, with its Flux/Argo CD, keeps running untouched the whole time.
 2. **For each app**, turn it on in nixlab (catalog or `chartApp`, [above](#map-each-app)), move its data and secrets ([above](#move-the-data)), and check it at its own address.
@@ -75,7 +75,17 @@ If you kept Flux or Argo CD definitions in git for your own apps (HelmReleases, 
 4. Keep the old cluster running, untouched, until nixlab has backed the app up at least once (`nixlab status` shows it). Rolling back is pointing DNS at the old cluster's address again.
 5. Only then decommission the old cluster, or reinstall its nodes as nixlab's own.
 
-Leaving nixlab again later, altogether: `nixlab eject` writes your lab out as a NixOS flake without nixlab, your data and secrets where they are ([Leaving nixlab](./eject.md)).
+## Adopt step by step
+
+You don't have to move everything at once. nixlab's gateway can sit in front of what still runs on your old cluster, and charts move over one at a time, each when you're ready.
+
+**Try it first:** `sh nixlab.sh try` runs a whole demo lab on your computer, and `sh nixlab.sh try --keep <folder>` then turns it into your real lab, with your apps and keys of your own ([Try it](./try.md#keeping-it)).
+
+A route (`routes.<name>` in `vars.nix`) puts nixlab's gateway in front of a release still running on the old cluster - its Service's external address (a LoadBalancer IP, or a node's address and its NodePort) - at `https://<name>.<domain>`, with the same certificate, DNS record, exposure and login as an app. The setting and its fields are [Coming From Docker Compose: Keep your Docker box, put nixlab in front of it](./coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it); it works the same whichever cluster answers behind it.
+
+When a release is ready to move, delete its route and turn its app on ([Map each app](#map-each-app) above), then copy its PVC data over ([Move the data](#move-the-data) above). nixlab refuses a route and an app with the same name, so the name can't point at both. Keep the old cluster running, untouched, until nixlab has backed the app up ([Cut-over and rollback](#cut-over-and-rollback) above); rolling back is the route again.
+
+**Leaving again:** if nixlab turns out not to be for you after all, `nixlab eject` writes your lab out as a NixOS flake without nixlab: the same machines, your data where it is, your secrets still encrypted ([Leaving nixlab](./eject.md)). Charts you haven't moved yet never left the old cluster.
 
 ## What isn't automatic yet
 

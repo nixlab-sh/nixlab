@@ -139,6 +139,7 @@ let
     "gitops-enable" = "no-gitops";
     "cloudflare-enable" = "no-cloudflare";
     "nas-enable" = "nas";
+    "kubernetes-external-enable" = "external-cluster";
   };
   reusedValue = {
     "profile" = "single";
@@ -149,6 +150,7 @@ let
     "gitops-enable" = false;
     "cloudflare-enable" = false;
     "nas-enable" = true;
+    "kubernetes-external-enable" = true;
   };
 
   # A value that's refused on its own: it needs another setting too
@@ -192,6 +194,15 @@ let
     "storage-longhorn-ui-exposure".value = "lan";
     "monitoring-prometheus-ui-exposure".value = "lan";
     "monitoring-alertmanager-ui-exposure".value = "lan";
+    # The wipe at boot needs nixlab's disk layout (modules/os/options.nix):
+    # a machine nixlab didn't install has both off.
+    "os-ownsDisks" = {
+      value = false;
+      override.os = {
+        ownsDisks = false;
+        wipesOnBoot = false;
+      };
+    };
     "metallb-enable" = {
       value = false;
       override = {

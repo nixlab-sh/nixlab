@@ -25,7 +25,7 @@
       # denied"), for NetworkPolicyDrops and nixlab status. The light flavor's
       # Prometheus scrapes them by the pods' prometheus.io annotations (its
       # kubernetes-pods job); the full flavor's through a Service, by a
-      # ServiceMonitor (platform/core/monitoring.nix).
+      # ServiceMonitor (core/monitoring/app.nix).
       metrics = vars.monitoring.enable;
       namespace = "kube-system";
       # Cilium's own CRDs: the operator creates them once it runs.

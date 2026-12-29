@@ -178,6 +178,7 @@
       "__functor": "<function>"
     }
   },
+  "external": null,
   "features": {
     "signalProxy": true,
     "sso": false,

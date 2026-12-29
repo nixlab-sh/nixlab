@@ -1,5 +1,5 @@
 # nixlab add-node <name> <target> [--master] [--disk /dev/...] [--address IP]
-#   [--yes] [--dry-run] [--no-commit]: add a machine to the lab in one go:
+#   [--yes] [--wipe] [--dry-run] [--no-commit]: add a machine to the lab in one go:
 # its entry in vars.nix, then the install (nixlab install: hardware config,
 # disk, the node's configuration, its age key), then both committed and
 # pushed (--no-commit: not). It joins the cluster when it boots. <target>:
@@ -17,6 +17,7 @@
 
 mkTool {
   name = "add-node";
+  machines = true;
   runtimeInputs = with pkgs; [
     coreutils
     gnugrep
@@ -25,17 +26,20 @@ mkTool {
     nix
   ];
   text = ''
-    usage() { echo "usage: nixlab add-node <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--dry-run] [--no-commit]" >&2; exit 2; }
+    usage() { echo "usage: nixlab add-node <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--wipe] [--dry-run] [--no-commit]" >&2; exit 2; }
     name=''${1:-}; target=''${2:-}
     [[ -n "$name" && -n "$target" ]] || usage
     shift 2
-    master=false disk=/dev/sda address="" yes="" dry=0 no_commit=0
+    master=false disk=/dev/sda address="" yes="" wipe="" dry=0 no_commit=0
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --master) master=true ;;
         --disk) disk=''${2:?--disk needs a device}; shift ;;
         --address) address=''${2:?--address needs an IP}; shift ;;
         --yes) yes=--yes ;;
+        # (To install: a disk with data on it, on a machine that isn't a
+        # nixlab node, is erased only then.)
+        --wipe) wipe=--wipe ;;
         --dry-run) dry=1 ;;
         --no-commit) no_commit=1 ;;
         *) usage ;;
@@ -60,7 +64,7 @@ mkTool {
     entry=$(printf '    %s = { hostname = "%s"; master = %s; disk = "%s"; tags = [ "homelab" "%s" ]; address = "%s"; };' "$name" "$name" "$master" "$disk" "$role" "$address")
     if [[ $dry == 1 ]]; then
       echo "Would add to $file:"; echo "$entry"
-      echo "then run: nixlab install $name $target $yes"
+      echo "then run: nixlab install $name $target $yes $wipe"
       exit 0
     fi
     grep -qE '^  nodes = \{' "$file" || { echo "Can't find '  nodes = {' in $file: add the node by hand (docs/adding-nodes.md)." >&2; exit 1; }
@@ -74,8 +78,8 @@ mkTool {
     # A fresh evaluation, which knows the new node; it leaves the commit to
     # this. (NIXLAB_INSTALL: the tests' stand-in.)
     rc=0
-    if [[ -n "''${NIXLAB_INSTALL:-}" ]]; then "$NIXLAB_INSTALL" "$name" "$target" $yes --no-commit || rc=$?
-    else nix run .#install -- "$name" "$target" $yes --no-commit || rc=$?; fi
+    if [[ -n "''${NIXLAB_INSTALL:-}" ]]; then "$NIXLAB_INSTALL" "$name" "$target" $yes $wipe --no-commit || rc=$?
+    else nix run .#install -- "$name" "$target" $yes $wipe --no-commit || rc=$?; fi
     # Its entry and hardware config, together (without the hardware config
     # the repo doesn't build: then nothing, and the install commits both
     # once it works).
