@@ -17,7 +17,9 @@
 
 let
   apps = config.nixlab.nativeApps;
-  nodeOf = nixlab.nodes.byHostname userVars;
+  # A node, or a host (vars.nix hosts: native apps only, modules/hosts).
+  nodeOf = nixlab.nodes.machineByHostname userVars;
+  hostRefusals = import ../hosts/refusals.nix { inherit lib; };
   kube = userVars.kubernetes.enable;
   # Without Kubernetes, the gateway (Caddy) on its node: gateway.node, else
   # the first master. (Set, its address is vars/derived.nix's check.)
@@ -38,7 +40,9 @@ let
         if n == null then
           [
             "nixlab.app ${name}: node \"${a.node}\" isn't one of your nodes: use one of ${
-              lib.concatMapStringsSep ", " (n: n.hostname) (lib.attrValues userVars.nodes)
+              lib.concatMapStringsSep ", " (n: n.hostname) (
+                lib.attrValues userVars.nodes ++ nixlab.nodes.hosts userVars
+              )
             }"
           ]
         else
@@ -59,6 +63,11 @@ let
               "nixlab.app ${name}: stateOn = \"nas\": the NAS node (nas.node) needs a fixed address (nodes.<name>.address)"
         )
       ) apps
+    )
+    # An app on a host (vars.nix hosts): what it asks for that a host doesn't
+    # have.
+    ++ hostRefusals.errorsOf (
+      lib.filter (a: nixlab.nodes.hostByHostname userVars a.node != null) (lib.attrValues apps)
     )
     # Without Kubernetes, an app on another node takes its port from the
     # gateway's address only (modules/nixos/native/apps).

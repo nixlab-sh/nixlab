@@ -128,7 +128,13 @@ let
       allLayersOff
       ;
   };
-  inherit (native) nativeSingle nativeAppVm nativeNextcloudLab;
+  inherit (native)
+    nativeSingle
+    hostApp
+    hostLab
+    nativeAppVm
+    nativeNextcloudLab
+    ;
 
   # Configuration variants: each must render and its master must evaluate.
   variants =
@@ -208,6 +214,8 @@ in
     soloMaster
     singleNode
     nativeSingle
+    hostApp
+    hostLab
     nativeApp
     whoamiNative
     renamedNodes
