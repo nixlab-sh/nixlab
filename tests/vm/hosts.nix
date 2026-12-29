@@ -113,7 +113,10 @@ in
         vm.succeed("${curl} http://127.0.0.1:8081/ | grep -q Hostname")
 
     with subtest("its per-app backup reaches the S3 target"):
-        vm.succeed("systemctl start nixlab-backup-greeter.service")
+        rc, _ = vm.execute("systemctl start nixlab-backup-greeter.service")
+        if rc != 0:
+            print(vm.execute("journalctl -u nixlab-backup-greeter.service --no-pager | tail -60")[1])
+            raise Exception("the backup failed (its journal above)")
         vm.succeed("find /srv/s3/homelab-backup -name config | grep -q .")
         vm.wait_for_unit("greeter.service")
 
