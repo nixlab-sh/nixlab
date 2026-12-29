@@ -61,7 +61,9 @@ pkgs.writeShellApplication {
     top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
     cd "$top"
     [[ -f ${varsPath} ]] || exit 0
-    origin=$(git remote get-url origin 2>/dev/null || true)
+    # As configured (not get-url: that applies url.<base>.insteadOf).
+    url_of() { git config --get "remote.$1.url" || true; }
+    origin=$(url_of origin)
     say() { [[ $pre == 1 ]] || echo "$*"; }
     # offer "<question>": yes with --yes, asked on a terminal, else a
     # one-line notice (and no).
@@ -106,7 +108,8 @@ pkgs.writeShellApplication {
         say "origin: $origin (gitRepository: $upstream)."
         exit 0
       fi
-      target=$(git remote get-url previous 2>/dev/null || echo "$upstream")
+      target=$(url_of previous)
+      target=''${target:-$upstream}
       if [[ -z $target ]]; then
         echo "nixlab: gitServer is off, but there's no gitRepository to go back to: set it in ${varsPath}." >&2
         exit 0

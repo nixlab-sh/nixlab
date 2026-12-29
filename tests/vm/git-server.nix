@@ -269,12 +269,12 @@ mkVmTest {
         {
           on = "laptop";
           desc = "without a terminal it only says so";
-          succeed = "cd /root/lab && nixlab-remote --pre-step 2>&1 | grep -c 'nixlab remote --yes' >/dev/null && [ \"$(git remote get-url origin)\" = /srv/git/upstream.git ]";
+          succeed = "cd /root/lab && nixlab-remote --pre-step 2>&1 | grep -c 'nixlab remote --yes' >/dev/null && [ \"$(git config remote.origin.url)\" = /srv/git/upstream.git ]";
         }
         {
           on = "laptop";
           desc = "--yes: origin is Forgejo, the old one kept";
-          succeed = "cd /root/lab && nixlab-remote --yes && [ \"$(git remote get-url origin)\" = ${pushUrl} ] && [ \"$(git remote get-url previous)\" = /srv/git/upstream.git ]";
+          succeed = "cd /root/lab && nixlab-remote --yes && [ \"$(git config remote.origin.url)\" = ${pushUrl} ] && [ \"$(git config remote.previous.url)\" = /srv/git/upstream.git ]";
         }
         {
           on = "laptop";
@@ -350,7 +350,7 @@ mkVmTest {
         {
           on = "laptop";
           desc = "the pre-step pushes it to gitRepository first, then to Forgejo, and points origin back";
-          succeed = "cd /root/lab && ${lib.getExe remoteOff} --yes && [ \"$(git remote get-url origin)\" = /srv/git/upstream.git ] && [ \"$(git remote get-url lab)\" = ${pushUrl} ] && [ \"$(git rev-parse HEAD)\" = \"$(git ls-remote /srv/git/upstream.git refs/heads/main | cut -f1)\" ]";
+          succeed = "cd /root/lab && ${lib.getExe remoteOff} --yes && [ \"$(git config remote.origin.url)\" = /srv/git/upstream.git ] && [ \"$(git config remote.lab.url)\" = ${pushUrl} ] && [ \"$(git rev-parse HEAD)\" = \"$(git ls-remote /srv/git/upstream.git refs/heads/main | cut -f1)\" ]";
           timeout = 120;
         }
         {
