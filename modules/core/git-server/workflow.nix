@@ -6,10 +6,13 @@
 # writes it into the repository (and back, when it differs): nixlab's, not
 # yours to edit. Its secrets: NIXLAB_REPOSITORY, the repository's URL with
 # a token that may push to it (the check commits the render), set by
-# ./native.nix too.
+# ./native.nix too. With fixBranches (Renovate's branch prefix, or null),
+# a push to one of those branches runs it too: what follows from its pins
+# first, then the check, nothing published (./check.nix).
 {
   runnerLabel,
   mainBranch,
+  fixBranches ? null,
 }:
 
 {
@@ -22,7 +25,7 @@
     name: nixlab
     on:
       push:
-        branches: [${mainBranch}]
+        branches: [${mainBranch}${if fixBranches == null then "" else '', "${fixBranches}**"''}]
     jobs:
       check:
         runs-on: ${runnerLabel}
@@ -31,6 +34,7 @@
             env:
               NIXLAB_REPOSITORY: ''${{ secrets.NIXLAB_REPOSITORY }}
               NIXLAB_COMMIT: ''${{ github.sha }}
-            run: nixlab-lab-check "$NIXLAB_REPOSITORY" "$NIXLAB_COMMIT"
+              NIXLAB_BRANCH: ''${{ github.ref_name }}
+            run: nixlab-lab-check "$NIXLAB_REPOSITORY" "$NIXLAB_COMMIT" "$NIXLAB_BRANCH"
   '';
 }

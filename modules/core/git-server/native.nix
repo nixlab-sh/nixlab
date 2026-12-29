@@ -21,7 +21,18 @@
 #   kept in dir, persisted with Forgejo's database);
 # - the runner (forgejo-runner, host mode, its own instance and user): jobs run on the
 #   node itself with its Nix (./check.nix's nixlab-lab-check), one at a
-#   time, niced, at idle I/O priority, under gitServer.check.memoryMax.
+#   time, niced, at idle I/O priority, under gitServer.check.memoryMax;
+# - nixlab-git-users: an account for each of the lab's users (users.<name>,
+#   through their contract: lib/catalog/users.nix sync, ./default.nix
+#   userSteps), their first password the generated Secret
+#   nixlab-git-user-<name>; admins Forgejo's admins (who may push), a user
+#   no longer declared disabled, never deleted. And Renovate's account
+#   (gitServer.renovate), which may push to the repository;
+# - nixlab-git-sso (single sign-on, ./default.nix ssoOn): the login source
+#   through the lab's provider, an account linked by its name;
+# - nixlab-git-renovate (gitServer.renovate, on its timer): Renovate against
+#   it, as its own account, with a token made from its generated password
+#   for each run: niced, idle I/O, a memory limit and a timeout.
 #
 # A module of nixlab's top-level evaluation (modules/top-level.nix): its
 # NixOS module, nixlab.modules.nixos.gitServer.
@@ -37,10 +48,13 @@
 
     let
       inherit (config.nixlab.top) lab;
+      inherit (lab) secretsDir;
+      nixlab = lab.library;
       vars = lab.settings;
+      inherit (vars._nixlab) derived;
       cfg = vars.gitServer;
       server = import ./. { inherit lib; };
-      d = server.settingsOf lab.library vars;
+      d = server.settingsOf nixlab vars;
       hostname = config.networking.hostName;
       here = d.enable && d.host == hostname;
       package = pkgs.forgejo-lts;
@@ -83,7 +97,13 @@
           INTERNAL_TOKEN = "@INTERNAL_TOKEN@";
         };
         oauth2.JWT_SECRET = "@JWT_SECRET@";
-        service.DISABLE_REGISTRATION = true;
+        # No sign-ups: the lab's users' accounts are made for them (and,
+        # with single sign-on, linked by their name when they first sign
+        # in through it: its provider only knows the lab's users).
+        service = {
+          DISABLE_REGISTRATION = !ssoOn;
+          ALLOW_ONLY_EXTERNAL_REGISTRATION = ssoOn;
+        };
         session.COOKIE_SECURE = true;
         log = {
           MODE = "console";
@@ -93,6 +113,16 @@
         # gitRepository may be a git server in your LAN: its copy is made
         # by the admin only (nixlab-git-repository).
         migrations.ALLOW_LOCALNETWORKS = true;
+      }
+      // lib.optionalAttrs ssoOn {
+        # Single sign-on: an account (the lab's user's, already made by
+        # nixlab-git-users) linked by its name the first time they sign in.
+        oauth2_client = {
+          ENABLE_AUTO_REGISTRATION = true;
+          USERNAME = "nickname";
+          ACCOUNT_LINKING = "auto";
+          OPENID_CONNECT_SCOPES = "openid profile email";
+        };
       };
       iniTemplate = (pkgs.formats.iniWithGlobalSection { }).generate "app.ini" {
         inherit globalSection sections;
@@ -109,12 +139,19 @@
           email = "nixlab@${hostname}";
         };
         inherit (config.modules.gitServer) check;
+        inherit fixBranches;
       };
-      workflow = import ./workflow.nix { inherit (server) runnerLabel mainBranch; };
+      # Renovate's branches: checked like main, after what follows from
+      # their pins (nix run .#fix).
+      fixBranches = if cfg.renovate.enable then renovate.branchPrefix else null;
+      workflow = import ./workflow.nix {
+        inherit (server) runnerLabel mainBranch;
+        inherit fixBranches;
+      };
       # (nixpkgs' unit for the instance: its name escaped.)
       runner = "forgejo-runner-${utils.escapeSystemdPath server.runnerLabel}";
       api = "http://127.0.0.1:${toString d.port}/api/v1";
-      adminName = "nixlab";
+      inherit (server) adminName;
       passwordFile = "${dir}/admin-password";
       repoApi = "${api}/repos/${cfg.owner}/${cfg.name}";
       workflowFile = pkgs.writeText "nixlab.yml" workflow.text;
@@ -126,6 +163,31 @@
       runnerUuid = "${dir}/runner-uuid";
       runnerToken = "${dir}/runner-token";
       runnerUser = "${user}-runner";
+
+      # Its generated Secrets on the node (./render.nix declares them):
+      # sops-nix's copies, root's, each read by its unit with
+      # LoadCredential under its secret's name.
+      people = nixlab.catalog.users;
+      catalogSecrets = nixlab.catalog.secrets;
+      secrets = server.secretsOf nixlab vars;
+      sopsName = secret: catalogSecrets.sopsName server.app secret people.secretKey;
+      credential = secret: "${secret}:${config.sops.secrets.${sopsName secret}.path}";
+      haveSecrets = secretsDir != null;
+      # The lab's people, as the users' contract runs their steps.
+      peopleHere = lib.mapAttrs (n: u: {
+        inherit (u) email displayName admin;
+        passwordFile = ''"$CREDENTIALS_DIRECTORY/${people.secretOf n}"'';
+      }) (vars.users or { });
+
+      # Single sign-on.
+      ssoOn = server.ssoOn nixlab derived;
+      ssoSops = "nixlab-${server.app}-sso-client-secret";
+
+      # Renovate.
+      inherit (server) renovate;
+      renovateOn = cfg.renovate.enable && haveSecrets;
+      renovateUser = renovate.unit;
+      renovateDir = "/var/lib/${renovate.unit}";
     in
     {
       options.modules.gitServer.check = lib.mkOption {
@@ -141,6 +203,10 @@
         internal = true;
         default = {
           inherit check workflow runner;
+          users = {
+            people = peopleHere;
+            inherit (server) userSteps;
+          };
           registration = [
             runnerUuid
             runnerToken
@@ -336,7 +402,195 @@
         };
         # The check builds with the node's Nix (its daemon lets only the
         # admin in otherwise: modules/nixos/base/nix.nix).
-        nix.settings.allowed-users = [ runnerUser ];
+        nix.settings.allowed-users = [ runnerUser ] ++ lib.optional renovateOn renovateUser;
+
+        # Its generated Secrets (./render.nix), from the same secrets/k8s/
+        # files the cluster gets.
+        sops.secrets = lib.mkIf haveSecrets (
+          lib.mapAttrs' (
+            secret: _:
+            lib.nameValuePair (sopsName secret) {
+              sopsFile = secretsDir + "/${server.app}/${catalogSecrets.secretName server.app secret}.yaml";
+              format = "yaml";
+              key = "stringData/${people.secretKey}";
+            }
+          ) secrets
+          // lib.optionalAttrs ssoOn {
+            ${ssoSops} = {
+              sopsFile = secretsDir + "/${server.app}/${derived.sso.secretName server.app}.yaml";
+              format = "yaml";
+              key = "stringData/client-secret";
+            };
+          }
+        );
+
+        # The lab's users' accounts (users.nix sync, with ./default.nix's
+        # userSteps), and Renovate's: at every deploy that changes them, and
+        # at boot.
+        systemd.services.nixlab-git-users = lib.mkIf haveSecrets {
+          description = "nixlab: the lab's users' accounts in its own Forgejo (gitServer)";
+          after = [ "nixlab-git-repository.service" ];
+          requires = [ "nixlab-git-repository.service" ];
+          wantedBy = [ "multi-user.target" ];
+          path = [
+            fj
+            pkgs.curl
+            pkgs.jq
+            pkgs.coreutils
+            pkgs.gnugrep
+          ];
+          environment = env;
+          unitConfig.StartLimitIntervalSec = 0;
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            User = user;
+            Group = user;
+            LoadCredential = map credential (lib.attrNames secrets);
+            Restart = "on-failure";
+            RestartSec = 30;
+          };
+          script = ''
+            set -euo pipefail
+            api=${api}
+            token=$(cat ${tokenFile})
+            call() { curl -sf -H "Authorization: token $token" -H "Content-Type: application/json" "$@"; }
+            nixlab_users_state=${server.usersState}
+            ${people.sync peopleHere server.userSteps}
+            ${lib.optionalString cfg.renovate.enable ''
+              # Renovate's account: made once, with its generated password;
+              # it may push to the repository (its branches, and merging
+              # what may merge by itself).
+              name=${renovate.account}
+              if ! call "$api/users/$name" >/dev/null; then
+                nixlab-git-forgejo admin user create --username "$name" --email "$name@${d.webHost}" \
+                  --password "$(cat "$CREDENTIALS_DIRECTORY/${renovate.secret}")" --must-change-password=false
+              fi
+              jq -n '{permission: "write"}' | call -X PUT -d @- "${repoApi}/collaborators/$name" >/dev/null
+            ''}
+          '';
+        };
+
+        # Single sign-on: the login source through the lab's provider, added
+        # or updated at every start (Forgejo has no setting for it), as the
+        # catalog's Forgejo does. Until the provider answers, it fails and
+        # tries again.
+        systemd.services.nixlab-git-sso = lib.mkIf (ssoOn && haveSecrets) {
+          description = "nixlab: single sign-on for its own Forgejo (gitServer)";
+          after = [ "nixlab-git.service" ];
+          requires = [ "nixlab-git.service" ];
+          wantedBy = [ "multi-user.target" ];
+          path = [
+            fj
+            pkgs.gawk
+            pkgs.coreutils
+          ];
+          environment = env;
+          unitConfig.StartLimitIntervalSec = 0;
+          serviceConfig = {
+            Type = "oneshot";
+            RemainAfterExit = true;
+            User = user;
+            Group = user;
+            LoadCredential = "client-secret:${config.sops.secrets.${ssoSops}.path}";
+            Restart = "on-failure";
+            RestartSec = 30;
+          };
+          script = ''
+            set -euo pipefail
+            set -- --name ${server.ssoSource} --provider openidConnect --key ${server.app} \
+              --secret "$(cat "$CREDENTIALS_DIRECTORY/client-secret")" \
+              --auto-discover-url ${lib.escapeShellArg "${derived.sso.issuer server.app}/.well-known/openid-configuration"} \
+              --scopes openid --scopes profile --scopes email
+            id=$(nixlab-git-forgejo admin auth list | awk '$2 == "${server.ssoSource}" { print $1 }')
+            if [ -n "$id" ]; then
+              nixlab-git-forgejo admin auth update-oauth --id "$id" "$@"
+            else
+              nixlab-git-forgejo admin auth add-oauth "$@"
+            fi
+          '';
+        };
+
+        # Renovate (gitServer.renovate): against this Forgejo, as its own
+        # account, on its timer, with the lab's renovate.json5 (nixlab's
+        # preset: what merges by itself once its check passes, and what
+        # waits for you). It merges those itself, at a later run, once
+        # Forgejo Actions reports the check passed (platformAutomerge off:
+        # it reads the commit's status, no branch protection needed). Its
+        # token is made from its generated password for each run (Forgejo
+        # makes tokens itself), the last one dropped. Tools from the node
+        # (Nix for flake.lock).
+        users.users.${renovateUser} = lib.mkIf renovateOn {
+          isSystemUser = true;
+          group = renovateUser;
+          home = renovateDir;
+        };
+        users.groups.${renovateUser} = lib.mkIf renovateOn { };
+        systemd.services.${renovate.unit} = lib.mkIf renovateOn {
+          description = "nixlab: Renovate against the lab's own Forgejo (gitServer.renovate)";
+          after = [
+            "nixlab-git-users.service"
+            "network-online.target"
+          ];
+          wants = [ "network-online.target" ];
+          requires = [ "nixlab-git.service" ];
+          path = [
+            pkgs.renovate
+            pkgs.git
+            config.nix.package
+            pkgs.curl
+            pkgs.jq
+            pkgs.coreutils
+          ];
+          environment = {
+            HOME = renovateDir;
+            RENOVATE_PLATFORM = "forgejo";
+            RENOVATE_ENDPOINT = "${api}/";
+            # Git through the same address (not ROOT_URL's, the gateway's).
+            RENOVATE_GIT_URL = "endpoint";
+            RENOVATE_REPOSITORIES = "${cfg.owner}/${cfg.name}";
+            RENOVATE_GIT_AUTHOR = "Renovate <${renovate.account}@${d.webHost}>";
+            RENOVATE_ONBOARDING = "false";
+            RENOVATE_REQUIRE_CONFIG = "required";
+            RENOVATE_PLATFORM_AUTOMERGE = "false";
+            RENOVATE_BRANCH_PREFIX = renovate.branchPrefix;
+            RENOVATE_BINARY_SOURCE = "global";
+            RENOVATE_BASE_DIR = renovateDir;
+            LOG_LEVEL = "info";
+          };
+          serviceConfig = {
+            Type = "oneshot";
+            User = renovateUser;
+            Group = renovateUser;
+            StateDirectory = renovate.unit;
+            LoadCredential = credential renovate.secret;
+            Nice = 19;
+            IOSchedulingClass = "idle";
+            MemoryMax = cfg.renovate.memoryMax;
+            TimeoutStartSec = "${toString cfg.renovate.timeoutMinutes}min";
+          };
+          script = ''
+            set -euo pipefail
+            account=${renovate.account}
+            # Its password from a file, never on a command line.
+            auth() { printf 'user = "%s:%s"\n' "$account" "$(cat "$CREDENTIALS_DIRECTORY/${renovate.secret}")"; }
+            as() { curl -sf -K <(auth) -H "Content-Type: application/json" "$@"; }
+            name="renovate-$(date +%s)"
+            token=$(jq -n --arg n "$name" '{name: $n, scopes: $ARGS.positional}' --args ${lib.escapeShellArgs renovate.scopes} \
+              | as -d @- "${api}/users/$account/tokens" | jq -r .sha1)
+            as "${api}/users/$account/tokens" | jq -r '.[].name' | while read -r old; do
+              [ "$old" = "$name" ] || as -X DELETE "${api}/users/$account/tokens/$old" >/dev/null
+            done
+            RENOVATE_TOKEN=$token exec renovate
+          '';
+        };
+        systemd.timers.${renovate.unit} = lib.mkIf renovateOn {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnCalendar = cfg.renovate.schedule;
+            Persistent = true;
+          };
+        };
 
         # lib.mkOrder config.nixlab.order.native: explicit merge order
         # (lib/helpers/order.nix) for extraInputRules, written from several
