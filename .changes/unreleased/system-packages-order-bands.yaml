@@ -1,0 +1,10 @@
+kind: Under the hood
+body: |-
+  **`environment.systemPackages` has explicit merge-order bands** too
+  (`lib/helpers/order.nix` `packages.*`), like `systemd.tmpfiles.rules`:
+  nixlab's writers under `modules/nixos/{base,cluster}` (k3s, the
+  bootstrap's tools, the backups' maintenance, Longhorn's gated sync, the
+  leftovers' tidying, every node's tools) each declare where their
+  packages go, so moving a module can't change a node's system path.
+  Nothing you write or deploy changes:
+    - the bands give today's order exactly.
