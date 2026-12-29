@@ -93,16 +93,13 @@ in
     (is
       (
         expectedIn platformCoreDir == [
-          "app-backups.nix"
-          "backups.nix"
           "edge.nix"
-          "longhorn.nix"
           "metallb.nix"
           "secrets.nix"
           "web-uis.nix"
         ]
       )
-      "modules/k8s/platform/core/: its 7 files on disk (a file added here is also expected below; single sign-on's standalone providers, the gateway's dispatcher and monitoring's charts moved to the top-level evaluation, tests/unit/sso.nix, tests/unit/core-gateway.nix and tests/unit/core-monitoring.nix)"
+      "modules/k8s/platform/core/: its 4 files on disk (a file added here is also expected below; single sign-on's standalone providers, the gateway's dispatcher, monitoring's charts, the backups' and Longhorn's modules moved to the top-level evaluation, tests/unit/sso.nix, tests/unit/core-gateway.nix, tests/unit/core-monitoring.nix, tests/unit/backups.nix and tests/unit/longhorn-update.nix)"
     )
     (is (
       expectedIn appsDir == [

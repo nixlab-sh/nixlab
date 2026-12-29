@@ -20,7 +20,7 @@
 {
   services = {
     longhorn = {
-      file = "modules/k8s/platform/core/longhorn.nix";
+      file = "modules/core/storage/longhorn.nix";
       apps = [
         "longhorn"
         "longhorn-monitoring"
@@ -87,7 +87,7 @@
       icon = "haproxy";
     };
     backups = {
-      file = "modules/k8s/platform/core/backups.nix";
+      file = "modules/core/backups/volumes.nix";
       apps = [ "backups" ];
       on = "backups-s3";
       off = "default";
@@ -99,14 +99,14 @@
       icon = "rclone";
     };
     app-backups = {
-      file = "modules/k8s/platform/core/app-backups.nix";
+      file = "modules/core/backups/apps.nix";
       apps = [
         "snapshot-controller"
         "volsync"
       ];
       on = "app-backups";
       off = "default";
-      # modules/k8s/platform/core/app-backups.nix: `on = a.enable &&
+      # modules/core/backups/apps.nix: `on = a.enable &&
       # vars.kube;` with `a = vars.backups.apps`.
       switch = "backups.apps.enable";
       # volsync in volsync-system, snapshot-controller in its own.

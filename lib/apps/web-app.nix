@@ -379,7 +379,7 @@ assert lib.assertMsg (!(auth && level == "vpn"))
       calls
       ;
   };
-  # Its volumes, for per-app backups (core/app-backups.nix), keyed by
+  # Its volumes, for per-app backups (modules/core/backups/apps.nix), keyed by
   # "<namespace>/<claim>" (nixlab.backupVolumes).
   nixlab.backupVolumes = lib.listToAttrs (
     map (

@@ -4,6 +4,361 @@ Every nixlab release, newest first. Each one ends with **Upgrading**: what to do
 
 Releases before 0.31.1 were numbered 1.x; they were renumbered to 0.x on the same commits.
 
+## v0.43.0: Your people, your old box, your own cluster: users, external routes, eject
+
+*Released 2026-12-29.*
+
+### Upgrading
+- **The separate user lists are folded into `users.<name>`** (`nixlab
+doctor` names each and spells out the `users` block to paste, from
+what your vars.nix has; put in each person's real email and name):
+  - `wireguardUsers.<device>`: now `users.<name>.vpn.<device>`, the same
+  settings (address, group, keys) under the person it belongs to; the
+  device keeps its name, so its keys and config stay valid.
+  - `wireguardUsers.<device>.ssoUser`: gone; a device signs in as its
+  user (`users.<name>`), so a person's devices are one identity.
+  - `nas.users`: gone; the NAS's accounts are the users its shares name
+  (`nas.shares.<share>.users`, each one of `users`), their passwords
+  still `nas_password_<name>`.
+  - The login in front of the web UIs lets in the lab's admins
+  (`users.<name>.admin = true`), no longer every device in the VPN's
+  admin group; single sign-on's email claim is the user's own email
+  (`users.<name>.email`), no longer `<name>@auth.<domain>`: an app that
+  made accounts from the old address (Forgejo, Vaultwarden) may make a
+  new one at the next sign-in, unless you change its email there first.
+  - `nixlab add-wg-user <device> [--user <name>]` adds a device of a
+  declared user (the user named like the device by default).
+- **Monitoring's alert email now goes through the lab-wide mail**
+(`nixlab doctor --fix` lists it, but moves nothing for you: by hand,
+since `smarthost` splits into two settings and `mail` may already be
+set for your apps):
+  - `monitoring.alerts.email.from`, `.smarthost` and `.username` are
+  gone: set the lab-wide `mail` instead (`host`, `port`, `from`,
+  `user`), the same account every other app's mail goes through.
+  `monitoring.alerts.email.to` (who gets alerted) stays.
+  - Its secret is `mail_password` now, not `monitoring_smtp_password`:
+  `nixlab secrets set mail_password` (skip it if `mail.user` is
+  already set for another app: it's the same secret).
+- **Per-app settings moved to the settings for every app** (nothing else
+to do if you didn't set them; `nixlab doctor --fix` renames
+`timezone`):
+  - `timezone` is now `timeZone` (the nodes' time zone, and the apps').
+  - Vaultwarden's `SIGNUPS_ALLOWED` in `apps.vaultwarden.native` or
+  `apps.vaultwarden.kubernetes.env`: `apps.vaultwarden.signups = "open"`
+  (or `"invite"`, its new mode; `"closed"` also turns its invitations
+  off now, `INVITATIONS_ALLOWED = false`).
+  - Vaultwarden's `SMTP_HOST`, `SMTP_FROM`, ... in its overrides:
+  `mail = { host; from; user; }` for the lab, or `apps.vaultwarden.mail`.
+  - Forgejo's `service.DISABLE_REGISTRATION` /
+  `ALLOW_ONLY_EXTERNAL_REGISTRATION` in its overrides:
+  `apps.forgejo.signups = "open"`; its mailer: `mail`.
+  - The first admin accounts (Audiobookshelf's `root`, Forgejo's and
+  Immich's `nixlab`, Jellyfin's, Nextcloud's and Uptime Kuma's
+  `admin`) keep their names by default; `firstAdmin.name` (or
+  `apps.<name>.firstAdmin.name`) names them, for apps not set up yet:
+  one that made its account already keeps it (Forgejo makes a second
+  admin under the new name, which owns the mirrors it makes from then
+  on).
+
+### New
+- **Settings for every app, set once for the lab**: `mail` (one SMTP
+account: `host`, `port`, `from`, `user`, its password a secret,
+`nixlab secrets set mail_password`), `signups` (`"closed"` by default,
+`"open"`, or `"invite"` where an app has invitations), `timeZone` (the
+nodes' and the apps') and `firstAdmin` (the account an app makes at its
+first start: its name, its password generated). Each catalog app maps
+them to its own options on both runtimes, natively and on Kubernetes,
+and `apps.<name>.mail` / `.signups` / `.timeZone` / `.firstAdmin` set
+one app's own. The App Catalog's new Lab-wide column says which ones
+each app takes; a lab-wide setting an app you run doesn't take is a
+warning at build time naming it, never silently ignored. See
+"Settings for every app" in the configuration guide.
+- **nixlab apps on Ubuntu, Debian and other Linux:** `hosts.<name> = {
+hostname; address; }` in `vars.nix` is a Linux machine nixlab doesn't own;
+an app with `runtime = "native"` and `node` set to its hostname runs
+there through [system-manager](https://github.com/numtide/system-manager),
+beside what's already there, behind the lab's gateway. `nixlab
+deploy-host <name>` installs Nix there (asked first), builds the host's
+system from `main` and activates it. See
+[Running nixlab apps on Ubuntu, Debian and other Linux](docs/other-linux-hosts.md).
+Also:
+  - an app's NixOS form is lifted onto the host: the units, users,
+    groups, tmpfiles rules, `/etc` files and packages it adds over a bare
+    NixOS; nothing of the machine's own (disks, boot, kernel, users, SSH,
+    firewall, Nix settings) is touched;
+  - refused on a host, naming the setting: Kubernetes, core services,
+    container (Podman) apps, Secrets, data on the NAS, NixOS-only parts
+    (activation scripts, setuid wrappers); per-app backups don't cover
+    hosts yet (warned about);
+  - VM-tested on Ubuntu 24.04 itself (`vm-hosts`, through numtide's
+    nix-vm-test); Debian and `deploy-host`'s SSH steps aren't tested in
+    CI.
+- **Put nixlab in front of what you already run:** `routes.<name> = {
+address; port; }` in `vars.nix` makes nixlab's gateway serve a service
+outside the lab (the old Docker box, an LXC, a NAS's web UI) at
+`https://<name>.<domain>`, with the lab's certificate, a DNS record, the
+same exposure levels as apps (`exposure`, `vpnGroups`) and the login
+(`auth = true`), on Kubernetes or natively. See
+[Keep your Docker box, put nixlab in front of it](docs/coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it).
+Also:
+  - natively Caddy proxies to it; on Kubernetes a Service without a
+    selector and an EndpointSlice at its address, routed like an app's;
+  - `scheme = "https"` for a service that only speaks HTTPS, without
+    Kubernetes only for now (refused on Kubernetes' gateways), its
+    certificate checked (`tlsServerName`), or not with
+    `insecureSkipVerify = true`;
+  - a route and an app of the same name are refused: moving an app over
+    is deleting its route in the same change that enables the app.
+  - VM-tested on both runtimes (`vm-routes`, `vm-routes-native`): a plain
+    HTTP server on a machine outside the lab, reached through the
+    gateway over HTTPS, a lan route refused from outside the LAN.
+- **Kanidm, a third single sign-on provider (`sso.provider = "kanidm"`)**:
+the same VPN users as Authelia's, each with a generated password, and a
+passkey (WebAuthn) or TOTP of their own as a credential, not only a
+second factor. It runs natively too, behind a certificate of its own
+(Kanidm refuses plain HTTP, unlike Dex's and Authelia's backends). It
+has no forward-auth endpoint of its own, so `apps.<name>.auth` keeps the
+generic oauth2-proxy, like Dex's. Kanidm never accepts an admin-supplied
+secret (no password or client secret of nixlab's own choosing, by its
+own design): every OIDC client is public (PKCE). See
+[Single Sign-On](docs/sso.md). Also:
+  - **MFA is required by default** for a Kanidm login (a passkey or
+    TOTP, on top of the password): `sso.requireMfa = false` relaxes it
+    to a password alone, for a test lab's own fixtures; a real lab
+    leaves it on.
+  - **Catalog apps' own single sign-on** now works with Kanidm too,
+    wherever it can run (Kubernetes, or natively alongside it), the
+    same as Authelia's.
+- **`nixlab eject <dir>`: leave nixlab without leaving your machines.** It
+writes your lab out as a NixOS flake with no nixlab input: one
+`nixosConfigurations.<node>` per node, built from a copy of the nixlab
+source your lab runs (`platform/`), every input at your `flake.lock`'s
+revisions, your files as they are, and a README on deploying with
+`nixos-rebuild`, where each app's data and restic backups are, opening
+the secrets with plain `sops`, and what stops working. See
+[Leaving nixlab](docs/eject.md). Also:
+  - it never decrypts anything, and refuses a secrets file that isn't
+    SOPS-encrypted or a key committed in plain text;
+  - with Kubernetes, the rendered manifests come along as plain YAML;
+  - `--dry-run` says what it would write; a directory that isn't empty
+    is refused;
+  - checked: the ejected machines evaluate, from the copied source alone,
+    to the same systems the lab builds.
+- **People, declared once**: `users.<name> = { email; displayName;
+groups; admin; }` in vars.nix is the lab's one list of people. Single
+sign-on's provider makes their accounts (Authelia: its users file;
+Kanidm: a person each, through its API; each provider says how as data,
+and Dex, which makes no accounts, is a warning naming a user without a
+VPN device), an app without single sign-on makes an account for each
+where its catalog entry maps it (Jellyfin first; `apps.<name>.users`
+picks some), their VPN devices are theirs (`users.<name>.vpn`), and the
+NAS's shares name them. No password is ever in Nix (each one generated
+into your secrets); removing a user disables their accounts, never
+deletes them (their data stays); nixlab never touches what they do in
+an app. See the new People page.
+- **`--json` on the read-only CLI commands**, for a coding agent (the
+`nixlab` skill, a lab's `AGENTS.md`, a later MCP server) to read state
+without scraping text: one object per command on stdout (nothing else;
+progress and warnings move to stderr), with a top-level `version: 1`.
+  - `nixlab status --json`: `nodes`, `apps`, `core`, `health` and
+    `handovers`; with `--offline`, the routes array, as before
+    (`nixlab routes --json`).
+  - `nixlab doctor --json`: `problems`, `fixable`, and `findings` (each
+    with an `id`, a `severity`, a `message`, a `fix` hint, and
+    `fixableBy`: the `--fix` fix that would clear it, or `null`).
+  - `nixlab secrets list --json`: `values` and `nodeValues` (name,
+    source, state, and the Secrets or nodes that carry it - never a
+    value), `unmanaged`, and `nodesError`.
+  - `nixlab update list --json`: the same units as `nixlab update list`,
+    under a `version` and `updates`.
+- **Keep the demo as your real lab:** `sh nixlab.sh try --keep <folder>`
+(or the tour's last step, or `nixlab keep <folder>` in the demo lab)
+turns the demo lab into your own lab in a new folder, without starting
+over. See [Keeping it](docs/try.md#keeping-it).
+  - It starts from nixlab's template and keeps the apps you left enabled
+    in the demo, as you left them; none of the demo's files, keys,
+    secrets or history come along.
+  - It asks the rest with `nixlab start`'s own questions (now shared by
+    both), then makes fresh keys and secrets with `nixlab init`: your
+    own age key, never the demo's published one, and a paper backup
+    offered (`nixlab secrets backup-key`).
+  - Its repo: GitHub (`owner/name`, created with `gh`) or any git URL
+    (Forgejo, Gitea, your own server), pushed only once you say so.
+    `nixlab start` now takes any git URL too, and asks before pushing to
+    a GitHub repo that already exists.
+  - It ends with how to install your machine (`nixlab add-node`), leaves
+    the demo and its VM alone (or stops the VM, if you say so), and
+    refuses outside a demo lab or into a folder that isn't empty.
+    `--dry-run` shows every step.
+- **`nixlab mcp`: an MCP server for your coding agent.** A Model Context
+Protocol server on stdin/stdout, run from your lab's repo (Claude Code:
+`claude mcp add nixlab -- nixlab mcp`), so an agent reads the lab's
+state through structured tools instead of scraping the CLI.
+  - Read-only tools over the commands' `--json`: `status`, `apps`
+    (`status --offline`), `doctor`, `secrets_list` (names and state,
+    never a value), `update_list`; plus `logs` (an app's or a node's)
+    and `docs` (nixlab's docs for the version your lab runs, offline).
+  - Nothing it does changes your lab; arguments that reach a command
+    line must be plain names, never options.
+  - Every result goes through `nixlab doctor --report`'s redaction and
+    leak guard, and is refused whole if anything in it still looks like
+    a secret.
+- **nixlab's apps on your own Kubernetes cluster:** with
+`kubernetes.external.enable = true` (and no `nodes`), nixlab renders only
+its app layer - the catalog's apps and your `apps/`, the same render CI
+pushes - for your own Argo CD or Flux (`kubernetes.external.gitops`) to
+sync from the rendered branch, and installs nothing else: no k3s, no
+machines, none of its core. See
+[Running nixlab's Apps on Your Own Cluster](docs/running-apps-on-your-cluster.md).
+Also:
+  - each app's HTTPRoute attaches to your Gateway API gateway for its
+    exposure level (`kubernetes.external.gateways.lan`/`.public`: name,
+    namespace, listener, where its pods run for the apps'
+    NetworkPolicies);
+  - every volume on your storage class (`kubernetes.external.storageClass`),
+    your labels on every app's namespace (`namespaceLabels`), SOPS
+    Secrets once your controller decrypts them (`sops = true`);
+  - what works on any cluster and what needs nixlab's own (single sign-on,
+    DNS, the VPN, certificates, its gateway and login, monitoring,
+    backups, machines) is data: whatever needs the latter is refused with
+    the setting and the fix, and `nixlab install`, `add-node`, `grow` and
+    the other machine commands refuse;
+  - VM-tested (`vm-external-cluster`): one app's render applied with
+    kubectl to a plain k3s with a Gateway API gateway runs, binds its
+    volume and answers through that gateway.
+- **Shrink a cluster back to one machine, without reinstalling it:**
+`nixlab shrink <first master>` (with `--dry-run` for the plan), the
+other way of `nixlab grow`. Every app comes back to that machine with
+its data, then Kubernetes goes off and the other machines leave.
+VM-tested (`vm-shrink`): an app's data written on Kubernetes across two
+machines, then one machine without Kubernetes running it with the same
+data. Also:
+  - step 1 sets the new `kubernetes.runsApps = false`: the whole lab
+    follows it, every app without a runtime of its own moving to the
+    first master natively, its data handed over through its per-app
+    backups (Longhorn's volumes come back through the handover, not
+    moved);
+  - step 2 checks over SSH that every handover is done, then turns
+    Kubernetes off, removes the other machines (`nixlab remove-node`)
+    and sets `profile = "single"`, each committed and pushed;
+  - it refuses, changing nothing, an app that can't run without
+    Kubernetes or would leave its data behind (no per-app backups to
+    S3), naming it, and a machine that can't stand alone.
+- **nixlab inside a NixOS machine you already have, without repartitioning
+or wiping it:** the two layers that own a machine's OS are switches now,
+`os.ownsDisks` (the disk layout and its boot loader) and `os.wipesOnBoot`
+(the clean root at every boot), each also per node
+(`nodes.<name>.ownsDisks`, `.wipesOnBoot`). Both off, a lab's
+`nixosModules.<name>` goes into your own flake's `nixosSystem` next to
+your `configuration.nix` ([Coming From Your Own Flake](docs/coming-from-nixos.md#use-nixlab-inside-your-existing-flake-or-machine)).
+Also:
+  - with `wipesOnBoot` off, every path nixlab keeps stays a plain path
+    where it is (an app's data at the same path either way), nothing is
+    bind-mounted over the machine's own, and sshd keeps its host keys;
+  - `nixosModules.<name>` warns while that node's layers are still on;
+    `vars.nix` refuses `wipesOnBoot` or `encrypt` without `ownsDisks`,
+    and `ownsDisks` without a `disk` (now optional);
+  - `nixlab install` refuses a node with `ownsDisks` off, and, before it
+    erases anything, looks at the disk over SSH: partitions or
+    filesystems on a machine that isn't a nixlab node (no
+    `/etc/nixlab/installed`, which every node it installed now has) are
+    shown (sizes, labels, mount points) and erased only once you type
+    the node's name at a terminal, refused without one, unless you pass
+    `--wipe` yourself (`start`, `add-node`, `replace-node` and `grow`
+    never pass it for you; `reinstall` asks the same when the node has
+    no marker);
+  - disko and impermanence are modules of nixlab's top-level evaluation
+    now (`modules/os/`).
+
+### Docs
+- **Every "Moving to nixlab" guide gains an "Adopt step by step" part,** in
+the guide's existing shape, modeled on
+[Coming From Docker Compose](docs/coming-from-docker-compose.md#adopt-step-by-step)
+(`#619`/`#623`/`#624`): try it first (`sh nixlab.sh try`, then
+`nixlab keep`), keep running what you have with a route
+(`routes.<name>`) in front of it, move one app at a time (the catalog,
+`composeApp` or your own app, plus `nixlab import data`) and delete its
+route, and leave again with `nixlab eject`. Also:
+  - Unraid, TrueNAS SCALE, Synology and CasaOS/Umbrel/YunoHost/Runtipi
+    each gain the same part for their own box;
+  - Proxmox's existing "run nixlab as a VM beside your LXCs" section
+    moves under it, next to a route for each LXC/VM left behind;
+  - Kubernetes gains a route for a release still answering on the old
+    cluster, and a line that running nixlab's app layer directly on an
+    existing cluster (no new nodes) is planned, not built yet;
+  - Coming From Your Own Flake says plainly that nixlab still partitions
+    a node's disk at install today, so bringing nixlab into an existing
+    flake/machine without a wipe is planned (the roadmap), not the
+    incremental path yet - the route-and-move-one-app-at-a-time path
+    works there too, on separate hardware or a VM;
+  - Moving to nixlab's overview points at every guide's new part.
+
+### Under the hood
+- **`environment.systemPackages` has explicit merge-order bands** too
+(`lib/helpers/order.nix` `packages.*`), like `systemd.tmpfiles.rules`:
+nixlab's writers under `modules/nixos/{base,cluster}` (k3s, the
+bootstrap's tools, the backups' maintenance, Longhorn's gated sync, the
+leftovers' tidying, every node's tools) each declare where their
+packages go, so moving a module can't change a node's system path.
+Nothing you write or deploy changes:
+  - the bands give today's order exactly.
+- **`systemd.tmpfiles.rules` has explicit merge-order bands**, like the
+firewall's extra rules and k3s' `preStart` already do
+(`lib/helpers/order.nix`): nixlab's writers (k3s, impermanence,
+monitoring's native module, the native apps' containers, a catalog
+entry's own NixOS module) each declare where their rules go, so moving
+a module can't reorder `/lib/tmpfiles.d/00-nixos.conf`. Nothing you
+write or deploy changes:
+  - the bands give today's order exactly;
+  - a catalog entry now also gets `order` (the bands) as an argument,
+    next to `lib` and `images`.
+- **The gateway is on nixlab's top-level evaluation too**, after DNS
+(step F of `docs/architecture-direction.md`): its settings, the native
+Caddy gateway and the Kubernetes dispatcher are deferred modules under
+`nixlab.modules.<class>.gateway`, and nothing imports the gateway's
+files by name any more. Nothing you write or deploy changes:
+  - the gateway's modules read the lab from the top-level configuration
+    (`nixlab.top`) instead of module arguments threaded in through
+    `specialArgs` (9 of the 10 they read; the settings' last one goes
+    with the settings evaluation);
+  - the dispatcher moved into the feature's folder, from
+    `modules/k8s/platform/core/gateway.nix` to
+    `modules/core/gateway/dispatcher.nix`.
+- **GitOps and the network stack are on nixlab's top-level evaluation
+too**, after DNS, single sign-on and the gateway (step F of
+`docs/architecture-direction.md`): their settings, the GitOps engines'
+controllers (Argo CD, Flux) and Cilium's app are deferred modules under
+`nixlab.modules.<class>.{gitops,network}`, and nothing imports their
+files by name any more. Nothing you write or deploy changes:
+  - their modules read the lab from the top-level configuration
+    (`nixlab.top`) instead of module arguments threaded in through
+    `extraSpecialArgs` (GitOps: 4 of the 5 they read; the network: 1
+    of 2; the settings' last one goes with the settings evaluation);
+  - `modules/k8s/nixidy.nix` and `modules/vars/options.nix` no longer
+    name either feature's files.
+- **Monitoring is on nixlab's top-level evaluation too** (step F of
+`docs/architecture-direction.md`): its settings, the native Prometheus
+and Alertmanager module and the charts on Kubernetes are deferred
+modules under `nixlab.modules.<class>.monitoring`, and nothing imports
+their files by name any more. Nothing you write or deploy changes:
+  - its modules read the lab from the top-level configuration
+    (`nixlab.top`) instead of module arguments threaded in through
+    `specialArgs` (all 8 they read);
+  - the charts' module moved into the feature's folder, from
+    `modules/k8s/platform/core/monitoring.nix` to
+    `modules/core/monitoring/app.nix`.
+- **The VPN is on nixlab's top-level evaluation too** (step F of
+`docs/architecture-direction.md`): its settings, the native WireGuard
+module and the VPN's pod on Kubernetes are deferred modules under
+`nixlab.modules.<class>.vpn`, and nothing imports their files by name
+any more. Nothing you write or deploy changes:
+  - its modules read the lab from the top-level configuration
+    (`nixlab.top`) instead of module arguments threaded in through
+    `specialArgs` (8 of the 9 they read; the settings' last one goes
+    with the settings evaluation);
+  - the pod stays at `modules/k8s/platform/vpn/`, listed by the
+    feature's folder (`modules/core/vpn/default.nix`).
+
 ## v0.42.0: Grow into a cluster, Authelia by default, age-key recovery
 
 *Released 2026-12-26.*
