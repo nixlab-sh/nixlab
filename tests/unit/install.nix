@@ -6,6 +6,7 @@
   baseVars,
   testLib,
   pkgs,
+  mkNode,
 }:
 
 let
@@ -24,10 +25,27 @@ let
         };
       };
     }).install;
+  # add-node box, and the install as the repo would build it once box is in
+  # vars.nix (nix run .#install re-evaluates it; the sandbox has no Nix),
+  # nothing of nixos-anywhere's own reached (as `run` below).
+  inherit ((mkTools { vars = baseVars; })) add-node;
+  installBox =
+    let
+      tool =
+        (mkTools {
+          vars = baseVars // {
+            nodes = baseVars.nodes // {
+              box = mkNode "box" false { };
+            };
+          };
+        }).install;
+    in
+    pkgs.writeShellScript "install-box" ''exec ${tool}/bin/nixlab-install "$@" --not-a-nixos-anywhere-option'';
   # A stand-in for ssh (NIXLAB_SSH), for the look at the disk before it's
-  # erased: what lsblk shows there is $HOME/lsblk, the machine a nixlab node
-  # when $HOME/marker exists, lsblk's exit status $HOME/rc (default 0).
-  # Every command it gets goes to $HOME/ssh.log.
+  # erased: what lsblk shows there is $HOME/lsblk (and, as a table with
+  # sizes, labels and mount points, $HOME/lsblk-table, if there is one), the
+  # machine a nixlab node when $HOME/marker exists, lsblk's exit status
+  # $HOME/rc (default 0). Every command it gets goes to $HOME/ssh.log.
   diskSsh = pkgs.writeShellScript "fake-ssh" ''
     cmd=$(${testLib.sshCommand} "''${@: -1}")
     echo "$cmd" >> "$HOME/ssh.log"
@@ -35,6 +53,7 @@ let
       *lsblk*)
         if [ -e "$HOME/marker" ]; then echo nixlab-node; fi
         cat "$HOME/lsblk"
+        if [ -e "$HOME/lsblk-table" ]; then echo nixlab-table; cat "$HOME/lsblk-table"; fi
         exit "$(cat "$HOME/rc" 2>/dev/null || echo 0)"
         ;;
       *) exit 255 ;;
@@ -123,15 +142,25 @@ in
     '';
     steps = [
       {
-        desc = "partitions with filesystems, no nixlab marker: refused, listing them, before anything runs";
+        desc = "partitions with filesystems, no nixlab marker, no terminal: refused (--yes isn't --wipe), showing them, before anything runs";
         succeed = ''
           ${partitions}
+          printf '/dev/vda  disk        20G\n/dev/vda2 part ext4 19G  old-root /\n' > $HOME/lsblk-table
           if timeout 60 nixlab-install tmaster root@10.0.0.9 --yes --not-a-nixos-anywhere-option >out 2>&1; then exit 1; fi
-          grep -c '/dev/vda2 (part, ext4)' out >/dev/null
+          grep -c '/dev/vda2 part ext4 19G  old-root /' out >/dev/null
           grep -c "isn't a nixlab node (no /etc/nixlab/installed)" out >/dev/null
           grep -c 'ownsDisks = false' out >/dev/null
-          [ "$(tail -n 1 out)" = "  - Erase it anyway: nixlab install tmaster root@10.0.0.9 --wipe" ]
+          grep -c 'no terminal to confirm at' out >/dev/null
+          [ "$(tail -n 1 out)" = "  - Erase it anyway: nixlab install tmaster root@10.0.0.9 --wipe (or run it at a terminal and type its name)" ]
         '';
+      }
+      {
+        desc = "at a terminal: a wrong name cancels, nothing run";
+        succeed = "echo nope > $HOME/tty; if NIXLAB_TTY=$HOME/tty timeout 60 nixlab-install tmaster root@10.0.0.9 --yes --not-a-nixos-anywhere-option >out 2>&1; then exit 1; fi; [ \"$(tail -n 1 out)\" = 'Cancelled. Nothing was changed.' ]";
+      }
+      {
+        desc = "at a terminal: the node's name typed, it goes on";
+        succeed = "echo tmaster > $HOME/tty; NIXLAB_TTY=$HOME/tty ${run ""}; ! grep -c 'Nothing was changed' out >/dev/null && grep -c 'has data on it' out >/dev/null; rm $HOME/lsblk-table";
       }
       {
         desc = "it looked at the node's disk, and for nixlab's marker";
@@ -160,6 +189,53 @@ in
       {
         desc = "can't look (lsblk fails): refused, nothing erased";
         succeed = "echo 32 > $HOME/rc; ${run ""}; rm $HOME/rc; grep -c \"couldn't look at /dev/vda on root@10.0.0.9\" out >/dev/null && grep -c -- '--wipe' out >/dev/null";
+      }
+    ];
+  };
+
+  # add-node on a machine that may still hold data: it never passes --wipe
+  # for you. Partitions with no nixlab marker: refused without a terminal,
+  # on with the node's name typed, or with your own --wipe.
+  tool-add-node-existing-disk = testLib.mkSandboxTest {
+    name = "add-node-existing-disk";
+    runtimeInputs = [
+      add-node
+      pkgs.git
+    ];
+    setup = ''
+      mkdir repo && cd repo && touch flake.nix
+      printf '{\n  nodes = {\n  };\n}\n' > vars.nix
+      git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm init
+      mkdir -p $HOME/.config/sops/age && echo AGE-SECRET-KEY-TEST > $HOME/.config/sops/age/keys.txt
+      export NIXLAB_SSH=${diskSsh} NIXLAB_INSTALL=${installBox}
+      ${partitions}
+    '';
+    steps = [
+      {
+        desc = "no terminal, no --wipe: refused, nothing erased";
+        succeed = ''
+          if timeout 120 nixlab-add-node box root@10.0.0.9 --disk /dev/vda --yes --no-commit >out 2>&1; then exit 1; fi
+          grep -c 'no terminal to confirm at' out >/dev/null
+          grep -c 'lsblk -nrpo NAME,TYPE,FSTYPE /dev/vda' $HOME/ssh.log >/dev/null
+          git checkout -q HEAD -- vars.nix
+        '';
+      }
+      {
+        desc = "the node's name typed at a terminal: it goes on";
+        succeed = ''
+          echo box > $HOME/tty
+          NIXLAB_TTY=$HOME/tty timeout 120 nixlab-add-node box root@10.0.0.9 --disk /dev/vda --yes --no-commit >out 2>&1 || true
+          grep -c 'has data on it' out >/dev/null && ! grep -c 'Nothing was changed' out >/dev/null
+          git checkout -q HEAD -- vars.nix
+        '';
+      }
+      {
+        desc = "your --wipe: it goes on without a look";
+        succeed = ''
+          rm -f $HOME/ssh.log
+          timeout 120 nixlab-add-node box root@10.0.0.9 --disk /dev/vda --yes --wipe --no-commit >out 2>&1 || true
+          ! grep -c 'has data on it' out >/dev/null && ! grep -c lsblk $HOME/ssh.log >/dev/null 2>&1
+        '';
       }
     ];
   };

@@ -338,7 +338,7 @@ let
         name = "install";
         usage = "nixlab install <node> <target> [--yes] [--wipe] [--dry-run] [--no-commit]";
         about = "Install a node over SSH, erasing its disk";
-        details = "target: how to reach it, e.g. root@192.168.1.20. Other options go to nixos-anywhere. A hardware config it reads off the machine (hosts/<hostname>/) is committed and pushed; --no-commit: not. Before it erases anything it looks at the disk over SSH: partitions or filesystems on a machine that isn't a nixlab node stop it unless --wipe. A node whose disks nixlab doesn't own (ownsDisks off) is refused: add nixlab to the NixOS it runs instead (nixosModules).";
+        details = "target: how to reach it, e.g. root@192.168.1.20. Other options go to nixos-anywhere. A hardware config it reads off the machine (hosts/<hostname>/) is committed and pushed; --no-commit: not. Before it erases anything it looks at the disk over SSH: partitions or filesystems on a machine that isn't a nixlab node are shown, and erased only once you type the node's name at a terminal (refused without one), or with your own --wipe. A node whose disks nixlab doesn't own (ownsDisks off) is refused: add nixlab to the NixOS it runs instead (nixosModules).";
       }
       {
         name = "add-node";

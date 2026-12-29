@@ -174,6 +174,28 @@ mkTool {
       [[ $answer == "$node" ]] || { echo "Cancelled."; exit 1; }
     fi
 
+    # A nixlab node has its marker (nixlab.nodes.installedMarker); the
+    # install below runs against the installer, where it can't be seen
+    # (--wipe). Without it, this isn't a machine nixlab installed: what's
+    # on its disk is shown, and erased only once you type its name at a
+    # terminal (NIXLAB_TTY: the tests' stand-in for it).
+    if ! ssh_node test -e ${lib.escapeShellArg nixlab.nodes.installedMarker}; then
+      {
+        echo "$node ($address) isn't a node nixlab installed (no ${nixlab.nodes.installedMarker}); its disks:"
+        ssh_node lsblk -npo NAME,TYPE,FSTYPE,SIZE,LABEL,MOUNTPOINT | sed 's/^/    /' || true
+        echo "Reinstalling erases them."
+      } >&2
+      tty=''${NIXLAB_TTY:-/dev/tty}
+      if { : <"$tty"; } 2>/dev/null; then
+        answer=""
+        read -r -p "Type the node's name ($node) to erase it anyway: " answer <"$tty" || true
+        [[ $answer == "$node" ]] || { echo "Cancelled. Nothing was changed." >&2; exit 1; }
+      else
+        echo "Nothing was changed (no terminal to confirm at)." >&2
+        exit 1
+      fi
+    fi
+
     echo "==> Checking $node can boot the installer"
     ssh_node bash -s <<EOF
     set -euo pipefail
@@ -325,9 +347,9 @@ mkTool {
     ''}
 
     echo "==> Installing"
-    # (NIXLAB_INSTALL: the tests' stand-in.) --wipe: this is a nixlab
-    # node, now in the installer, where its own marker (nixlab.nodes.
-    # installedMarker) isn't to be seen, and erasing it is what you asked for.
+    # (NIXLAB_INSTALL: the tests' stand-in.) --wipe: a nixlab node (its
+    # marker checked above), now in the installer, where the marker isn't
+    # to be seen, and erasing it is what you asked for.
     "''${NIXLAB_INSTALL:-${install}/bin/nixlab-install}" "$node" "root@$address" --phases disko,install,reboot --yes --wipe \
       --ssh-option StrictHostKeyChecking=no --ssh-option UserKnownHostsFile=/dev/null
 

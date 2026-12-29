@@ -11,7 +11,8 @@
 # boots unattended (docs/encryption.md).
 # Before it erases anything, it looks at the disk over SSH: partitions or
 # filesystems on it, on a machine that isn't a nixlab node (no
-# nixlab.nodes.installedMarker), stop it unless --wipe. A node whose disks
+# nixlab.nodes.installedMarker), are shown and erased only once you type
+# the node's name at a terminal (refused without one), unless --wipe. A node whose disks
 # nixlab doesn't own (os.ownsDisks off) isn't installed at all: nixlab goes
 # into the NixOS it has (docs/coming-from-nixos.md).
 {
@@ -59,8 +60,8 @@ mkTool {
                 with sudo (nixos-anywhere asks for its password if needed)
       --yes     don't ask before erasing the disk
       --wipe    erase the disk even if it has partitions or filesystems and
-                the machine isn't a nixlab node (otherwise that stops the
-                install, before anything is erased)
+                the machine isn't a nixlab node (otherwise they're shown, and
+                you type the node's name to go on; without a terminal, refused)
       --dry-run print what would run, change nothing
       --no-commit
                 don't commit and push the hardware config it reads off the
@@ -181,7 +182,7 @@ mkTool {
       })"
       if [[ ",$phases," == *,disko,* ]]; then
         if [[ $wipe = 1 ]]; then echo "(--wipe: $disk is erased whatever is on it)"
-        else echo "(first, $disk on $target is checked over SSH: partitions or filesystems on a machine that isn't a nixlab node stop the install, unless --wipe)"; fi
+        else echo "(first, $disk on $target is checked over SSH: partitions or filesystems on a machine that isn't a nixlab node are shown, and you type the node's name to erase them, unless --wipe)"; fi
       fi
       [[ $reboot = 0 ]] || echo "(then the machine reboots)"
       exit 0
@@ -210,32 +211,50 @@ mkTool {
 
     # What's on the disk, before anything erases it: partitions or
     # filesystems, on a machine that isn't a nixlab node (no ${marker}),
-    # stop here unless --wipe. Only when the disk is partitioned (disko).
-    # NIXLAB_SSH: a stand-in for ssh (the tests).
+    # are shown (devices, sizes, labels, mount points: never a file's
+    # contents), and erased only once you type the node's name at a
+    # terminal; without one, refused. --wipe (yours: no nixlab command
+    # passes it for you but reinstall, on a nixlab node) skips the look.
+    # Only when the disk is partitioned (disko).
+    # NIXLAB_SSH: a stand-in for ssh; NIXLAB_TTY: for the terminal (the tests).
     if [[ $wipe = 0 && ",$phases," == *,disko,* ]]; then
       ${remoteShell}
+      d=$(printf %q "$disk")
       probe_rc=0
-      probe=$("''${NIXLAB_SSH:-ssh}" "''${ssh[@]}" "$target" "$(remote_line "if [ -e ${lib.escapeShellArg marker} ]; then echo nixlab-node; fi; lsblk -nrpo NAME,TYPE,FSTYPE $(printf %q "$disk")")") || probe_rc=$?
+      probe=$("''${NIXLAB_SSH:-ssh}" "''${ssh[@]}" "$target" "$(remote_line "if [ -e ${lib.escapeShellArg marker} ]; then echo nixlab-node; fi; lsblk -nrpo NAME,TYPE,FSTYPE $d && echo nixlab-table && lsblk -npo NAME,TYPE,FSTYPE,SIZE,LABEL,MOUNTPOINT $d")") || probe_rc=$?
       if [[ $probe_rc != 0 ]]; then
         echo "nixlab install: couldn't look at $disk on $target (ssh or lsblk failed: exit $probe_rc), so nothing was erased. Check that you can log in there and that $disk is its disk (lsblk lists them); or erase it without looking: --wipe." >&2
         exit 1
       fi
       if ! grep -qx nixlab-node <<<"$probe"; then
-        found=()
-        while read -r dev type fstype; do
-          [[ -n $dev && $dev != nixlab-node ]] || continue
-          if [[ $type != disk || -n $fstype ]]; then found+=("$dev ($type''${fstype:+, $fstype})"); fi
+        found=() table=() past=0
+        while IFS= read -r line; do
+          if [[ $line == nixlab-table ]]; then past=1; continue; fi
+          if [[ $past = 1 ]]; then table+=("$line"); continue; fi
+          read -r dev type fstype <<<"$line"
+          [[ -n ''${dev:-} ]] || continue
+          if [[ $type != disk || -n ''${fstype:-} ]]; then found+=("$dev ($type''${fstype:+, $fstype})"); fi
         done <<<"$probe"
         if [[ ''${#found[@]} -gt 0 ]]; then
           {
             echo "$disk on $target has data on it, and the machine isn't a nixlab node (no ${marker}):"
-            printf '    %s\n' "''${found[@]}"
-            echo "nixlab install would erase all of it. Nothing was changed."
+            if [[ ''${#table[@]} -gt 0 ]]; then printf '    %s\n' "''${table[@]}"; else printf '    %s\n' "''${found[@]}"; fi
+            echo "nixlab install would erase all of it."
             echo "  - Keep it: nixlab runs inside the NixOS a machine has, without repartitioning or wiping it"
             echo "    (nodes.$node.ownsDisks = false; wipesOnBoot = false; docs: Coming from NixOS)."
-            echo "  - Erase it anyway: nixlab install $node $target --wipe"
           } >&2
-          exit 1
+          tty=''${NIXLAB_TTY:-/dev/tty}
+          if { : <"$tty"; } 2>/dev/null; then
+            answer=""
+            read -r -p "Type the node's name ($node) to erase it anyway: " answer <"$tty" || true
+            [[ $answer == "$node" ]] || { echo "Cancelled. Nothing was changed." >&2; exit 1; }
+          else
+            {
+              echo "Nothing was changed (no terminal to confirm at)."
+              echo "  - Erase it anyway: nixlab install $node $target --wipe (or run it at a terminal and type its name)"
+            } >&2
+            exit 1
+          fi
         fi
       fi
     fi

@@ -17,9 +17,11 @@ body: |-
     - `nixlab install` refuses a node with `ownsDisks` off, and, before it
       erases anything, looks at the disk over SSH: partitions or
       filesystems on a machine that isn't a nixlab node (no
-      `/etc/nixlab/installed`, which every node it installed now has)
-      stop it unless `--wipe` (`add-node`, `replace-node` and `grow` pass
-      it on; `reinstall`, and `start` once you typed the machine's name,
-      pass it themselves);
+      `/etc/nixlab/installed`, which every node it installed now has) are
+      shown (sizes, labels, mount points) and erased only once you type
+      the node's name at a terminal, refused without one, unless you pass
+      `--wipe` yourself (`start`, `add-node`, `replace-node` and `grow`
+      never pass it for you; `reinstall` asks the same when the node has
+      no marker);
     - disko and impermanence are modules of nixlab's top-level evaluation
       now (`modules/os/`).
