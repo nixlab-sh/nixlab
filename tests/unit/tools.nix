@@ -15,40 +15,45 @@
 
 {
   # nixlab <command> runs nixlab-<command>; help lists them; old names stay.
-  cli = testLib.mkSandboxTest {
-    name = "cli";
-    runtimeInputs = [
-      tools.nixlab
-      tools.wake
-    ];
-    setup = "mkdir repo && cd repo && touch flake.nix vars.nix";
-    steps = [
-      {
-        desc = "nixlab help lists every command";
-        succeed = "nixlab help > out && for c in start doctor install add-node replace-node remove-node promote netboot reinstall unlock wake upgrade status logs new-app add-wg-user secrets rekey render update eject; do grep -qE \"^  $c \" out || exit 1; done";
-      }
-      {
-        desc = "init and routes are hidden from the list, and still commands (with their --help)";
-        succeed = "! grep -qE '^  (init|routes) ' out && nixlab init --help | grep -c '^Usage: nixlab init' >/dev/null && nixlab routes --help | grep -c 'nixlab status --offline' >/dev/null";
-      }
-      {
-        desc = "no command: the list";
-        succeed = "nixlab | grep -c 'nixlab <command>' >/dev/null";
-      }
-      {
-        desc = "a command's --help: its usage";
-        succeed = "nixlab rekey --help | grep -c '^Usage: nixlab rekey' >/dev/null";
-      }
-      {
-        desc = "an unknown command is refused";
-        succeed = "! nixlab nosuch 2>err && grep -c 'no command' err >/dev/null";
-      }
-      {
-        desc = "nixlab wake runs nixlab-wake (same exit code)";
-        succeed = "set +e; nixlab wake >/dev/null 2>&1; a=$?; nixlab-wake >/dev/null 2>&1; b=$?; [ $a = 2 ] && [ $a = $b ]";
-      }
-    ];
-  };
+  # Whole-tree for drv-proof (tests/lib.nix markWholeTree): it runs
+  # nixlab-mcp (directly or through the nixlab CLI), whose source bundles
+  # every docs/*.md (tools/ops/mcp.nix), so any doc edit changes it.
+  cli = testLib.markWholeTree (
+    testLib.mkSandboxTest {
+      name = "cli";
+      runtimeInputs = [
+        tools.nixlab
+        tools.wake
+      ];
+      setup = "mkdir repo && cd repo && touch flake.nix vars.nix";
+      steps = [
+        {
+          desc = "nixlab help lists every command";
+          succeed = "nixlab help > out && for c in start doctor install add-node replace-node remove-node promote netboot reinstall unlock wake upgrade status logs new-app add-wg-user secrets rekey render update eject; do grep -qE \"^  $c \" out || exit 1; done";
+        }
+        {
+          desc = "init and routes are hidden from the list, and still commands (with their --help)";
+          succeed = "! grep -qE '^  (init|routes) ' out && nixlab init --help | grep -c '^Usage: nixlab init' >/dev/null && nixlab routes --help | grep -c 'nixlab status --offline' >/dev/null";
+        }
+        {
+          desc = "no command: the list";
+          succeed = "nixlab | grep -c 'nixlab <command>' >/dev/null";
+        }
+        {
+          desc = "a command's --help: its usage";
+          succeed = "nixlab rekey --help | grep -c '^Usage: nixlab rekey' >/dev/null";
+        }
+        {
+          desc = "an unknown command is refused";
+          succeed = "! nixlab nosuch 2>err && grep -c 'no command' err >/dev/null";
+        }
+        {
+          desc = "nixlab wake runs nixlab-wake (same exit code)";
+          succeed = "set +e; nixlab wake >/dev/null 2>&1; a=$?; nixlab-wake >/dev/null 2>&1; b=$?; [ $a = 2 ] && [ $a = $b ]";
+        }
+      ];
+    }
+  );
 
   # Every tool is a command of the nixlab CLI.
   tools-cli = expect "tools-cli" [
