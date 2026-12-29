@@ -28,6 +28,7 @@ let
         "clusterSshKey"
         "profile"
         "nodes"
+        "os"
         "diskEncryption"
         "k3s"
         "autoUpgrade"
@@ -111,6 +112,7 @@ let
   # Where each section's full explanation is.
   guides = {
     nodes = "../adding-nodes.md";
+    os = "../coming-from-nixos.md#use-nixlab-inside-your-existing-flake-or-machine";
     diskEncryption = "../encryption.md";
     k3s = "../configuration.md#k3s";
     autoUpgrade = "../updates.md";

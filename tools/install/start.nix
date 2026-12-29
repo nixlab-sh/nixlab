@@ -64,6 +64,7 @@ mkTool {
     # --- the machine -------------------------------------------------------
     step "Your machine"
     method=''${NIXLAB_BOOT_METHOD:-usb}
+    wipe=""
     if [[ $method == ssh ]]; then
       say "It already runs Linux, with SSH: no installer needed."
       ask NIXLAB_NODE_NAME "A name for it:" home; name=$reply
@@ -110,6 +111,9 @@ mkTool {
         printf '\n   %sThis erases %s on %s and installs nixlab as "%s".%s\n' "$bold" "$disk" "$address" "$name" "$off"
         read -r -p "   Type the name to go ahead: " confirm </dev/tty
         [[ $confirm == "$name" ]] || { say "Stopped; nothing was changed on the machine."; exit 1; }
+        # You typed it, having read that the disk is erased: whatever is
+        # on it (without, the install stops at a disk with data on it).
+        wipe=--wipe
       fi
     fi
 
@@ -128,7 +132,7 @@ mkTool {
 
     step "Installing (10 to 30 minutes)"
     # (Committed and pushed below, as the rest is, unless NIXLAB_GITHUB=no.)
-    NIXLAB_INSTALL=''${NIXLAB_INSTALL:-} ${tools.addNode}/bin/nixlab-add-node "$name" "root@$address" --master --disk "$disk" --address "$address" --yes --no-commit
+    NIXLAB_INSTALL=''${NIXLAB_INSTALL:-} ${tools.addNode}/bin/nixlab-add-node "$name" "root@$address" --master --disk "$disk" --address "$address" --yes $wipe --no-commit
     git add -A
     git diff --cached --quiet || commit "hosts: $name"
     if [[ ''${NIXLAB_GITHUB:-yes} != no ]] && git remote get-url origin >/dev/null 2>&1; then

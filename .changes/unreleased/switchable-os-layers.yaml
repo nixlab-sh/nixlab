@@ -1,0 +1,25 @@
+kind: New
+body: |-
+  **nixlab inside a NixOS machine you already have, without repartitioning
+  or wiping it:** the two layers that own a machine's OS are switches now,
+  `os.ownsDisks` (the disk layout and its boot loader) and `os.wipesOnBoot`
+  (the clean root at every boot), each also per node
+  (`nodes.<name>.ownsDisks`, `.wipesOnBoot`). Both off, a lab's
+  `nixosModules.<name>` goes into your own flake's `nixosSystem` next to
+  your `configuration.nix` ([Coming From Your Own Flake](docs/coming-from-nixos.md#use-nixlab-inside-your-existing-flake-or-machine)).
+  Also:
+    - with `wipesOnBoot` off, every path nixlab keeps stays a plain path
+      where it is (an app's data at the same path either way), nothing is
+      bind-mounted over the machine's own, and sshd keeps its host keys;
+    - `nixosModules.<name>` warns while that node's layers are still on;
+      `vars.nix` refuses `wipesOnBoot` or `encrypt` without `ownsDisks`,
+      and `ownsDisks` without a `disk` (now optional);
+    - `nixlab install` refuses a node with `ownsDisks` off, and, before it
+      erases anything, looks at the disk over SSH: partitions or
+      filesystems on a machine that isn't a nixlab node (no
+      `/etc/nixlab/installed`, which every node it installed now has)
+      stop it unless `--wipe` (`add-node`, `replace-node` and `grow` pass
+      it on; `reinstall`, and `start` once you typed the machine's name,
+      pass it themselves);
+    - disko and impermanence are modules of nixlab's top-level evaluation
+      now (`modules/os/`).

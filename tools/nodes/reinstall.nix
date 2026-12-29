@@ -140,7 +140,7 @@ mkTool {
       echo "  - copy the installer ($img) to /persist/nixlab-installer on $node"
       echo "  - add a one-time GRUB entry \"$entry\" (falling back to NixOS) and reboot into it"
       echo "    (if its disk is encrypted, GRUB can't read /persist: iPXE on its boot partition fetches the installer over HTTP from $server instead)"
-      echo "  - nixlab install $node root@$address --phases disko,install,reboot"
+      echo "  - nixlab install $node root@$address --phases disko,install,reboot --wipe"
       if [[ $newCluster == 1 ]]; then
         echo "  - a new cluster: the workers (${lib.concatStringsSep " " (lib.attrNames workers)}) forget the old one's certificates and join it"
         ${lib.optionalString appBackups ''echo "  - once the apps are back: nixlab-restore-all --as-of <the backups' time> on $node"''}
@@ -324,8 +324,10 @@ mkTool {
     ''}
 
     echo "==> Installing"
-    # (NIXLAB_INSTALL: the tests' stand-in.)
-    "''${NIXLAB_INSTALL:-${install}/bin/nixlab-install}" "$node" "root@$address" --phases disko,install,reboot --yes \
+    # (NIXLAB_INSTALL: the tests' stand-in.) --wipe: this is a nixlab
+    # node, now in the installer, where its own marker (nixlab.nodes.
+    # installedMarker) isn't to be seen, and erasing it is what you asked for.
+    "''${NIXLAB_INSTALL:-${install}/bin/nixlab-install}" "$node" "root@$address" --phases disko,install,reboot --yes --wipe \
       --ssh-option StrictHostKeyChecking=no --ssh-option UserKnownHostsFile=/dev/null
 
     echo "==> Waiting for $node to rejoin"

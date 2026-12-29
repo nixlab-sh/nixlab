@@ -30,6 +30,8 @@ let
     gitops = import ../k8s/backends/gitops { inherit lib; };
     monitoring = import ./monitoring { inherit lib; };
     network = import ../k8s/backends/network { inherit lib; };
+    # The layers of the nodes' OS nixlab owns (os.ownsDisks, os.wipesOnBoot).
+    os = import ../os { inherit lib; };
     sso = import ./sso { inherit lib; };
     status = import ./status { inherit lib; };
     # The lab's people (users.<name>).

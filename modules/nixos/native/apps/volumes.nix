@@ -1,5 +1,5 @@
 # A native app's data kept across reboots (the root is wiped at boot): in
-# /persist (nixlab.persist.directories, modules/nixos/base/impermanence),
+# /persist (nixlab.persist.directories, modules/os/impermanence),
 # or (stateOn = "nas") an NFS mount from the NAS node, pulled in by the
 # app's unit (not fileSystems, which VM tests replace).
 #

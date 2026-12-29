@@ -112,10 +112,11 @@ let
       };
       master = enable "Runs the control plane (k3s server and etcd). One master, or three for high availability." false;
       disk = mkOption {
-        type = checkedStr "device path (like /dev/sda or /dev/nvme0n1: lsblk lists them)" (
-          lib.hasPrefix "/dev/"
+        type = types.nullOr (
+          checkedStr "device path (like /dev/sda or /dev/nvme0n1: lsblk lists them)" (lib.hasPrefix "/dev/")
         );
-        description = "The disk nixlab installs on (erased), e.g. /dev/nvme0n1.";
+        default = null;
+        description = "The disk nixlab installs on (erased), e.g. /dev/nvme0n1. Needed unless ownsDisks is off (os.ownsDisks).";
       };
       tags = mkOption {
         type = types.listOf types.str;
