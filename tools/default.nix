@@ -27,6 +27,9 @@
   # The lab's catalog, evaluated once by mkNixlab (its catalogApps; mkFlake
   # passes it). Without it, the tools that need it evaluate it themselves.
   catalogApps ? null,
+  # The lab's size against vars.nix (mkNixlab's size: modules/size/plan.nix),
+  # for grow, shrink and doctor.
+  size ? null,
 }:
 
 let
@@ -193,6 +196,7 @@ let
       nixlab
       extraCatalog
       catalogApps
+      size
       ;
     # Reaching the nodes and the cluster (tools/nodes/cluster.nix): shared by
     # backup, restore, logs, ca and status, built once here so none of them
@@ -350,13 +354,13 @@ let
         name = "grow";
         usage = "nixlab grow <name> <root@IP> [--master] [--disk /dev/sda] [--address IP] [--yes] [--wipe] [--dry-run] [--no-commit]";
         about = "Turn one machine into a cluster, without reinstalling it";
-        details = "For profile = \"single\": sets profile = \"cluster\" and Kubernetes on in vars.nix, commits and pushes it, then adds the new machine (add-node). At its next upgrade your machine becomes the first master, keeping its data, and each app that moves onto Kubernetes takes its data along through its per-app backups. Refuses, changing nothing, when an app would move without per-app backups to S3, or a service has no address of its own yet (metallbPool, gateway.address, dns.address, vpn.address). --dry-run: the plan.";
+        details = "The declarative way is a change in vars.nix: profile = \"cluster\", kubernetes.enable = true, and the new machine in nodes; pushed, your machine becomes the first master at its next upgrade, keeping its data, the new one joins once installed, and each app that moves onto Kubernetes takes its data along through its per-app backups. This helper makes that change (asking first; --yes: doesn't), commits and pushes it, then installs the new machine (add-node: the one action a new machine needs). Refuses, changing nothing, when an app would move without per-app backups to S3, or a service has no address of its own yet (metallbPool, gateway.address, dns.address, vpn.address). --dry-run: the plan.";
       }
       {
         name = "shrink";
-        usage = "nixlab shrink <node> [--poweroff] [--yes] [--dry-run] [--no-commit]";
+        usage = "nixlab shrink <node> [--yes] [--dry-run] [--no-commit]";
         about = "Turn a cluster into one machine, without reinstalling it";
-        details = "In two runs. First: kubernetes.runsApps = false, committed and pushed: at the next upgrade every app leaves Kubernetes for the first master (the node that stays), natively, its data handed over through its per-app backups. Then, once each one runs there (it checks): Kubernetes off, the other machines removed (remove-node), profile = \"single\", each committed and pushed. Refuses, changing nothing, when an app can't run without Kubernetes or would leave its data behind (no per-app backups to S3), or the node can't stand alone (no fixed address, the edge proxy). --dry-run: the plan.";
+        details = "The declarative way is a change in vars.nix: kubernetes.enable = false and only the first master (the node that stays) in nodes, profile left \"cluster\" until it's done; pushed, the lab shrinks by itself, over more than one upgrade: every app comes back natively to that machine with its data (k3s stays on until each one has), the other machines are drained out of the cluster (Longhorn's replicas moved off first), then Kubernetes turns off there. This helper makes that change (asking first; --yes: doesn't), shows that plan in order and what would hold it (an app that can't run without Kubernetes, data without per-app backups to S3, a node with no fixed address), and commits and pushes it. nixlab status shows each step. --dry-run: the plan.";
       }
       {
         name = "replace-node";
@@ -422,7 +426,7 @@ let
         name = "status";
         usage = "nixlab status [--offline] [--json]";
         about = "The whole lab on one screen";
-        details = "Every node, the apps, certificates, backups and Longhorn's volumes, over SSH (a node with wakeOnLan that sleeps is woken first). Read-only. --offline (or --routes): from your repository, without SSH, every app's address, who reaches it, where it runs, its volumes and whether they're backed up, and each app namespace's isolation. --json: one object (version 1) instead, nothing else on stdout: nodes, apps, core, health and handovers (docs/cli.md); with --offline, the routes array (as nixlab routes --json).";
+        details = "Every node, the apps, certificates, backups and Longhorn's volumes, over SSH (a node with wakeOnLan that sleeps is woken first). Read-only. --offline (or --routes): from your repository, without SSH, every app's address, who reaches it, where it runs, its volumes and whether they're backed up, and each app namespace's isolation. --json: one object (version 1) instead, nothing else on stdout: nodes, apps, core, health, handovers and size (what the lab's size controller waits for or holds on: docs/adding-nodes.md); with --offline, the routes array (as nixlab routes --json).";
       }
       {
         name = "backup";

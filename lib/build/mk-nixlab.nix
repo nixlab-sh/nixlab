@@ -17,6 +17,9 @@
   extraSecrets ? [ ], # more Kubernetes Secrets (format: modules/k8s/secrets/default.nix)
   allowUnencryptedSecrets ? false, # tests only: plaintext Kubernetes Secrets may be rendered
   extraCatalog ? null, # your catalog entries (a directory or an attrset), over nixlab's: catalog/default.nix
+  # Internal: the lab exactly as vars.nix writes it, without the step a
+  # shrink takes on its way there (modules/size/plan.nix).
+  asWritten ? false,
 }:
 
 let
@@ -60,7 +63,8 @@ let
       ;
     userPinsDir = pinsDir;
   };
-  varsEval =
+  evalVars =
+    v:
     import ../../modules/vars
       {
         inherit lib;
@@ -75,8 +79,90 @@ let
         };
       }
       {
-        inherit vars extraVarsModules;
+        vars = v;
+        inherit extraVarsModules;
       };
+  # The lab's size (modules/size/plan.nix): vars.nix shrinking the lab to
+  # one machine (Kubernetes off, one node, profile still "cluster") runs
+  # an intermediate step first, k3s still on and the apps natively, their
+  # data handed back (shrinking), or, when something can't come along, the
+  # lab as it was (held). The lab as written is what it ends as (written,
+  # asWritten): its mistakes hold it too.
+  sizePlan = core.size.plan;
+  writtenEval = evalVars vars;
+  shrinking = !asWritten && sizePlan.shrinking writtenEval.vars;
+  written = import ./mk-nixlab.nix { inherit inputs; } (args // { asWritten = true; });
+  duringEval = evalVars (sizePlan.during vars false);
+  sizeHolds = lib.optionals shrinking (
+    sizePlan.holds {
+      inherit (duringEval) vars;
+      catalogApps = import ../../modules/apps/catalog.nix {
+        inherit lib extraCatalog;
+        userVars = duringEval.vars;
+        nixpkgs = inputs.nixpkgs.narHash or "";
+      };
+      inherit (written) errors;
+      first = nixlabLib.nodes.firstMaster writtenEval.vars;
+    }
+  );
+  varsEval =
+    if !shrinking then
+      writtenEval
+    else if sizeHolds == [ ] then
+      duringEval
+    else
+      evalVars (sizePlan.during vars true);
+  sizePhase =
+    if shrinking then
+      (if sizeHolds == [ ] then "shrinking" else "held")
+    else if sizePlan.shrinking writtenEval.vars then
+      "final"
+    else
+      "steady";
+  # What the size controller, nixlab status and the tools read
+  # (modules/top-level.nix nixlab.lab.size).
+  size = {
+    phase = sizePhase;
+    holds = sizeHolds;
+    movers = sizePlan.movers {
+      vars = allVars;
+      inherit catalogApps;
+    };
+    nodes = hostnames;
+    longhorn = allVars._nixlab.derived.layers.storage;
+    finalFor =
+      hostname:
+      if sizePhase != "shrinking" then
+        null
+      else
+        let
+          key = lib.findFirst (k: written.vars.nodes.${k}.hostname == hostname) null (
+            lib.attrNames written.vars.nodes
+          );
+        in
+        if key == null then null else written.nixosConfigurations.${key}.config.system.build.toplevel;
+    # nixlab shrink's plan: this lab with Kubernetes off and its first
+    # master alone (keep), as it would go (phase, holds, movers).
+    preview.shrink =
+      let
+        first = nixlabLib.nodes.firstMaster writtenEval.vars;
+        keep = lib.findFirst (k: writtenEval.vars.nodes.${k}.hostname == first.hostname) null (
+          lib.attrNames writtenEval.vars.nodes
+        );
+        shrunk = import ./mk-nixlab.nix { inherit inputs; } (
+          args
+          // {
+            vars = lib.recursiveUpdate vars { kubernetes.enable = false; } // {
+              nodes = lib.filterAttrs (k: _: k == keep) vars.nodes;
+            };
+          }
+        );
+      in
+      {
+        inherit keep;
+        inherit (shrunk.size) phase holds movers;
+      };
+  };
   allVars = varsEval.vars;
   # The runtime switch's platform side (modules/apps/handover/app.nix), this
   # lab's vars (allVars) given once instead of lib/apps building its own.
@@ -228,7 +314,7 @@ let
           library = renderLib;
           settings = allVars;
           render = nixidyEnv.config;
-          inherit secretsDir;
+          inherit secretsDir size;
         };
       }
     ];
@@ -525,8 +611,14 @@ in
   # Every vars.nix mistake, as the build lists them (for the tests: each
   # says how to fix it).
   inherit errors;
-  # The typed settings, as the modules get them (userVars).
+  # The typed settings, as the modules get them (userVars): while the lab
+  # shrinks, the step it's on (size).
   vars = allVars;
+  # The lab's size against vars.nix (modules/size/plan.nix): its phase,
+  # what holds it, the apps it hands back; and the lab exactly as vars.nix
+  # writes it (what a shrinking lab ends as: the VM tests switch to it).
+  inherit size;
+  writtenLab = written;
   # The typed options, for docs/options/.
   varsOptions = varsEval.options;
   # A node's modules and special arguments, e.g. to boot it in a NixOS VM test.

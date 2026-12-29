@@ -1,0 +1,36 @@
+kind: New
+body: |-
+  **Size follows `vars.nix`:** grow one machine into a cluster, or shrink a
+  cluster back to one machine, by changing `profile`, `kubernetes.enable`
+  and `nodes` and pushing: the lab converges by itself, without
+  reinstalling the machines that stay, each app's data carried through its
+  handover. See [Size follows vars.nix](docs/adding-nodes.md#size-follows-varsnix).
+  Also:
+    - a size controller on the first master orders it: shrinking
+      (`kubernetes.enable = false`, only the first master in `nodes`,
+      `profile` still `"cluster"`) keeps k3s on while every app comes back
+      natively with its data, then drains the machines that left `nodes`
+      out of the cluster (Longhorn's replicas first, a master out of etcd;
+      each stops its own k3s), then turns Kubernetes off and switches to
+      the lab as written, over more than one upgrade; growing needs no step
+      besides installing the new machine, which joins by itself;
+    - removing a machine from `nodes` while keeping the cluster drains it
+      out the same way;
+    - what can't come along (an app without per-app backups to S3, one
+      that can't carry its data or can't run without Kubernetes, one set
+      to `runtime = "kubernetes"`, a mistake in the lab as written) holds
+      the lab in place, nothing moved, and `nixlab status` (`--json`:
+      `size`) and `nixlab doctor` say why; turning Kubernetes off directly
+      while k3s still holds an app's data is refused on the machine before
+      it switches;
+    - **changed:** `nixlab grow` and `nixlab shrink` are now helpers for
+      that change: they show the plan in order and what would block it
+      (`--dry-run`), ask, then commit and push. `nixlab shrink` makes one
+      change instead of two runs (no more `kubernetes.runsApps` step, no
+      `remove-node`, no `--poweroff`: a machine that left can't power
+      itself off), and `nixlab grow` asks before changing anything
+      (`--yes`: doesn't);
+    - VM-tested by switching the machines to the new evaluated systems
+      only (`vm-grow`, `vm-shrink`): both directions end in the right
+      state with the app's data, and a blocked shrink holds with its
+      reason.

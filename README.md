@@ -47,7 +47,7 @@ Your machines and apps live in one file. nixlab installs them, gives every app H
 }
 ```
 
-Outgrew one box? Add machines and turn Kubernetes on: with per-app backups on, every app moves over with its data. [How growing works](https://nixlab.sh/docs/catalog-entries.html#switching-an-app-between-kubernetes-and-native).
+Outgrew one box? Add machines to `vars.nix`, turn Kubernetes on and push: it becomes a cluster without reinstalling, and with per-app backups on, every app moves over with its data. And back again the same way. [How growing works](https://nixlab.sh/docs/adding-nodes.html#size-follows-varsnix).
 
 ## Two ways to run, one app file
 

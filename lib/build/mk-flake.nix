@@ -23,7 +23,7 @@ let
   lab = mkNixlab (removeAttrs a [ "varsFile" ]);
   tools = mkTools {
     inherit vars extraCatalog;
-    inherit (lab) catalogApps;
+    inherit (lab) catalogApps size;
     paths.vars = varsFile;
     secretsData = { inherit (lab.nixidyEnv.config.nixlab.secrets) declared values; };
     appsData = import ./apps-data.nix (

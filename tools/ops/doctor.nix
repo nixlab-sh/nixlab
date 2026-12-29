@@ -40,6 +40,8 @@
   # Reaching the nodes and the cluster (tools/nodes/cluster.nix, built once
   # by tools/default.nix: shared with status, logs, backup, restore and ca).
   cluster,
+  # The lab's size against vars.nix (mkNixlab's size: modules/size/plan.nix).
+  size ? null,
   ...
 }:
 
@@ -259,6 +261,19 @@ mkTool {
     if git ls-remote --exit-code ${lib.escapeShellArg vars.gitRepository} >/dev/null 2>&1; then ok "gitRepository is reachable (${vars.gitRepository})"
     else bad "gitRepository isn't reachable: ${vars.gitRepository}" "push this repo there; the nodes and the cluster read it (a public repo, or credentials: docs/updates.md)"; fi
 
+    ${lib.optionalString (size != null && size.phase != "steady") (
+      ''
+        step "Size"
+      ''
+      + {
+        shrinking = ''note "the lab shrinks to one machine (vars.nix: Kubernetes off, one node): k3s stays on until every app runs natively on it with its data, the machines that left are drained out, then Kubernetes turns off by itself. nixlab status shows each step"'';
+        held = lib.concatMapStrings (h: ''
+          bad ${lib.escapeShellArg "vars.nix shrinks the lab to one machine, but it holds, nothing moved: ${h}"} "fix that in vars.nix and push: the lab goes on by itself (docs/adding-nodes.md)"
+        '') size.holds;
+        final = ''note "one machine without Kubernetes, as vars.nix says: set profile = \"single\" once nixlab status says Kubernetes is off here (until then each upgrade passes through the cluster's system on its way)"'';
+      }
+      .${size.phase}
+    )}
     step "Nodes (over SSH)"
     ${
       if vars.nodes == { } then

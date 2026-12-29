@@ -99,8 +99,8 @@ testLib.withFishLogin [ "tool-status" "tool-logs" "tool-ca" ] {
     };
 
   # --json (online): one object (version 1), nothing else on stdout: nodes,
-  # apps, core, health and handovers, from the same SSH calls as the human
-  # view (progress and the table go to stderr instead).
+  # apps, core, health, handovers and size, from the same SSH calls as the
+  # human view (progress and the table go to stderr instead).
   tool-status-json =
     let
       inherit ((mkTools { vars = baseVars; })) status;
@@ -110,6 +110,8 @@ testLib.withFishLogin [ "tool-status" "tool-logs" "tool-ca" ] {
           *nixos-upgrade*)
             printf 'success Thu 2026-11-26 03:30:00 UTC\n0\n'
             printf 'system-7-link /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-nixos-system-x-26.05 26.05.20261120.abcdef (Yarara)\n'
+            # The size controller's status (modules/size).
+            printf 'size phase held\nsize time 1767000000\nsize hold These apps are set to run on Kubernetes: whoami.\n'
             ;;
           *"kubectl get nodes -o json"*)
             echo '{"items":[{"metadata":{"name":"tmaster"},"status":{"conditions":[{"type":"Ready","status":"True"}],"nodeInfo":{"kubeletVersion":"v1.30.0","osImage":"NixOS 26.05"}}}]}'
@@ -144,7 +146,7 @@ testLib.withFishLogin [ "tool-status" "tool-logs" "tool-ca" ] {
           '';
         }
         {
-          desc = "nodes, apps, core, health and handovers, as documented";
+          desc = "nodes, apps, core, health, handovers and size, as documented";
           succeed = ''
             jq -e '.nodes | type == "array" and length == 2' out >/dev/null
             jq -e '.nodes[] | select(.hostname == "tmaster") | .reachable == true and (.generation.version | startswith("26.05.20261120.abcdef"))' out >/dev/null
@@ -154,6 +156,9 @@ testLib.withFishLogin [ "tool-status" "tool-logs" "tool-ca" ] {
             jq -e '.health.backups[0].name == "backup-daily"' out >/dev/null
             jq -e '.health.podsNotRunning[0].name == "myapp-x"' out >/dev/null
             jq -e '.handovers | type == "array"' out >/dev/null
+            jq -e '[.size[] | select(.node == "tmaster")] | map(.kind) == ["phase", "hold"]' out >/dev/null
+            jq -e '.size[] | select(.kind == "hold") | .detail | contains("whoami")' out >/dev/null
+            grep -c 'size hold: These apps are set to run on Kubernetes' err >/dev/null
           '';
         }
       ];

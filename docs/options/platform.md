@@ -55,7 +55,7 @@ Kubernetes (k3s) on the nodes. Off: every app runs natively, behind a gateway on
 - **`kubernetes.external.storageClass`**: The storage class every volume is on (kubectl get storageclass). Needed.
   <br>*null or string*, default `null`
 <a id="kubernetes.runsApps"></a>
-- **`kubernetes.runsApps`**: Apps without a runtime of their own run on Kubernetes when they can. Off: natively (on their node, by default the first master), Kubernetes still on: the first step of shrinking a cluster to one machine (nixlab shrink), each app's data handed over through its per-app backups.
+- **`kubernetes.runsApps`**: Apps without a runtime of their own run on Kubernetes when they can. Off: natively (on their node, by default the first master), Kubernetes still on, each app's data handed over through its per-app backups: what a lab shrinking to one machine runs by itself on its way (docs/adding-nodes.md), and the first step of turning Kubernetes off on one machine.
   <br>*boolean*, default `true`
 
 

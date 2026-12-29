@@ -71,6 +71,7 @@ lib.evalModules {
           settings = bridge "The typed settings (vars.nix through modules/vars), with what nixlab derives from them under _nixlab.derived.";
           render = bridge "The nixidy render's evaluated configuration (what a native module reads off the cluster's routes).";
           secretsDir = bridge "The cluster's Secrets directory (mkNixlab's secretsDir), or null.";
+          size = bridge "The lab's size against vars.nix (modules/size/plan.nix, as mkNixlab evaluated it): phase (steady, shrinking, held, final), holds, movers, nodes (the hostnames in vars.nix), longhorn, finalFor (hostname: the system of the lab as written, while it shrinks; else null).";
         };
       };
       # Every reader class's own nixlab.top: this configuration's nixlab
