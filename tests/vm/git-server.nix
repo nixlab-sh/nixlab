@@ -179,14 +179,15 @@ let
       cat /root/push.log
     '';
   };
-  # What the master deployed last (comin's postDeploymentCommand).
-  deployed = "cat /var/lib/nixlab/deployed";
-  # The master deployed version v, at the checked branch's commit.
+  # The master deployed version v (comin, from the checked branch: the
+  # same system for a commit that changes nothing in it, like the generated
+  # Secret's, isn't deployed again).
   deploys = v: {
     desc = "the master deploys ${v} (comin, from the checked branch)";
-    waitUntil = "[ \"$(cat /run/nixlab-test-deployed)\" = ${v} ] && [ \"$(${deployed})\" = \"$(${branchOf "checked"}) done\" ]";
+    waitUntil = "[ \"$(cat /run/nixlab-test-deployed)\" = ${v} ] && grep -c ' done$' ${deployedFile} >/dev/null";
     timeout = 600;
   };
+  deployedFile = "/var/lib/nixlab/deployed";
 in
 mkVmTest {
   name = "nixlab-git-server";
