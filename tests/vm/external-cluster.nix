@@ -101,7 +101,7 @@ mkVmTest {
         }
         {
           desc = "it answers through your gateway (its NetworkPolicy lets the gateway in)";
-          waitUntil = "curl -sf -H 'Host: ${host}' http://$(${k} -n gateway-system get svc -o jsonpath='{.items[?(@.spec.type==\"LoadBalancer\")].spec.clusterIP}')/ | grep -c 'Hostname: whoami' >/dev/null";
+          waitUntil = "curl -sf -H 'Host: ${host}' http://$(${k} -n gateway-system get svc -l app.kubernetes.io/name=traefik -o jsonpath='{.items[0].spec.clusterIP}')/ | grep -c 'Hostname: whoami' >/dev/null";
           timeout = 180;
         }
         {
