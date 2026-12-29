@@ -25,6 +25,8 @@ let
   aspects = {
     # Settings for every catalog app (mail, signups, timeZone, firstAdmin).
     appSettings = import ../apps/settings { inherit lib; };
+    # The apps' runtime: native apps and the runtime switch.
+    apps = import ../apps { inherit lib; };
     backups = import ./backups { inherit lib; };
     dns = import ./dns { inherit lib; };
     external = import ../k8s/external { inherit lib; };

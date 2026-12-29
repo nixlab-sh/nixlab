@@ -37,31 +37,46 @@
 # a config option: lib/build/mk-nixlab.nix), same as gateway/vpn/monitoring's:
 # explicit, so this comment's "import-graph order" can't silently change if
 # a later refactor moves this module.
-args@{
-  lib,
-  # Not used directly here: common.nix (every sibling below, through its own
-  # `args`) still needs it for nativeState, nodes, handover and cron, so
-  # this file must still receive and forward it.
-  nixlab,
-  config,
-  pkgs,
-  hostname,
-  nixidyEnv,
-  userVars,
-  derived,
-  secretsDir ? null,
-  ...
-}:
-
+#
+# A module of nixlab's top-level evaluation (modules/top-level.nix): its
+# NixOS module, nixlab.modules.nixos.apps, listed in modules/apps/default.nix's
+# topLevelModules (base/node.nix no longer scans modules/nixos/native/). Its
+# parts still take the same `args` they always did, put together here from
+# the top-level configuration (nixlab.top) instead of module arguments
+# threaded in through specialArgs.
 {
-  config = lib.mkMerge [
-    (import ./assertions.nix args)
-    (import ./containers.nix args)
-    (import ./routes.nix args)
-    (import ./volumes.nix args)
-    (import ./secrets.nix args)
-    (import ./monitoring.nix args)
-    (import ./backups.nix args)
-    (import ./handover.nix args)
-  ];
+  nixlab.modules.nixos.apps =
+    moduleArgs@{
+      lib,
+      config,
+      pkgs,
+      ...
+    }:
+
+    let
+      inherit (config.nixlab.top) lab;
+      args = moduleArgs // {
+        # common.nix (every sibling below, through its own `args`) reads
+        # these: the shared library (nativeState, nodes, handover, cron),
+        # this node, the render's native apps and handovers, the settings.
+        nixlab = lab.library;
+        hostname = config.networking.hostName;
+        nixidyEnv.config = lab.render;
+        userVars = lab.settings;
+        inherit (lab.settings._nixlab) derived;
+        inherit (lab) secretsDir;
+      };
+    in
+    {
+      config = lib.mkMerge [
+        (import ./assertions.nix args)
+        (import ./containers.nix args)
+        (import ./routes.nix args)
+        (import ./volumes.nix args)
+        (import ./secrets.nix args)
+        (import ./monitoring.nix args)
+        (import ./backups.nix args)
+        (import ./handover.nix args)
+      ];
+    };
 }
