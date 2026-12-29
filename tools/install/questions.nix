@@ -109,8 +109,9 @@
     fi
   }
 
-  # ask_repo: where the lab's repo lives, GitHub (owner/name) or any git
-  # URL (Forgejo, Gitea, your own server): its gitRepository. Nothing is
+  # ask_repo: where the lab's repo lives, GitHub (owner/name), any git
+  # URL (Forgejo, Gitea, your own server): its gitRepository; or "lab", on
+  # the lab itself (gitServer.enable, docs: Without GitHub). Nothing is
   # pushed here (push_repo, after asking).
   # shellcheck disable=SC2034
   ask_repo() {
@@ -118,7 +119,16 @@
     hint "Your machine upgrades itself from it. Secrets in it are encrypted, so it can be public."
     local owner
     owner=$(command -v gh >/dev/null && gh api user -q .login 2>/dev/null || echo "you")
-    ask NIXLAB_REPO "GitHub repo (owner/name), or any git URL:" "$owner/$(basename "$PWD")"
+    hint "Or \"lab\": on the lab itself, no GitHub, no account (docs: Without GitHub)."
+    ask NIXLAB_REPO "GitHub repo (owner/name), any git URL, or lab:" "$owner/$(basename "$PWD")"
+    lab_repo=0
+    if [[ $reply == lab ]]; then
+      repo="" repo_url="" lab_repo=1
+      # No gitRepository: a lab that never had one (modules/core/git-server
+      # starts it empty).
+      sed -i -E 's|^  gitRepository = .*$|  gitServer.enable = true; # the repository on the lab itself (docs: Without GitHub)|' "$vars"
+      return 0
+    fi
     if [[ $reply == *://* || $reply == *@*:* ]]; then repo="" repo_url=$reply
     else repo=$reply repo_url="https://github.com/$repo.git"; fi
     set_var gitRepository "\"$repo_url\""
@@ -130,7 +140,10 @@
   push_repo() {
     local d err
     if [[ -t 0 ]]; then d=y; else d=n; fi
-    if [[ -z $repo ]]; then
+    if [[ ''${lab_repo:-0} == 1 ]]; then
+      say "Your repo will live on the lab's first master (gitServer.enable), checked and rendered there on every push."
+      hint "Once that machine runs, the next nixlab command offers to point origin there (or: nixlab remote)."
+    elif [[ -z $repo ]]; then
       ask NIXLAB_PUSH "Push it to $repo_url? (y/n)" "$d"
       if [[ $reply == y* ]]; then
         git remote add origin "$repo_url" 2>/dev/null || git remote set-url origin "$repo_url"

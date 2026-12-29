@@ -183,6 +183,14 @@ let
         };
       };
     };
+    # The lab-hosted repository's node needs its fixed address.
+    "gitServer-enable" = {
+      value = true;
+      override = {
+        gitServer.enable = true;
+        nodes.tmaster.address = "192.168.1.10";
+      };
+    };
     "storage-longhorn-ui-exposure".value = "lan";
     "monitoring-prometheus-ui-exposure".value = "lan";
     "monitoring-alertmanager-ui-exposure".value = "lan";

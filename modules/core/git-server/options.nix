@@ -1,0 +1,160 @@
+# The lab-hosted repository, as vars.nix sees it (gitServer.*): a module of
+# nixlab's top-level evaluation (modules/top-level.nix), contributing these
+# settings to nixlab.modules.vars.gitServer, which modules/vars/options.nix
+# imports with every other feature's. One toggle: gitServer.enable, every
+# other setting defaulted. What follows from the settings (the node, both
+# addresses, which repository the nodes and the cluster read) is
+# ./default.nix's settingsOf: _nixlab.derived.gitRepository is its
+# `repository` (modules/vars/derived/platform.nix), what every reader
+# (the nodes' upgrades, Argo CD or Flux, nixlab upgrade and doctor) reads,
+# and the NixOS side (./native.nix), the per-app backups and the tools read
+# it too.
+{
+  nixlab.modules.vars.gitServer =
+    {
+      lib,
+      config,
+      options,
+      nixlab,
+      ...
+    }:
+
+    let
+      inherit (lib) mkOption types literalExpression;
+      inherit (nixlab) names;
+      cfg = config.gitServer;
+      gs = import ./. { inherit lib; };
+      server = gs.settingsOf nixlab config;
+      inherit (server) node;
+    in
+    {
+      options.gitServer = mkOption {
+        type = types.submodule {
+          options = {
+            enable = mkOption {
+              type = types.bool;
+              default = false;
+              description = "Host this repository on a node of the lab, in a Forgejo of the lab's own (a core service: not apps.forgejo, which stays yours for anything else), instead of GitHub or another git server: no account anywhere (docs: Without GitHub). Turn it on and push as usual: at that deploy the node copies the repository from gitRepository (its history, branches and tags) into it; every push to main is then checked there by Forgejo Actions (CI's steps, on the node), and the nodes and Argo CD or Flux follow it only once it passed. The next nixlab command offers to point your origin at it. Off again, the same way back.";
+            };
+            node = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              defaultText = literalExpression "the first master (by hostname)";
+              example = "master1";
+              description = "The node that hosts it (its Forgejo and runner), by its key in nodes or its hostname (default: the first master). It needs its fixed address (nodes.<name>.address): the other nodes and the cluster read the repository there.";
+            };
+            host = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              defaultText = literalExpression "\"git.<domain>\"";
+              description = "Where you reach it (its web UI, and git over HTTPS), through the gateway.";
+            };
+            port = mkOption {
+              type = types.port;
+              default = 3030;
+              description = "Its Forgejo's HTTP port on the node: the gateway's way in, and the nodes' and the cluster's (plain HTTP, from lan.subnet only).";
+            };
+            exposure = mkOption {
+              type = types.enum [
+                "lan"
+                "vpn"
+                "public"
+              ];
+              default = "lan";
+              description = "Who reaches it through the gateway, as an app's exposure: \"lan\" (your LAN and the VPN), \"vpn\" (only VPN users) or \"public\".";
+            };
+            owner = mkOption {
+              type = types.str;
+              default = "homelab";
+              description = "The organization the repository is in (made by itself, owned by its admin, \"nixlab\": its password is in the node's /var/lib/nixlab-git/admin-password).";
+            };
+            name = mkOption {
+              type = types.str;
+              default = "lab";
+              description = "The repository's name: <owner>/<name>.";
+            };
+            checkedBranch = mkOption {
+              type = types.str;
+              default = "checked";
+              description = "The branch the check moves to each commit of main that passed it: what the nodes upgrade from.";
+            };
+            check = mkOption {
+              type = types.submodule {
+                options = {
+                  timeoutMinutes = mkOption {
+                    type = types.ints.positive;
+                    default = 45;
+                    description = "How long a push's check (the render and every node's evaluation) may take before it fails.";
+                  };
+                  memoryMax = mkOption {
+                    type = types.str;
+                    default = "3G";
+                    description = "The most memory the runner (and so the check) may use on the node (systemd's MemoryMax): beyond it the check fails, the node's apps don't.";
+                  };
+                };
+              };
+              default = { };
+              description = "The check every push to main goes through on the node (Forgejo Actions, at the lowest CPU and disk priority; docs: Without GitHub).";
+            };
+          };
+        };
+        default = { };
+        description = "The lab's own git server: this repository hosted on one of its nodes, in a Forgejo of its own (not apps.forgejo), no account anywhere (docs: Without GitHub).";
+      };
+
+      config = lib.mkMerge [
+        # Through the gateway like an app (an external route, at its node).
+        {
+          routes.${gs.routeName} = lib.mkIf cfg.enable {
+            inherit (server) address port;
+            host = server.webHost;
+            inherit (cfg) exposure;
+          };
+        }
+        # (Only in the full vars evaluation, with modules/vars/derived's
+        # checks: the settings-only one, for the docs, has no assertions.)
+        (lib.optionalAttrs (options ? assertions) {
+          assertions = [
+            {
+              assertion = cfg.enable || config.gitRepository != null;
+              message = "gitRepository: set it to this repository's URL (like \"https://github.com/you/lab.git\"), or keep the repository on the lab itself: gitServer.enable = true (docs: Without GitHub).";
+            }
+          ]
+          ++ lib.optionals cfg.enable [
+            {
+              # (No masters yet, a fresh lab: nothing hosts it until one is added.)
+              assertion = cfg.node == null || node != null;
+              message = "gitServer.node: no node \"${toString cfg.node}\" in nodes (by key or hostname).";
+            }
+            {
+              assertion = node == null || node.address != null;
+              message = "gitServer: its node (${toString (node.hostname or "")}) needs its fixed address (nodes.<name>.address): the other nodes and the cluster read the repository there.";
+            }
+            {
+              assertion = lib.all names.isDnsLabel [
+                cfg.owner
+                cfg.name
+                cfg.checkedBranch
+              ];
+              message = "gitServer: owner, name and checkedBranch must be lowercase letters, digits and - (like \"homelab\", \"lab\", \"checked\").";
+            }
+            {
+              # Side by side with the catalog's Forgejo, never in its way.
+              assertion =
+                let
+                  f = config.apps.forgejo or null;
+                  on = f != null && f.enable;
+                  entry = nixlab.catalog.entries.forgejo;
+                in
+                !on
+                || (
+                  (if f.host != null then f.host else "forgejo.${config.domain}") != server.webHost
+                  && entry.native.port != cfg.port
+                );
+              message = "gitServer: its host (${server.webHost}) and port (${toString cfg.port}) must differ from apps.forgejo's: set gitServer.host or gitServer.port.";
+            }
+          ];
+        })
+      ];
+    };
+}

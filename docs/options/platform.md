@@ -5,8 +5,8 @@ The optional layers of the platform (all on by default) and how manifests reach 
 <!-- Generated from modules/vars/options.nix (nix build .#options-doc): don't edit by hand. -->
 
 <a id="gitRepository"></a>
-- **`gitRepository`**: This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from.
-  <br>*string*
+- **`gitRepository`**: This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from. With gitServer.enable, the nodes and the cluster read the lab-hosted copy instead, mirrored from here (it may then be left out: a lab that never had one).
+  <br>*null or string*, default `null`
 <a id="renderedBranch"></a>
 - **`renderedBranch`**: The branch the rendered manifests are committed to.
   <br>*string*, default `"k8s-rendered"`
@@ -97,6 +97,45 @@ How the manifests reach the cluster. More in the [guide](../architecture.md#kube
 <a id="gitops.ui.vpnGroups"></a>
 - **`gitops.ui.vpnGroups`**: With exposure = "vpn": only these VPN groups' users get in. Default: [ "admin" ].
   <br>*null or (list of string)*, default `null`
+
+
+<a id="gitServer"></a>
+## `gitServer`
+
+The lab's own git server: this repository hosted on one of its nodes, in a Forgejo of its own (not apps.forgejo), no account anywhere (docs: Without GitHub). More in the [guide](../without-github.md).
+
+<a id="gitServer.check"></a>
+- **`gitServer.check`**: The check every push to main goes through on the node (Forgejo Actions, at the lowest CPU and disk priority; docs: Without GitHub).
+<a id="gitServer.check.memoryMax"></a>
+- **`gitServer.check.memoryMax`**: The most memory the runner (and so the check) may use on the node (systemd's MemoryMax): beyond it the check fails, the node's apps don't.
+  <br>*string*, default `"3G"`
+<a id="gitServer.check.timeoutMinutes"></a>
+- **`gitServer.check.timeoutMinutes`**: How long a push's check (the render and every node's evaluation) may take before it fails.
+  <br>*positive integer, meaning &gt;0*, default `45`
+<a id="gitServer.checkedBranch"></a>
+- **`gitServer.checkedBranch`**: The branch the check moves to each commit of main that passed it: what the nodes upgrade from.
+  <br>*string*, default `"checked"`
+<a id="gitServer.enable"></a>
+- **`gitServer.enable`**: Host this repository on a node of the lab, in a Forgejo of the lab's own (a core service: not apps.forgejo, which stays yours for anything else), instead of GitHub or another git server: no account anywhere (docs: Without GitHub). Turn it on and push as usual: at that deploy the node copies the repository from gitRepository (its history, branches and tags) into it; every push to main is then checked there by Forgejo Actions (CI's steps, on the node), and the nodes and Argo CD or Flux follow it only once it passed. The next nixlab command offers to point your origin at it. Off again, the same way back.
+  <br>*boolean*, default `false`
+<a id="gitServer.exposure"></a>
+- **`gitServer.exposure`**: Who reaches it through the gateway, as an app's exposure: "lan" (your LAN and the VPN), "vpn" (only VPN users) or "public".
+  <br>*one of "lan", "vpn", "public"*, default `"lan"`
+<a id="gitServer.host"></a>
+- **`gitServer.host`**: Where you reach it (its web UI, and git over HTTPS), through the gateway.
+  <br>*null or string*, default `"git.<domain>"`
+<a id="gitServer.name"></a>
+- **`gitServer.name`**: The repository's name: &lt;owner&gt;/&lt;name&gt;.
+  <br>*string*, default `"lab"`
+<a id="gitServer.node"></a>
+- **`gitServer.node`**: The node that hosts it (its Forgejo and runner), by its key in nodes or its hostname (default: the first master). It needs its fixed address (nodes.&lt;name&gt;.address): the other nodes and the cluster read the repository there.
+  <br>*null or string*, default `the first master (by hostname)`
+<a id="gitServer.owner"></a>
+- **`gitServer.owner`**: The organization the repository is in (made by itself, owned by its admin, "nixlab": its password is in the node's /var/lib/nixlab-git/admin-password).
+  <br>*string*, default `"homelab"`
+<a id="gitServer.port"></a>
+- **`gitServer.port`**: Its Forgejo's HTTP port on the node: the gateway's way in, and the nodes' and the cluster's (plain HTTP, from lan.subnet only).
+  <br>*16 bit unsigned integer; between 0 and 65535 (both inclusive)*, default `3030`
 
 
 <a id="metallb"></a>

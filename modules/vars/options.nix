@@ -472,8 +472,9 @@ in
     };
 
     gitRepository = mkOption {
-      type = types.str;
-      description = "This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from.";
+      type = types.nullOr types.str;
+      default = null;
+      description = "This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from. With gitServer.enable, the nodes and the cluster read the lab-hosted copy instead, mirrored from here (it may then be left out: a lab that never had one).";
     };
     renderedBranch = str "The branch the rendered manifests are committed to." "k8s-rendered";
 

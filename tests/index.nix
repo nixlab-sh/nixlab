@@ -443,6 +443,15 @@ in
     definitions = [ "platform/gateway" ];
     sources = vm "gateway-switch.nix";
   };
+  # The lab-hosted repository (modules/core/git-server, gitServer.*).
+  git-server = {
+    definitions = [ "platform/git-server" ];
+    sources = [ "tests/unit/git-server.nix" ];
+  };
+  vm-git-server = {
+    definitions = [ "platform/git-server" ];
+    sources = vm "git-server.nix";
+  };
   # External routes (modules/core/gateway/routes.nix), on both runtimes.
   vm-routes = {
     definitions = [ "platform/gateway" ];

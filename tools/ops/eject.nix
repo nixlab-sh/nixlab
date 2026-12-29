@@ -115,7 +115,7 @@ let
 
       `nix flake check` evaluates every node. A new machine: [nixos-anywhere](https://github.com/nix-community/nixos-anywhere) (`nix run github:nix-community/nixos-anywhere -- --flake .#<node> root@<address>`), then put the age key on it (below) before its first boot. `nix develop` has sops, age, restic and nixos-rebuild.
 
-      The nodes' nightly upgrade (and continuous deploys, if you had them) keep building your repository's `main` (`${vars.gitRepository}`): push this repository there and they build it from now on, or turn `autoUpgrade` off in `vars.nix`.
+      The nodes' nightly upgrade (and continuous deploys, if you had them) keep building your repository's `main` (`${vars._nixlab.derived.gitRepository}`): push this repository there and they build it from now on, or turn `autoUpgrade` off in `vars.nix`.
     ''
     + lib.optionalString kube ''
 
