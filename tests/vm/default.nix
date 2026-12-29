@@ -186,6 +186,9 @@ in
   # tests/vm/routes-native.nix).
   vm-routes = callTest ./routes.nix { };
   vm-routes-native = callTest ./routes-native.nix { };
+  # The lab-hosted repository: a push checked, refused or taken, and the
+  # node deploying it (tests/vm/git-server.nix).
+  vm-git-server = callTest ./git-server.nix { };
   vm-native-app = callTest ./native-app.nix { };
   # A host (vars.nix hosts) on Ubuntu and on Debian themselves: its apps
   # through system-manager (modules/hosts).

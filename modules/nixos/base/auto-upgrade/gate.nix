@@ -58,6 +58,8 @@
   hostname,
   # The repository as a flake reference without ref or rev: git+https://...
   repo,
+  # The branch it upgrades to (main, or gitServer's checkedBranch).
+  branch ? "main",
   configName,
   # The nodes before this one in the upgrade order (hostnames).
   earlier ? [ ],
@@ -262,14 +264,14 @@ let
         done
       fi
       if [[ -z $rev || $rev == - ]]; then
-        rev=$(nix flake metadata --refresh --json ${esc "${repo}?ref=main"} | jq -r .revision)
+        rev=$(nix flake metadata --refresh --json ${esc "${repo}?ref=${branch}"} | jq -r .revision)
         echo "main is at $rev."
       fi
       echo "$rev" > "$run/rev"
       note upgrading "$rev" "$started"
       # (A targeted run leaves the nightly gate's metrics as they are.)
       [[ -n $targeted ]] || gate_metrics 0 0 0
-      flake=${esc "${repo}?ref=main&rev="}"$rev"${esc "#${configName}"}
+      flake=${esc "${repo}?ref=${branch}&rev="}"$rev"${esc "#${configName}"}
       flags=(--refresh --print-build-logs --flake "$flake")
 
       if [[ -n $targeted ]]; then
@@ -433,7 +435,7 @@ let
       [[ -n $missing ]] || exit 0
       echo "Waiting for a catalog image this node builds at its switch:"
       echo "$missing"
-      rev=$(nix flake metadata --refresh --json ${esc "${repo}?ref=main"} | jq -r .revision) \
+      rev=$(nix flake metadata --refresh --json ${esc "${repo}?ref=${branch}"} | jq -r .revision) \
         || { echo "main can't be fetched: not now." >&2; exit 0; }
       # The state: "<commit> <failures in a row> <last failure>". A commit
       # that worked isn't tried again; after a failure the next try waits

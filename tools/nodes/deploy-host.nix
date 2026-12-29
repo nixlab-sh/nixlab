@@ -49,7 +49,10 @@ let
     installer
     ;
   nix = "${nixBin}/nix --extra-experimental-features 'nix-command flakes'";
-  flake = name: "git+${vars.gitRepository}?ref=main#systemConfigs.${name}";
+  # The repository and branch the nodes read (gitRepository, or the
+  # lab-hosted copy and its checked branch: modules/core/git-server).
+  repo = "git+${vars._nixlab.derived.gitRepository}?ref=${vars._nixlab.derived.upgradeBranch}";
+  flake = name: "${repo}#systemConfigs.${name}";
 in
 mkTool {
   name = "deploy-host";
@@ -76,9 +79,7 @@ mkTool {
     declare -A login=(${cases (_: h: if h.user != null then h.user else vars.username)} )
     declare -A flake=(${cases (name: _: flake name)} )
     declare -A key=(${cases (name: _: name)} )
-    declare -A agePkg=(${
-      cases (_: h: "git+${vars.gitRepository}?ref=main#legacyPackages.${h.system}.nixlabHost.age")
-    } )
+    declare -A agePkg=(${cases (_: h: "${repo}#legacyPackages.${h.system}.nixlabHost.age")} )
     if [[ -z "$target" ]]; then echo "$usage" >&2; exit 2; fi
     if [[ -z "''${addr[$target]:-}" ]]; then
       echo "No host \"$target\" in vars.nix hosts: ${

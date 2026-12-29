@@ -214,7 +214,9 @@
   # GITOPS (Argo CD)
   # CI renders the Kubernetes manifests into `renderedBranch` of this repo;
   # Argo CD in the cluster syncs from there. Must be reachable by the cluster
-  # (a public repo, or add repo credentials to Argo CD).
+  # (a public repo, or add repo credentials to Argo CD). Or no GitHub at all:
+  # the repository on the lab itself, checked and rendered there on every
+  # push: gitServer.enable = true (docs: Without GitHub).
   # ============================================================
   gitRepository = "https://github.com/youruser/nixlab.git";
   renderedBranch = "k8s-rendered";

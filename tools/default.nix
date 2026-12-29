@@ -419,10 +419,16 @@ let
         details = "Each node builds main of your repository and switches, one at a time, masters first. Push your changes first. With continuous deploys, comin is asked to fetch main now, and waited for until it has deployed it; with autoUpgrade off, the node switches to main without a reboot. --force: upgrade even when the rollout is held (a node before it failed).";
       }
       {
+        name = "remote";
+        usage = "nixlab remote [--yes]";
+        about = "Where your lab's repository lives, and your origin following it";
+        details = "gitServer.enable moves the repository onto the lab at its next deploy (docs: Without GitHub), and off again back to gitRepository; your clone's origin is the one thing a deploy can't move. Every nixlab command checks it first and offers to point origin at the right one (with what it lacks pushed there); this is that check on its own. --yes: without asking.";
+      }
+      {
         name = "deploy-host";
         usage = "nixlab deploy-host <host> [--yes] [--dry-run]";
         about = "Run a host's apps (Ubuntu, Debian, ...): build and activate them there";
-        details = "A host is a Linux machine nixlab doesn't own (vars.nix hosts): over SSH, it installs Nix there if it's missing (asked first; --yes answers yes), makes the host's own age key there once and adds it as a recipient of your cluster's Secrets (secrets/k8s/ only; committed and pushed), builds the host's system from main of your repository (push your changes first) and activates it with system-manager, beside what's already there. Nothing else on the host changes. It upgrades itself nightly after that (autoUpgrade); run this again to upgrade now. --dry-run: the steps, without connecting.";
+        details = "A host is a Linux machine nixlab doesn't own (vars.nix hosts): over SSH, it installs Nix there if it's missing (asked first; --yes answers yes), makes the host's own age key there once, for its own apps' Secrets only (their copies in secrets/hosts/<host>/: nixlab secrets add-recipient --host, sync-hosts; committed and pushed), builds the host's system from main of your repository (push your changes first) and activates it with system-manager, beside what's already there. Nothing else on the host changes. It upgrades itself nightly after that (autoUpgrade); run this again to upgrade now. --dry-run: the steps, without connecting.";
       }
       {
         name = "status";
@@ -591,6 +597,7 @@ else
       restore = import ./data/restore.nix args;
       import = import ./data/import.nix args;
       upgrade = import ./ops/upgrade.nix args;
+      remote = import ./ops/remote.nix args;
       deploy-host = import ./nodes/deploy-host.nix (args // { secretsTool = tools.secrets; });
       routes = import ./ops/routes.nix args;
       mcp = import ./ops/mcp.nix (
@@ -659,5 +666,7 @@ else
     nixlab = (import ./cli.nix { inherit pkgs; }).mkCli {
       where = "your homelab repository";
       commands = cliCommands tools;
+      # Your clone's origin following gitServer.enable (tools/ops/remote.nix).
+      preStep = "remote";
     };
   }

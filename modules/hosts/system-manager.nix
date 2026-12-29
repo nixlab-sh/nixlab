@@ -124,6 +124,9 @@ in
       # (hosts by name, spaced like the nodes); a build or an activation
       # that fails leaves (or puts back) the last good system.
       au = vars.autoUpgrade;
+      # The repository and branch the nodes read (gitRepository, or the
+      # lab-hosted copy and its checked branch: modules/core/git-server).
+      repo = "git+${specialArgs.derived.gitRepository}?ref=${specialArgs.derived.upgradeBranch}";
       position =
         lib.length (nixlab.nodes.all vars)
         + lib.lists.findFirstIndex (n: n == name) 0 (lib.attrNames vars.hosts);
@@ -131,7 +134,7 @@ in
       pad = n: lib.fixedWidthString 2 "0" (toString n);
       upgrade = {
         systemd.services.nixlab-upgrade = {
-          description = "nixlab: this host's system from main of ${vars.gitRepository}";
+          description = "nixlab: this host's system from ${repo}";
           path = [
             pkgs.git
             pkgs.coreutils
@@ -139,12 +142,12 @@ in
           serviceConfig.Type = "oneshot";
           script = ''
             set -u
-            out=$(${paths.nixBin}/nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths --refresh ${lib.escapeShellArg "git+${vars.gitRepository}?ref=main#systemConfigs.${name}"}) \
-              || { echo "nixlab: main doesn't build here: staying on the current system"; exit 1; }
+            out=$(${paths.nixBin}/nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths --refresh ${lib.escapeShellArg "${repo}#systemConfigs.${name}"}) \
+              || { echo "nixlab: the new system doesn't build here: staying on the current system"; exit 1; }
             if [ "$(readlink -f ${paths.profile})" = "$out" ]; then echo "nixlab: up to date"; exit 0; fi
             ${paths.nixBin}/nix-env -p ${paths.profile} --set "$out"
             if ! "$out/bin/activate"; then
-              echo "nixlab: main's system didn't activate: back to the last good one"
+              echo "nixlab: the new system didn't activate: back to the last good one"
               ${paths.nixBin}/nix-env -p ${paths.profile} --rollback
               "$(readlink -f ${paths.profile})/bin/activate"
               exit 1
