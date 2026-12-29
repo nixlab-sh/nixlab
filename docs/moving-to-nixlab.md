@@ -20,13 +20,14 @@ You don't have to do this all at once, or on separate hardware: nixlab's gateway
 
 | You're coming from | Start here |
 |---|---|
-| Your own NixOS flake | [Coming From Your Own Flake](./coming-from-nixos.md) |
+| Your own NixOS flake | [Coming From Your Own Flake](./coming-from-nixos.md), also [inside your existing flake or machine](./coming-from-nixos.md#use-nixlab-inside-your-existing-flake-or-machine), without a reinstall |
 | Docker Compose (also Portainer, Dockge, Komodo) | [Coming From Docker Compose](./coming-from-docker-compose.md) |
 | Unraid | [Coming From Unraid](./coming-from-unraid.md) |
 | TrueNAS SCALE | [Coming From TrueNAS SCALE](./coming-from-truenas.md) |
 | Synology (Container Manager) | [Coming From Synology](./coming-from-synology.md) |
 | CasaOS, Umbrel, YunoHost, Runtipi | [Coming From App Platforms](./coming-from-app-platforms.md) |
 | Proxmox (one container or VM per app) | [Coming From Proxmox](./coming-from-proxmox.md) |
-| Kubernetes with Helm (Flux or Argo CD) | [Coming From Kubernetes](./coming-from-kubernetes.md) |
+| Kubernetes with Helm (Flux or Argo CD) | [Coming From Kubernetes](./coming-from-kubernetes.md), or keep your cluster: [Running nixlab's Apps on Your Own Cluster](./running-apps-on-your-cluster.md) |
+| A Linux machine that stays Ubuntu or Debian | [Running nixlab apps on Ubuntu, Debian and other Linux](./other-linux-hosts.md): nixlab runs apps on it as a host, without reinstalling it |
 
 Commands that do the copying and mapping for you (importing an app's data, a Compose file, secrets and DNS records) are on the [roadmap](./roadmap.md). Until then, these pages show the manual way, step by step.

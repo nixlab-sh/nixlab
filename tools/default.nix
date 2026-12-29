@@ -423,6 +423,12 @@ let
         details = "Each node builds main of your repository and switches, one at a time, masters first. Push your changes first. With continuous deploys, comin is asked to fetch main now, and waited for until it has deployed it; with autoUpgrade off, the node switches to main without a reboot. --force: upgrade even when the rollout is held (a node before it failed).";
       }
       {
+        name = "deploy-host";
+        usage = "nixlab deploy-host <host> [--yes] [--dry-run]";
+        about = "Run a host's apps (Ubuntu, Debian, ...): build and activate them there";
+        details = "A host is a Linux machine nixlab doesn't own (vars.nix hosts): over SSH, it installs Nix there if it's missing (asked first; --yes answers yes), builds the host's system from main of your repository (push your changes first) and activates it with system-manager, beside what's already there. Nothing else on the host changes. Run it again to upgrade. --dry-run: the steps, without connecting.";
+      }
+      {
         name = "status";
         usage = "nixlab status [--offline] [--json]";
         about = "The whole lab on one screen";
@@ -589,6 +595,7 @@ else
       restore = import ./data/restore.nix args;
       import = import ./data/import.nix args;
       upgrade = import ./ops/upgrade.nix args;
+      deploy-host = import ./nodes/deploy-host.nix args;
       routes = import ./ops/routes.nix args;
       mcp = import ./ops/mcp.nix (
         args

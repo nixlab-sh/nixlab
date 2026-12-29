@@ -1,7 +1,8 @@
 # lib/helpers/order.nix: the explicit merge-order bands for
 # networking.firewall.extraInputRules and a systemd service's preStart
 # (modules/nixos/{base,cluster,extras,native}), and for
-# systemd.tmpfiles.rules (tmpfiles.<layer>).
+# systemd.tmpfiles.rules (tmpfiles.<layer>) and environment.systemPackages
+# (packages.<writer>).
 {
   expect,
   is,
@@ -50,6 +51,20 @@ let
   private = "z /var/lib/private 0700 root root -";
   k3sBin = "L+ /usr/local/bin - - - - /run/current-system/sw/bin/";
   metrics = "d /var/lib/nixlab-metrics 0755 root root -";
+
+  # environment.systemPackages' bands, in the order lib/helpers/order.nix
+  # documents them (the system path's own order today).
+  packagesWriters = [
+    "storage"
+    "leftovers"
+    "backups"
+    "bootstrap"
+    "cluster"
+    "base"
+  ];
+  packagesValues = map (name: order.packages.${name}) packagesWriters;
+  # Where a package is in the master's merged list, by name.
+  packagesOf = lab: map lib.getName lab.nixosConfigurations.tmaster.config.environment.systemPackages;
 in
 {
   lib-order = expect "lib-order" [
@@ -73,6 +88,20 @@ in
     ) "on Kubernetes, k3s' rules (cluster) come before impermanence's /var/lib/private (base)")
     (is (before (rulesOf labs.no-kubernetes-multi) private metrics)
       "natively, impermanence's /var/lib/private (base) comes before monitoring's textfile directory (services)"
+    )
+    (is (lib.all builtins.isInt packagesValues) "every documented systemPackages writer has an integer band")
+    (is (increasing packagesValues) "the systemPackages bands are strictly increasing in the documented order (storage < leftovers < backups < bootstrap < cluster < base)")
+    (is (lib.all (v: v > 500 && v < 1000)
+      packagesValues
+    ) "the systemPackages bands sit between mkBefore (500) and the default priority (1000)")
+    (is
+      (
+        let
+          names = packagesOf labs.default;
+        in
+        before names "kubectl" "k3s" && before names "k3s" "vim"
+      )
+      "on the master, the bootstrap's kubectl comes before k3s (cluster), and k3s before the base tools' vim (base)"
     )
   ];
 }

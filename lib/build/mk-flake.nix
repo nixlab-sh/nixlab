@@ -45,7 +45,13 @@ in
   # nixosModules: each node as one NixOS module, for a NixOS configuration
   # of your own (docs/coming-from-nixos.md, "Use nixlab inside your
   # existing flake or machine").
-  inherit (lab) nixosConfigurations colmena nixosModules;
+  # Each host's system (vars.nix hosts): nixlab deploy-host activates it.
+  inherit (lab)
+    nixosConfigurations
+    colmena
+    nixosModules
+    systemConfigs
+    ;
 
   # nix run . -- <command> (nixlab <command>), or nix run .#<command> as before.
   apps.${system} =

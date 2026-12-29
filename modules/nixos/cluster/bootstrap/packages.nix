@@ -1,4 +1,5 @@
 {
+  config,
   lib,
   pkgs,
   engine,
@@ -8,7 +9,10 @@
 
 with lib;
 {
-  environment.systemPackages =
+  # mkOrder config.nixlab.order.packages.bootstrap: explicit merge order
+  # (lib/helpers/order.nix) for environment.systemPackages, written from
+  # several files.
+  environment.systemPackages = mkOrder config.nixlab.order.packages.bootstrap (
     with pkgs;
     [
       kubectl
@@ -24,5 +28,6 @@ with lib;
         where = "on this node; most need sudo";
         commands = nodeCommands;
       }
-    );
+    )
+  );
 }

@@ -184,6 +184,7 @@ in
   # (nixlab.core.top's nixlab.modules.vars), the rest by their file until
   # each moves too.
   imports = [
+    ../hosts/options.nix
     ../core/backups/options.nix
     ../core/storage/options.nix
   ]
@@ -246,7 +247,7 @@ in
         appOptions = {
           enable = enable "Run this catalog app." false;
           host = nullStr "Where it's reached (default <name>.<domain>).";
-          node = nullStr "The node it runs on, by hostname (default: natively, the first master; on Kubernetes, wherever it's scheduled).";
+          node = nullStr "The node it runs on, by hostname (default: natively, the first master; on Kubernetes, wherever it's scheduled), or a host's (hosts: natively only).";
           runtime = mkOption {
             type = types.nullOr (
               types.enum [

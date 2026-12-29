@@ -10,18 +10,20 @@ rec {
 
   enable = { userVars, ... }: userVars.statusPage.enable && userVars.statusPage.exposure != "none";
 
-  # Where the gateway's node reaches a native app (its Caddy's targets too).
-  # (A node by hostname, null if there's none: lib/nodes.nix byHostname,
-  # inlined so this file doesn't reach into lib/ itself: tests/unit/repo.nix
-  # no-cross-imports.)
+  # Where the gateway's node reaches a native app (its Caddy's targets too):
+  # on a node, or a host (vars.nix hosts, modules/hosts).
+  # (A node by hostname, null if there's none: lib/nodes.nix
+  # machineByHostname, inlined so this file doesn't reach into lib/ itself:
+  # tests/unit/repo.nix no-cross-imports.)
   addressOf =
     { derived, userVars }:
     a:
     if a.node == derived.core.gateway.node then
       "127.0.0.1"
     else
-      (lib.findFirst (n: n.hostname == a.node) null (lib.attrValues (userVars.nodes or { }))).address
-        or a.node;
+      (lib.findFirst (n: n.hostname == a.node) null (
+        lib.attrValues (userVars.nodes or { }) ++ lib.attrValues (userVars.hosts or { })
+      )).address or a.node;
 
   # Every native app with a host.
   monitored =

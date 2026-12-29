@@ -178,7 +178,10 @@ in
 
   config = lib.mkMerge [
     (lib.mkIf here {
-      environment.systemPackages = [ tools.leftovers ];
+      # lib.mkOrder config.nixlab.order.packages.leftovers: explicit merge order
+      # (lib/helpers/order.nix) for environment.systemPackages, written from
+      # several files.
+      environment.systemPackages = lib.mkOrder config.nixlab.order.packages.leftovers [ tools.leftovers ];
       systemd.services.nixlab-leftovers = unit "Tidy up after removed apps" tools.leftovers;
       systemd.timers.nixlab-leftovers = hourly;
     })

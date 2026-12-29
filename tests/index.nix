@@ -335,6 +335,30 @@ in
     definitions = catalog [ "forgejo" ];
     sources = vm "catalog-forgejo.nix";
   };
+  # Hosts (modules/hosts): Linux machines nixlab doesn't own.
+  hosts = {
+    definitions = [ "platform/hosts" ];
+    sources = [ "tests/unit/hosts.nix" ];
+  };
+  hosts-lift = {
+    definitions = [ "platform/hosts" ];
+    sources = [ "tests/unit/hosts.nix" ];
+  };
+  hosts-refused = {
+    definitions = [ "platform/hosts" ];
+    sources = [ "tests/unit/hosts.nix" ];
+  };
+  hosts-docs = {
+    definitions = [ "platform/hosts" ];
+    sources = [
+      "tests/unit/hosts.nix"
+      "docs/other-linux-hosts.md"
+    ];
+  };
+  vm-hosts = {
+    definitions = [ "platform/hosts" ];
+    sources = vm "hosts.nix";
+  };
   vm-native-app = {
     definitions = catalog [ "uptime-kuma" ];
     sources = vm "native-app.nix";
