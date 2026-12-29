@@ -41,6 +41,23 @@ rec {
     if ref == null then null else (vars.nodes or { }).${toString ref} or (byHostname vars ref);
   isNode = vars: ref: byRef vars ref != null;
 
+  # Your hosts (vars.nix hosts): Linux machines nixlab doesn't own, which
+  # run only native apps (modules/hosts). A host by its key or hostname;
+  # null if there's none.
+  hosts = vars: lib.attrValues (vars.hosts or { });
+  hostByHostname = vars: hostname: lib.findFirst (h: h.hostname == hostname) null (hosts vars);
+  hostByRef =
+    vars: ref:
+    if ref == null then null else (vars.hosts or { }).${toString ref} or (hostByHostname vars ref);
+  # Where a native app runs (its node, by hostname): a node, else a host;
+  # null if neither.
+  machineByHostname =
+    vars: hostname:
+    let
+      n = byHostname vars hostname;
+    in
+    if n != null then n else hostByHostname vars hostname;
+
   # The nightly upgrade's order (autoUpgrade): the masters first, then the
   # others, by hostname.
   upgradeOrder =

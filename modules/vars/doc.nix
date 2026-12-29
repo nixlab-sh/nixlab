@@ -28,6 +28,7 @@ let
         "clusterSshKey"
         "profile"
         "nodes"
+        "hosts"
         "os"
         "diskEncryption"
         "k3s"
@@ -113,6 +114,7 @@ let
   # Where each section's full explanation is.
   guides = {
     nodes = "../adding-nodes.md";
+    hosts = "../other-linux-hosts.md";
     os = "../coming-from-nixos.md#use-nixlab-inside-your-existing-flake-or-machine";
     diskEncryption = "../encryption.md";
     k3s = "../configuration.md#k3s";

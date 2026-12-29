@@ -190,6 +190,9 @@ in
   # node deploying it (tests/vm/git-server.nix).
   vm-git-server = callTest ./git-server.nix { };
   vm-native-app = callTest ./native-app.nix { };
+  # A host (vars.nix hosts) on Ubuntu itself: its apps through
+  # system-manager (modules/hosts).
+  vm-hosts = callTest ./hosts.nix { };
   # nixlab inside a NixOS machine it didn't install (os.ownsDisks and
   # os.wipesOnBoot off), through nixosModules (tests/vm/existing-nixos.nix).
   vm-existing-nixos = callTest ./existing-nixos.nix { };

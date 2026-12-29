@@ -425,6 +425,12 @@ let
         details = "gitServer.enable moves the repository onto the lab at its next deploy (docs: Without GitHub), and off again back to gitRepository; your clone's origin is the one thing a deploy can't move. Every nixlab command checks it first and offers to point origin at the right one (with what it lacks pushed there); this is that check on its own. --yes: without asking.";
       }
       {
+        name = "deploy-host";
+        usage = "nixlab deploy-host <host> [--yes] [--dry-run]";
+        about = "Run a host's apps (Ubuntu, Debian, ...): build and activate them there";
+        details = "A host is a Linux machine nixlab doesn't own (vars.nix hosts): over SSH, it installs Nix there if it's missing (asked first; --yes answers yes), builds the host's system from main of your repository (push your changes first) and activates it with system-manager, beside what's already there. Nothing else on the host changes. Run it again to upgrade. --dry-run: the steps, without connecting.";
+      }
+      {
         name = "status";
         usage = "nixlab status [--offline] [--json]";
         about = "The whole lab on one screen";
@@ -592,6 +598,7 @@ else
       import = import ./data/import.nix args;
       upgrade = import ./ops/upgrade.nix args;
       remote = import ./ops/remote.nix args;
+      deploy-host = import ./nodes/deploy-host.nix args;
       routes = import ./ops/routes.nix args;
       mcp = import ./ops/mcp.nix (
         args

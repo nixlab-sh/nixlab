@@ -115,6 +115,23 @@ mkTool {
       '') nodes
     )}
     esac
+    ${
+      let
+        hosts = vars.hosts or { };
+        names = lib.unique (lib.attrNames hosts ++ lib.catAttrs "hostname" (lib.attrValues hosts));
+      in
+      lib.optionalString (names != [ ]) ''
+        # A host (vars.nix hosts) is never installed: nixlab doesn't own it.
+        if [[ -z "$hostname" ]]; then
+          case "$node" in
+            ${lib.concatMapStringsSep "|" lib.escapeShellArg names})
+              echo "\"$node\" is a host (vars.nix hosts), a machine nixlab doesn't own: it's never installed (no disk is erased). Its apps: nixlab deploy-host $node." >&2
+              exit 1
+              ;;
+          esac
+        fi
+      ''
+    }
     if [[ -z "$hostname" ]]; then
       echo "No node \"$node\" in vars.nix (nodes: ${
         if nodes == { } then "none yet" else lib.concatStringsSep ", " (lib.attrNames nodes)

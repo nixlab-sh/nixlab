@@ -66,6 +66,7 @@
 - [Coming From Kubernetes](./coming-from-kubernetes.md)
   - [Running nixlab's Apps on Your Own Cluster](./running-apps-on-your-cluster.md)
 - [Coming From Synology](./coming-from-synology.md)
+- [Running Apps on Ubuntu, Debian and Other Linux](./other-linux-hosts.md)
 - [Leaving nixlab](./eject.md)
 - [Bringing Your Data](./importing-data.md)
 

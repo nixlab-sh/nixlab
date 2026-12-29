@@ -23,6 +23,51 @@ let
     dns.enable = false;
   };
 
+  # A host (vars.nix hosts: a Linux machine nixlab doesn't own, modules/hosts)
+  # beside one native master, and an app on it in its NixOS form: whoami,
+  # from nixpkgs (no image: the VM tests have no internet). extra: more of
+  # the app's settings (nixlab.app's).
+  hostApp =
+    extra:
+    { nixlab, ... }:
+    nixlab.app (
+      {
+        name = "greeter";
+        port = 8080;
+        runtime = "native";
+        node = "ubox";
+        env.WHOAMI_NAME = "host";
+        volumes.data = {
+          size = "1Gi";
+          native = "/var/lib/greeter";
+        };
+        nixos =
+          { pkgs, ... }:
+          {
+            systemd.services.greeter = {
+              wantedBy = [ "multi-user.target" ];
+              environment.WHOAMI_PORT_NUMBER = "8080";
+              serviceConfig = {
+                ExecStart = "${pkgs.whoami}/bin/whoami";
+                DynamicUser = true;
+                StateDirectory = "greeter";
+              };
+            };
+          };
+      }
+      // extra
+    );
+  hostLab = extra: {
+    overrides = nativeSingle // {
+      hosts.ubox = {
+        hostname = "ubox";
+        address = "192.168.1.3";
+      };
+    };
+    replace.nodes.tmaster = soloMaster "192.168.1.2";
+    extraAppModules = [ (hostApp extra) ];
+  };
+
   nativeAppVm = {
     overrides = allLayersOff // {
       metallb.enable = true;
@@ -295,6 +340,8 @@ in
 {
   inherit
     nativeSingle
+    hostApp
+    hostLab
     nativeAppVm
     nativeNextcloudLab
     variants
