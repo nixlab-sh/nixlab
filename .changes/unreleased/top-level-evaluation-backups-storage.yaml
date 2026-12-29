@@ -1,0 +1,15 @@
+kind: Under the hood
+body: |-
+  **Backups and storage are on nixlab's top-level evaluation too** (step
+  F of `docs/architecture-direction.md`): their settings, their node
+  modules (the backups' etcd snapshots and maintenance, Longhorn's gated
+  sync) and their Kubernetes modules (Longhorn's and per-app backups,
+  Longhorn itself) are deferred modules under
+  `nixlab.modules.<class>.{backups,storage}`, and nothing imports their
+  files by name any more. Nothing you write or deploy changes:
+    - their modules read the lab from the top-level configuration
+      (`nixlab.top`) instead of module arguments threaded in through
+      `specialArgs` (all of them: the backups' 9, storage's 6);
+    - their Kubernetes modules moved into each feature's folder:
+      `modules/core/backups/volumes.nix` and `apps.nix`,
+      `modules/core/storage/longhorn.nix`.
