@@ -527,6 +527,36 @@ let
   # (Refused, as a node is, while a native app has a mistake: an app on a
   # host asking for what a host doesn't have among them.)
   nativeAppErrors = nixidyEnv.config.nixlab.nativeAppErrors;
+  # A host's own copies of its apps' Secrets (modules/hosts/paths.nix):
+  # secrets/hosts/<name>/, next to secretsDir (secrets/k8s/).
+  hostSecretsDir =
+    name:
+    if secretsDir == null then
+      null
+    else
+      dirOf secretsDir + "/${(import ../../modules/hosts/paths.nix).hostSecrets}/${name}";
+  hostFor =
+    name: host:
+    hostSystems.forHost {
+      inherit name host;
+      # As a node's modules get them (the native apps module's), but its
+      # Secrets from its own copies.
+      specialArgs = specialArgsFor host.hostname // {
+        secretsDir = hostSecretsDir name;
+      };
+      apps = builtins.filter (a: a.node == host.hostname) (
+        builtins.attrValues nixidyEnv.config.nixlab.nativeApps
+      );
+      pkgs = imagePkgs.${host.system};
+      inherit
+        ((import ../../modules/nixos/base/system.nix {
+          pkgs = null;
+          userVars = allVars;
+        }).system
+        )
+        stateVersion
+        ;
+    };
   hostSystem =
     name: host:
     if nativeAppErrors != [ ] then
@@ -534,25 +564,7 @@ let
         lib.concatMapStrings (e: "  - ${e}\n") nativeAppErrors
       }"
     else
-      checked (
-        hostSystems.system {
-          inherit name host;
-          # As a node's modules get them (the native apps module's).
-          specialArgs = specialArgsFor host.hostname;
-          apps = builtins.filter (a: a.node == host.hostname) (
-            builtins.attrValues nixidyEnv.config.nixlab.nativeApps
-          );
-          pkgs = imagePkgs.${host.system};
-          inherit
-            ((import ../../modules/nixos/base/system.nix {
-              pkgs = null;
-              userVars = allVars;
-            }).system
-            )
-            stateVersion
-            ;
-        }
-      );
+      checked (hostFor name host).system;
 in
 {
   inherit nixidyEnvs nixidyEnv extraCatalog;
@@ -588,6 +600,11 @@ in
   # Each host's system (system-manager's): nixlab deploy-host <name>
   # activates it there.
   systemConfigs = builtins.mapAttrs hostSystem (allVars.hosts or { });
+  # Each host's apps' Secrets (<namespace>/<name>.yaml): nixlab secrets
+  # sync-hosts copies them for it (mkFlake bakes this into the tool).
+  hostSecrets = builtins.mapAttrs (name: host: (hostFor name host).secretFiles) (
+    allVars.hosts or { }
+  );
 
   colmena = {
     meta = {

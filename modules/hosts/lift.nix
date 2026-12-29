@@ -71,6 +71,10 @@ in
       + "${capabilities.nixosOnly.what}, which a host doesn't have: ${capabilities.nixosOnly.fix}"
     );
 
+  # (The apps' NixOS evaluation itself: what they read, e.g. their
+  # sops.secrets.)
+  config = apps;
+
   module = {
     systemd = {
       units = lib.mapAttrs (_: u: {

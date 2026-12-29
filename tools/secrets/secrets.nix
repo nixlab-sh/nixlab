@@ -26,7 +26,7 @@
 #                        in secrets.yaml, a recipient of secrets/k8s/ only),
 #                        so it no longer gets the nodes' key, which also
 #                        opens secrets.yaml. `init` runs it; twice-run safe
-#   add-recipient <age public key or age-plugin-yubikey recipient> [--cluster-only]
+#   add-recipient <age public key or age-plugin-yubikey recipient>
 #                        a second (or further) way to decrypt secrets.yaml
 #                        and secrets/k8s/: added to every rule in .sops.yaml
 #                        and rekeyed into every secret (sops updatekeys, as
@@ -35,6 +35,14 @@
 #                        those still work exactly as they did. Whoever
 #                        decrypts with an age-plugin-yubikey recipient needs
 #                        age-plugin-yubikey on their PATH (docs/secrets.md).
+#   add-recipient <age public key> --host <name>
+#                        a host's own key (vars.nix hosts): a rule of its own
+#                        for secrets/hosts/<name>/ only, its copies of the
+#                        Secrets its apps read (then sync-hosts). Never
+#                        secrets/k8s/ or secrets.yaml
+#   sync-hosts           each host's copies, from secrets/k8s/: written or
+#                        refreshed, and deleted once none of its apps reads
+#                        them (sync runs it)
 #   remove-recipient <age public key>
 #                        the opposite: out of .sops.yaml, and rekeyed out of
 #                        every secret, so it no longer decrypts anything.
@@ -77,6 +85,8 @@
 }:
 
 let
+  # Where hosts' copies are, next to secrets/k8s/ (modules/hosts/paths.nix).
+  inherit (import ../../modules/hosts/paths.nix) hostSecrets;
   nodeInfo = pkgs.writeText "nixlab-node-secrets.json" (
     builtins.toJSON {
       inherit (nodeSecrets)
@@ -105,10 +115,15 @@ mkTool {
     mkpasswd
     openssh
     qrencode
+    gnugrep
+    diffutils
   ];
   text = ''
     SECRETS=${secretsPath}
     DIR=''${NIXLAB_SECRETS_DIR:-secrets/k8s}
+    # Each host's own copies of the Secrets its apps read (vars.nix hosts:
+    # modules/hosts), next to $DIR.
+    HOSTS=$(dirname "$DIR")/${hostSecrets}
     # Where the list of Secrets comes from (the nixlab repo's tests point it
     # at a test setup).
     FROM=''${NIXLAB_SECRETS_FROM:-.#nixidyEnvs.x86_64-linux.homelab.config.nixlab.secrets}
@@ -128,6 +143,8 @@ mkTool {
       [[ -n "$data" ]] && return
       if [[ -n "$BAKED" && -z "''${NIXLAB_SECRETS_FROM:-}" ]]; then data=$(cat "$BAKED")
       else data=$(nix eval --json "$FROM" --apply 's: { inherit (s) declared values; }'); fi
+      # (Each host's Secrets: mkFlake bakes them in, from the hosts'
+      # systems; evaluated from $FROM there are none.)
     }
     # Each Secret once (a shared one under its file's name).
     secrets_json() { load; jq -c '.declared | map(select(.keys != [])) | unique_by(.file) | .[]' <<<"$data"; }
@@ -467,13 +484,12 @@ mkTool {
     every_secret_file() {
       [[ -f "$SECRETS" ]] && printf '%s\n' "$SECRETS"
       [[ -d "$DIR" ]] && find "$DIR" -name '*.yaml' | sort
+      [[ -d "$HOSTS" ]] && find "$HOSTS" -name '*.yaml' | sort
       return 0
     }
-    # (cluster: secrets/k8s/ only.)
     rekey_every_secret() {
-      local f n=0 only=''${1:-}
+      local f n=0
       while IFS= read -r f; do
-        [[ -z "$only" || "$f" != "$SECRETS" ]] || continue
         [[ -n "$f" ]] || continue
         if ! err=$(sops updatekeys -y "$f" 2>&1 >/dev/null); then
           echo "Couldn't re-encrypt $f for .sops.yaml's recipients: $err" >&2
@@ -484,17 +500,17 @@ mkTool {
       done < <(every_secret_file)
       echo "$n"
     }
-    # --cluster-only: a recipient of $DIR's rules only (never $SECRETS, the
-    # nodes' secrets), as the cluster's own key is: a host's
-    # (tools/nodes/deploy-host.nix), which decrypts its apps' Secrets.
     add_recipient() {
-      local pub=''${1:?usage: nixlab secrets add-recipient <age public key or age-plugin-yubikey recipient> [--cluster-only]}
-      local only="" arg
-      # (The command's other flags, --no-commit and the like, are read
-      # where every command reads them.)
+      local pub=''${1:?usage: nixlab secrets add-recipient <age public key or age-plugin-yubikey recipient> [--host <name>]}
+      local host="" prev="" arg
+      # --host <name>: a host's own key (below). (The command's other
+      # flags, --no-commit and the like, are read where every command
+      # reads them.)
       for arg in "''${@:2}"; do
-        [[ "$arg" != --cluster-only ]] || only=cluster
+        [[ "$prev" != --host ]] || host=$arg
+        prev=$arg
       done
+      if [[ -n "$host" ]]; then add_host_recipient "$pub" "$host"; return; fi
       need_sops_yaml
       [[ $pub =~ $RECIPIENT_RE ]] || { echo "Not an age recipient (age1..., or an age-plugin-yubikey one, age1yubikey1...): $pub" >&2; exit 1; }
       save_check .sops.yaml "$SECRETS" "$DIR"
@@ -504,22 +520,80 @@ mkTool {
         sops -d "$SECRETS" >/dev/null 2>&1 || { echo "Your age key ($SOPS_AGE_KEY_FILE) doesn't decrypt $SECRETS: point SOPS_AGE_KEY_FILE at the one that does." >&2; exit 1; }
         local rules; rules=$(yq -o json 'explode(.) | .creation_rules' .sops.yaml)
         recipient_shape_ok <<<"$rules" || recipient_manual add-recipient "a rule with more than one key group, or something other than age"
-        PUB=$pub ONLY=$only DIR=$DIR yq -i '
-          (.creation_rules[] | select(strenv(ONLY) == "" or ((.path_regex // "") | test("^" + strenv(DIR)))) | select(.key_groups != null) | .key_groups[0].age) += [strenv(PUB)]
-          | (.creation_rules[] | select(strenv(ONLY) == "" or ((.path_regex // "") | test("^" + strenv(DIR)))) | select(.key_groups == null) | select(.age != null) | .age) |=
+        PUB=$pub yq -i '
+          (.creation_rules[] | select(.key_groups != null) | .key_groups[0].age) += [strenv(PUB)]
+          | (.creation_rules[] | select(.key_groups == null) | select(.age != null) | .age) |=
               (if . == "" then strenv(PUB) else . + "," + strenv(PUB) end)
         ' .sops.yaml
-        if [[ -n "$only" ]]; then echo "  added $pub to $DIR's rules in .sops.yaml"; else echo "  added $pub to every rule in .sops.yaml"; fi
+        echo "  added $pub to every rule in .sops.yaml"
       fi
-      local n; n=$(rekey_every_secret "$only")
+      local n; n=$(rekey_every_secret)
       echo
-      if [[ -n "$only" ]]; then
-        echo "Done: $n secret(s) re-encrypted. $pub now decrypts $DIR (not $SECRETS)."
-      else
-        echo "Done: $n secret(s) re-encrypted. Either age key now decrypts $SECRETS and $DIR."
-      fi
+      echo "Done: $n secret(s) re-encrypted. Either age key now decrypts $SECRETS and $DIR."
       [[ $pub != age1yubikey1* ]] || echo "age-plugin-yubikey must be on PATH wherever that key decrypts (docs/secrets.md)."
-      save "secrets: add a recipient" .sops.yaml "$SECRETS" "$DIR"
+      save "secrets: add a recipient" .sops.yaml "$SECRETS" "$DIR" "$HOSTS"
+    }
+    # --- a host's own key: add-recipient --host <name>, sync-hosts ------------
+    # A host (vars.nix hosts, modules/hosts) isn't hardened by nixlab, so its
+    # key opens only its own copies of the Secrets its apps read:
+    # $HOSTS/<host>/<namespace>/<name>.yaml, under a rule of its own in
+    # .sops.yaml (first, so no broader rule matches them) for the lab's own
+    # recipients (secrets.yaml's: never the cluster's key, nor another
+    # host's) and its key. Never $DIR, never $SECRETS. sync-hosts (sync and
+    # nixlab deploy-host run it) writes each host's copies from $DIR, and
+    # deletes the ones none of its apps reads any more: an app moved off a
+    # host takes its Secrets' copies, and with them the host's key, along.
+    host_rule() { printf '%s/%s/.*\.yaml$' "$HOSTS" "$1"; }
+    hosts_with_keys() {
+      yq -o json 'explode(.) | .creation_rules' .sops.yaml \
+        | jq -r --arg h "$HOSTS/" '.[] | .path_regex // "" | select(startswith($h)) | ltrimstr($h) | split("/")[0]' | sort -u
+    }
+    host_files() { load; jq -r --arg h "$1" '(.hosts // {})[$h] // [] | .[]' <<<"$data"; }
+    # (nosave: the caller commits it.)
+    sync_hosts() {
+      need_sops_yaml
+      local h f src dst changed=0 want
+      while IFS= read -r h; do
+        [[ -n "$h" ]] || continue
+        mapfile -t want < <(host_files "$h")
+        for f in "''${want[@]}"; do
+          src="$DIR/$f" dst="$HOSTS/$h/$f"
+          [[ -f "$src" ]] || { echo "  $h: $src doesn't exist yet (nixlab secrets sync makes it)" >&2; continue; }
+          if [[ -f "$dst" ]] && cmp -s <(sops -d "$src") <(sops -d "$dst"); then continue; fi
+          mkdir -p "$(dirname "$dst")"
+          sops -d "$src" | sops -e --filename-override "$dst" --input-type yaml --output-type yaml /dev/stdin > "$dst.new"
+          mv "$dst.new" "$dst"
+          echo "  $h: $dst"
+          changed=1
+        done
+        [[ -d "$HOSTS/$h" ]] || continue
+        while IFS= read -r dst; do
+          f=''${dst#"$HOSTS/$h/"}
+          if printf '%s\n' "''${want[@]}" | grep -qxF -- "$f"; then continue; fi
+          rm -f "$dst"
+          echo "  $h: removed $dst (none of its apps reads it now)"
+          changed=1
+        done < <(find "$HOSTS/$h" -name '*.yaml' | sort)
+        find "$HOSTS/$h" -type d -empty -delete
+      done < <(hosts_with_keys)
+      [[ $changed == 0 || ''${1:-} == nosave ]] || save "secrets: hosts' own copies" "$HOSTS"
+      return 0
+    }
+    add_host_recipient() {
+      local pub=$1 host=$2 rules lab
+      load
+      jq -e --arg h "$host" '(.hosts // {}) | has($h)' <<<"$data" >/dev/null \
+        || { echo "No host \"$host\" in vars.nix hosts (by its key there)." >&2; exit 1; }
+      save_check .sops.yaml "$HOSTS"
+      rules=$(yq -o json 'explode(.) | .creation_rules' .sops.yaml)
+      lab=$(jq -c --arg f "$SECRETS" '[.[] | select(.path_regex as $r | $r != null and ($f | test($r)))][0] | .key_groups[0].age // null' <<<"$rules")
+      [[ "$lab" != null ]] || recipient_manual "add-recipient --host" "no rule for $SECRETS with one key group of age recipients"
+      RULE=$(host_rule "$host") LAB=$lab PUB=$pub yq -i '
+        .creation_rules |= ([{"path_regex": strenv(RULE), "key_groups": [{"age": (env(LAB) + [strenv(PUB)])}]}] + map(select(.path_regex != strenv(RULE))))
+      ' .sops.yaml
+      echo "  .sops.yaml: $(host_rule "$host") for your own recipients and $host's key ($pub), nothing else"
+      sync_hosts nosave
+      save "secrets: $host's own key, for its own Secrets" .sops.yaml "$HOSTS"
     }
     remove_recipient() {
       local pub=''${1:?usage: nixlab secrets remove-recipient <age public key>}
@@ -546,7 +620,7 @@ mkTool {
       echo "  removed $pub from .sops.yaml"
       echo
       echo "Done: $n secret(s) re-encrypted. $pub no longer decrypts $SECRETS or $DIR."
-      save "secrets: remove a recipient" .sops.yaml "$SECRETS" "$DIR"
+      save "secrets: remove a recipient" .sops.yaml "$SECRETS" "$DIR" "$HOSTS"
     }
     # The lab's age key, as text and a QR code, to the terminal only: never
     # a file or a log (--force-stdout, for scripts that know what they're
@@ -851,7 +925,7 @@ mkTool {
         else
           # (Before sync: it may add the cluster's values for the nodes there.)
           [[ $NO_NODES == 1 ]] || save_check "$SECRETS"
-          sync; sync_nodes
+          sync; sync_nodes; sync_hosts
         fi
         ;;
 
@@ -938,11 +1012,12 @@ mkTool {
 
       split-key) split_key ;;
       add-recipient) add_recipient "''${2:-}" "''${@:3}" ;;
+      sync-hosts) sync_hosts ;;
       remove-recipient) remove_recipient "''${2:-}" ;;
       backup-key) backup_key "''${@:2}" ;;
 
       *)
-        echo "usage: nixlab secrets list | sync [--yes | --generated-only] [--no-commit] [--apply] | set <value> [--generate] [--force] [--no-commit] [--apply] | get <value> | edit <ns>/<name> | split-key | add-recipient <age public key> [--cluster-only] | remove-recipient <age public key> | backup-key [--force-stdout]" >&2
+        echo "usage: nixlab secrets list | sync [--yes | --generated-only] [--no-commit] [--apply] | set <value> [--generate] [--force] [--no-commit] [--apply] | get <value> | edit <ns>/<name> | split-key | add-recipient <age public key> [--host <name>] | sync-hosts | remove-recipient <age public key> | backup-key [--force-stdout]" >&2
         exit 2
         ;;
     esac

@@ -3,10 +3,10 @@
 # as hosts.<name>.user (else username), with sudo there:
 #   1. Nix: there, or (asked first; --yes answers for you) installed with
 #      NixOS's nix-installer, the installer system-manager is tested with;
-#   2. its own age key, made there once (never yours: the host's Secrets
-#      are encrypted for it, as a recipient of secrets/k8s/ only, added
-#      here with nixlab secrets add-recipient --cluster-only, committed and
-#      pushed);
+#   2. its own age key, made there once (never yours), a recipient of its
+#      own copies of its apps' Secrets only (secrets/hosts/<name>/: nixlab
+#      secrets add-recipient --host, then sync-hosts each time, committed
+#      and pushed);
 #   3. the host builds its system from main of gitRepository, like a node's
 #      upgrade (push your changes first): systemConfigs.<name>, its
 #      native apps through system-manager;
@@ -75,6 +75,10 @@ mkTool {
     declare -A addr=(${cases (_: h: h.address)} )
     declare -A login=(${cases (_: h: if h.user != null then h.user else vars.username)} )
     declare -A flake=(${cases (name: _: flake name)} )
+    declare -A key=(${cases (name: _: name)} )
+    declare -A agePkg=(${
+      cases (_: h: "git+${vars.gitRepository}?ref=main#legacyPackages.${h.system}.nixlabHost.age")
+    } )
     if [[ -z "$target" ]]; then echo "$usage" >&2; exit 2; fi
     if [[ -z "''${addr[$target]:-}" ]]; then
       echo "No host \"$target\" in vars.nix hosts: ${
@@ -114,19 +118,23 @@ mkTool {
     f=''${flake[$target]}
     # Its own age key, made there once with age as the host's system pins
     # it; its public key back here.
-    keygen="age=\$(${nix} build --no-link --print-out-paths --refresh '$f.config.nixpkgs.pkgs.age') && { sudo test -f ${ageKey} || { sudo install -d -m 0700 ${dirOf ageKey} && sudo \"\$age/bin/age-keygen\" -o ${ageKey} 2>/dev/null; }; } && sudo \"\$age/bin/age-keygen\" -y ${ageKey}"
+    a=''${agePkg[$target]} k=''${key[$target]}
+    keygen="age=\$(${nix} build --no-link --print-out-paths --refresh '$a') && { sudo test -f ${ageKey} || { sudo install -d -m 0700 ${dirOf ageKey} && sudo \"\$age/bin/age-keygen\" -o ${ageKey} 2>/dev/null; }; } && sudo \"\$age/bin/age-keygen\" -y ${ageKey}"
     if [[ $dry == 1 ]]; then
-      echo "Its own age key, made there once (never yours), a recipient of your cluster's Secrets..."
+      echo "Its own age key, made there once (never yours), for its own apps' Secrets only..."
       echo "  (dry run) on $dest: $keygen"
-      echo "  (dry run) here: nixlab secrets add-recipient <its public key> --cluster-only, if .sops.yaml doesn't have it yet (committed and pushed)"
+      echo "  (dry run) here: nixlab secrets add-recipient <its public key> --host $k, if .sops.yaml doesn't have it yet, then nixlab secrets sync-hosts (committed and pushed)"
     else
       echo "Its own age key (made there once, never yours)..."
       pub=$(there "$keygen" | tr -d '\r' | grep -E '^age1[0-9a-z]+$' | tail -1) || true
       [[ -n "$pub" ]] || { echo "Couldn't make or read $target's age key (${ageKey})." >&2; exit 1; }
       if ! grep -qF "$pub" .sops.yaml; then
-        echo "Adding $target's key ($pub) to your cluster's Secrets (secrets/k8s/ only)..."
-        nixlab-secrets add-recipient "$pub" --cluster-only
+        echo "$target's key ($pub): a rule of its own, for its apps' Secrets only..."
+        nixlab-secrets add-recipient "$pub" --host "$k"
       fi
+      # Its copies of its apps' Secrets, as they are now (an app moved off
+      # it takes its copies, and the key on them, along).
+      nixlab-secrets sync-hosts
     fi
 
     # One command there: the store path it built is what it activates.

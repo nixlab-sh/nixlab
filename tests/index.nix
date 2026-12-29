@@ -355,6 +355,10 @@ in
       "docs/other-linux-hosts.md"
     ];
   };
+  tool-hosts-secrets = {
+    definitions = [ "platform/hosts" ];
+    sources = [ "tests/unit/hosts-secrets.nix" ];
+  };
   hosts-native = {
     definitions = [ "platform/hosts" ];
     sources = [ "tests/unit/hosts.nix" ];

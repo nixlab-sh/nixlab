@@ -21,7 +21,11 @@ let
   paths = import ./paths.nix;
 in
 {
-  system =
+  # { system; secretFiles; }: its system-manager configuration, and the
+  # Secrets its apps read (each <namespace>/<name>.yaml, as under
+  # secrets/k8s/): its own copies, under specialArgs.secretsDir
+  # (secrets/hosts/<name>/, nixlab secrets sync-hosts), are what it decrypts.
+  forHost =
     {
       # Its key in hosts, and its settings (hosts.<name>).
       name,
@@ -36,7 +40,7 @@ in
       # the nodes' (modules/nixos/base/system.nix).
       stateVersion,
       # What a node's NixOS modules get as arguments (mkNixlab's
-      # specialArgsFor), for this hostname.
+      # specialArgsFor), for this hostname, with secretsDir its own copies'.
       specialArgs,
     }:
     let
@@ -155,22 +159,41 @@ in
           };
         };
       };
+      dir = specialArgs.secretsDir;
+      secretFiles =
+        if dir == null then
+          [ ]
+        else
+          lib.unique (
+            map (f: lib.removePrefix "${toString dir}/" f) (
+              lib.filter (lib.hasPrefix "${toString dir}/") (
+                map (s: toString s.sopsFile) (lib.attrValues lifted.config.sops.secrets)
+              )
+            )
+          );
+      missing = lib.filter (f: !builtins.pathExists (dir + "/${f}")) secretFiles;
     in
-    if lifted.errors != [ ] then
-      throw "nixlab: host ${host.hostname}:\n${lib.concatMapStrings (e: "  - ${e}\n") lifted.errors}"
-    else
-      inputs.system-manager.lib.makeSystemConfig {
-        modules = [
-          {
-            nixpkgs.hostPlatform = host.system;
-            nixpkgs.config.allowUnfree = true;
-          }
-          lifted.module
-          # sops-nix's own group for what it decrypts (NixOS has it).
-          (lib.mkIf (lifted.module.systemd.units ? "sops-install-secrets.service") {
-            users.groups.keys = { };
-          })
-        ]
-        ++ lib.optional au.enable upgrade;
-      };
+    {
+      inherit secretFiles;
+      system =
+        if lifted.errors != [ ] then
+          throw "nixlab: host ${host.hostname}:\n${lib.concatMapStrings (e: "  - ${e}\n") lifted.errors}"
+        else if missing != [ ] then
+          throw "nixlab: host ${host.hostname}: its own copies of its apps' Secrets aren't there yet (${toString dir}: ${lib.concatStringsSep ", " missing}): nixlab deploy-host ${name} makes them (nixlab secrets sync-hosts)"
+        else
+          inputs.system-manager.lib.makeSystemConfig {
+            modules = [
+              {
+                nixpkgs.hostPlatform = host.system;
+                nixpkgs.config.allowUnfree = true;
+              }
+              lifted.module
+              # sops-nix's own group for what it decrypts (NixOS has it).
+              (lib.mkIf (lifted.module.systemd.units ? "sops-install-secrets.service") {
+                users.groups.keys = { };
+              })
+            ]
+            ++ lib.optional au.enable upgrade;
+          };
+    };
 }

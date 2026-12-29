@@ -53,22 +53,29 @@ let
   mentions = what: errors: lib.any (lib.hasInfix what) errors;
 
   # Backed up, and a second app from its image.
-  full =
-    (mkTestLab (
-      lib.recursiveUpdate (hostLab { }) {
-        overrides.backups = s3AppBackups;
-        extraAppModules = [
-          (hostApp {
-            name = "boxed";
-            port = 8081;
-            nixos = null;
-            image = testImages.whoami;
-            env.WHOAMI_PORT_NUMBER = "8081";
-          })
-          (hostApp { })
-        ];
-      }
-    )).systemConfigs.ubox.config;
+  fullLab = mkTestLab (
+    lib.recursiveUpdate (hostLab { }) {
+      overrides.backups = s3AppBackups;
+      extraAppModules = [
+        (hostApp {
+          name = "boxed";
+          port = 8081;
+          nixos = null;
+          image = testImages.whoami;
+          env.WHOAMI_PORT_NUMBER = "8081";
+        })
+        (hostApp { })
+      ];
+    }
+  );
+  full = fullLab.systemConfigs.ubox.config;
+  # An app with a Secret on the host, and the same app moved to the node.
+  secret.secretEnv.TOKEN = {
+    secret = "greeter";
+    key = "token";
+  };
+  withSecret = mkTestLab (hostLab secret);
+  movedOff = mkTestLab (hostLab (secret // { node = "tmaster"; }));
   units = lib.attrNames full.systemd.units;
   timer = sm.systemd.units."nixlab-upgrade.timer".text;
   # The host's turn: after the lab's one node.
@@ -81,6 +88,16 @@ let
 in
 {
   hosts-native = expect "hosts-native" [
+    (is (
+      fullLab.hostSecrets.ubox == [ "_shared/backup-credentials.yaml" ]
+      && withSecret.hostSecrets.ubox == [ "greeter/greeter.yaml" ]
+    ) "a host's apps' Secrets, by file: what its own copies are of")
+    (is (
+      movedOff.hostSecrets.ubox == [ ]
+    ) "an app moved off the host: its Secret isn't the host's any more")
+    (is (
+      !(builtins.tryEval withSecret.systemConfigs.ubox.drvPath).success
+    ) "the host's system isn't built before its own copies are there (nixlab secrets sync-hosts)")
     (is (lib.elem "podman-boxed.service" units) "an app's image runs under Podman there")
     (is (full.environment.etc ? "containers/policy.json") "with Podman's configuration")
     (is (

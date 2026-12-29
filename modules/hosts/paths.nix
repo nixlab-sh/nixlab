@@ -7,9 +7,14 @@
   # system-manager's generations: the current one is what runs.
   profile = "/nix/var/nix/profiles/system-manager-profiles";
   # The host's own age key (never yours): made on the host by deploy-host,
-  # its public key a recipient of secrets/k8s/ (nixlab secrets
-  # add-recipient --cluster-only), read by sops-nix there.
+  # its public key a recipient of its own Secrets' copies only (nixlab
+  # secrets add-recipient --host), read by sops-nix there.
   ageKey = "/var/lib/nixlab-host/age.key";
+  # Each host's own copies of the Secrets its apps read, next to
+  # secrets/k8s/: secrets/<this>/<host>/<namespace>/<name>.yaml, encrypted
+  # for the lab's recipients and that host's key only (nixlab secrets
+  # sync-hosts).
+  hostSecrets = "hosts";
   # Nix's installer, when deploy-host installs it (asked first).
   installer = "https://channels.nixos.org/nix-latest/nix-installer";
 }
