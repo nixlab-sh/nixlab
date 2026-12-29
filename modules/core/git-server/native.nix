@@ -17,8 +17,8 @@
 #   secrets are encrypted, as on GitHub). Every boot it puts nixlab's
 #   workflow (./workflow.nix) back if it's missing or changed, sets the
 #   workflow's secret (the repository's URL with a token, for the check to
-#   push the render), and writes the runner's registration token;
-# - the runner (act_runner, host mode, its own instance): jobs run on the
+#   push the render), and registers the runner (once);
+# - the runner (forgejo-runner, host mode, its own instance and user): jobs run on the
 #   node itself with its Nix (./check.nix's nixlab-lab-check), one at a
 #   time, niced, at idle I/O priority, under gitServer.check.memoryMax.
 #
@@ -111,14 +111,17 @@
       };
       workflow = import ./workflow.nix { inherit (server) runnerLabel mainBranch; };
       # (nixpkgs' unit for the instance: its name escaped.)
-      runner = "gitea-runner-${utils.escapeSystemdPath server.runnerLabel}";
+      runner = "forgejo-runner-${utils.escapeSystemdPath server.runnerLabel}";
       api = "http://127.0.0.1:${toString d.port}/api/v1";
       adminName = "nixlab";
       passwordFile = "${dir}/admin-password";
       repoApi = "${api}/repos/${cfg.owner}/${cfg.name}";
       workflowFile = pkgs.writeText "nixlab.yml" workflow.text;
       tokenFile = "${server.dir}/token";
-      runnerEnv = "${server.dir}/runner.env";
+      # The runner's registration (made once through Forgejo's API).
+      runnerUuid = "${dir}/runner-uuid";
+      runnerToken = "${dir}/runner-token";
+      runnerUser = "${user}-runner";
     in
     {
       options.modules.gitServer.check = lib.mkOption {
@@ -228,7 +231,7 @@
             token=$(cat ${tokenFile} 2>/dev/null || true)
             if [ -z "$token" ] || ! curl -sf -H "Authorization: token $token" ${api}/user >/dev/null; then
               token=$(nixlab-git-forgejo admin user generate-access-token --username "$admin" \
-                --token-name "nixlab-git-$(date +%s)" --scopes write:repository,write:organization,read:user --raw)
+                --token-name "nixlab-git-$(date +%s)" --scopes write:repository,write:organization,write:admin,read:user --raw)
               printf '%s' "$token" >${tokenFile}
             fi
             call() { curl -sf -H "Authorization: token $token" -H "Content-Type: application/json" "$@"; }
@@ -270,36 +273,51 @@
             fi
 
             # The runner's registration.
-            printf 'TOKEN=%s\n' "$(nixlab-git-forgejo actions generate-runner-token)" >${runnerEnv}
+            if [ ! -s ${runnerUuid} ] || [ ! -s ${runnerToken} ]; then
+              reg=$(jq -n --arg n ${lib.escapeShellArg hostname} '{name: $n, ephemeral: false}' | call -X POST -d @- ${api}/admin/actions/runners)
+              printf '%s' "$reg" | jq -r .uuid >${runnerUuid}
+              printf '%s' "$reg" | jq -r .token >${runnerToken}
+            fi
           '';
         };
 
-        services.gitea-actions-runner = {
-          package = pkgs.forgejo-runner;
-          instances.${server.runnerLabel} = {
-            enable = true;
-            name = hostname;
-            url = "http://127.0.0.1:${toString d.port}";
-            tokenFile = runnerEnv;
-            labels = [ "${server.runnerLabel}:host" ];
-            hostPackages = [
-              pkgs.bash
-              pkgs.coreutils
-              pkgs.git
-              config.nix.package
-              check.run
-            ];
-            settings.runner = {
+        services.forgejo-runner.instances.${server.runnerLabel} = {
+          enable = true;
+          settings = {
+            runner = {
+              labels = [ "${server.runnerLabel}:host" ];
               capacity = 1;
               timeout = "${toString (cfg.check.timeoutMinutes + 5)}m";
             };
+            server.connections.default = {
+              url = "http://127.0.0.1:${toString d.port}";
+              uuid = "@UUID@";
+            };
           };
+          secrets.server.connections.default.token_url = runnerToken;
+          hostPackages = [
+            pkgs.bash
+            pkgs.coreutils
+            pkgs.git
+            config.nix.package
+            check.run
+          ];
         };
         systemd.services.${runner} = {
           after = [ "nixlab-git-repository.service" ];
           wants = [ "nixlab-git-repository.service" ];
           unitConfig.StartLimitIntervalSec = 0;
+          # Its UUID into its config (nixpkgs' module takes the token from a
+          # file, not the UUID yet: its own NixOS test does the same).
+          preStart = ''
+            cp -f ${config.services.forgejo-runner.instances.${server.runnerLabel}.configFile} ./config.yaml
+            chmod u+w ./config.yaml
+            ${lib.getExe pkgs.replace-secret} "@UUID@" "$CREDENTIALS_DIRECTORY/UUID" ./config.yaml
+          '';
           serviceConfig = {
+            ExecStart = lib.mkForce "${lib.getExe config.services.forgejo-runner.package} daemon --config ./config.yaml";
+            LoadCredential = [ "UUID:${runnerUuid}" ];
+            User = runnerUser;
             RestartSec = lib.mkForce 30;
             Nice = 19;
             IOSchedulingClass = "idle";
@@ -308,7 +326,7 @@
         };
         # The check builds with the node's Nix (its daemon lets only the
         # admin in otherwise: modules/nixos/base/nix.nix).
-        nix.settings.allowed-users = [ config.systemd.services.${runner}.serviceConfig.User ];
+        nix.settings.allowed-users = [ runnerUser ];
 
         # lib.mkOrder config.nixlab.order.native: explicit merge order
         # (lib/helpers/order.nix) for extraInputRules, written from several

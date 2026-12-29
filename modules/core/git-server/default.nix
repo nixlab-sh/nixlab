@@ -16,7 +16,7 @@
 #                 its admin and the lab's repository made by itself at the
 #                 deploy that turns it on (copied from gitRepository, every
 #                 branch and tag; empty without one), Forgejo Actions and a
-#                 runner (act_runner, host mode, with Nix) running
+#                 runner (forgejo-runner, host mode, with Nix) running
 #                 ./check.nix on every push to main: niced, idle I/O, a
 #                 memory limit and a timeout. The read side for the nodes
 #                 and Argo CD or Flux: its plain HTTP port, from lan.subnet

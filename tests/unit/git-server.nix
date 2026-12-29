@@ -47,7 +47,7 @@ let
   check = read parts.check.realCheck;
   setup = m.systemd.services.nixlab-git-repository.script;
   runner = m.systemd.services.${parts.runner};
-  instance = m.services.gitea-actions-runner.instances.nixlab-git;
+  instance = m.services.forgejo-runner.instances.nixlab-git;
   # Both: the lab's own and the catalog's Forgejo, on the same node.
   both = mkTestLab {
     overrides = lib.recursiveUpdate overrides {
@@ -120,20 +120,21 @@ in
     (is (
       lib.hasInfix parts.workflow.file setup
       && lib.hasInfix "actions/secrets/NIXLAB_REPOSITORY" setup
-      && lib.hasInfix "forgejo actions generate-runner-token" setup
+      && lib.hasInfix "admin/actions/runners" setup
       && lib.hasInfix "runs-on: nixlab-git" parts.workflow.text
       && lib.hasInfix "nixlab-lab-check" parts.workflow.text
     ) "it keeps nixlab's workflow and its secret in the repository, and registers the runner")
     (is
       (
         instance.enable
-        && instance.labels == [ "nixlab-git:host" ]
+        && instance.settings.runner.labels == [ "nixlab-git:host" ]
         && instance.settings.runner.capacity == 1
         && lib.elem parts.check.run instance.hostPackages
         && runner.serviceConfig.Nice == 19
         && runner.serviceConfig.IOSchedulingClass == "idle"
         && runner.serviceConfig.MemoryMax == "3G"
-        && lib.elem "gitea-runner" m.nix.settings.allowed-users
+        && lib.elem "nixlab-git-runner" m.nix.settings.allowed-users
+        && runner.serviceConfig.User == "nixlab-git-runner"
       )
       "the runner: on the node, with its Nix, one job at a time, niced, idle I/O, under check.memoryMax"
     )
@@ -157,7 +158,7 @@ in
     (is (
       lib.hasInfix "ip saddr ${lab.vars.lan.subnet} tcp dport 3030 accept" m.networking.firewall.extraInputRules
       && !(w.systemd.services ? nixlab-git-repository)
-      && !(w.services.gitea-actions-runner.instances ? nixlab-git)
+      && !(w.services.forgejo-runner.instances ? nixlab-git)
     ) "the read side for the LAN only, and only on its node")
     (is (
       lib.hasInfix "/nixlab-git'" m.systemd.services.nixlab-backup-git.script
