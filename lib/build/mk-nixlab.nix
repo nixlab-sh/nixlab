@@ -417,14 +417,16 @@ let
       # The explicit merge-order bands (lib/helpers/order.nix), for every
       # writer of an order-sensitive option (`lines`:
       # networking.firewall.extraInputRules, a systemd service's preStart;
-      # the list systemd.tmpfiles.rules): a config option, not the `nixlab` module argument, since
+      # the lists systemd.tmpfiles.rules and environment.systemPackages):
+      # a config option, not the `nixlab` module argument, since
       # VM tests give extra nodes theirs only as _module.args, which a
       # module reached through `imports` can't use for a function argument
       # (specialArgsFor below); `config` doesn't have that restriction.
       {
         options.nixlab.order = lib.mkOption {
-          # The `lines` bands, and the systemd.tmpfiles.rules ones
-          # (tmpfiles.<layer>).
+          # The `lines` bands, and the systemd.tmpfiles.rules and
+          # environment.systemPackages ones (tmpfiles.<layer>,
+          # packages.<writer>).
           type = lib.types.attrsOf (lib.types.either lib.types.int (lib.types.attrsOf lib.types.int));
           internal = true;
           readOnly = true;

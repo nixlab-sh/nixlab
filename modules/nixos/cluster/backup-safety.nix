@@ -198,7 +198,12 @@ in
         format = "yaml";
         key = "stringData/RESTIC_PASSWORD";
       };
-      environment.systemPackages = [ tools.maintenance ];
+      # lib.mkOrder config.nixlab.order.packages.backups: explicit merge order
+      # (lib/helpers/order.nix) for environment.systemPackages, written from
+      # several files.
+      environment.systemPackages = lib.mkOrder config.nixlab.order.packages.backups [
+        tools.maintenance
+      ];
       systemd.services.nixlab-backup-maintenance = {
         description = "nixlab: check the backups${lib.optionalString b.appendOnly ", and prune them"}";
         after = [ "network-online.target" ];
