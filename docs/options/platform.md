@@ -105,7 +105,7 @@ How the manifests reach the cluster. More in the [guide](../architecture.md#kube
 The lab's own git server: this repository hosted on one of its nodes, in a Forgejo of its own (not apps.forgejo), no account anywhere (docs: Without GitHub). More in the [guide](../without-github.md).
 
 <a id="gitServer.check"></a>
-- **`gitServer.check`**: How long a push's check (the render and every node's evaluation) may take before it fails.
+- **`gitServer.check`**: The check every push to main goes through on the node (Forgejo Actions, at the lowest CPU and disk priority; docs: Without GitHub).
 <a id="gitServer.check.memoryMax"></a>
 - **`gitServer.check.memoryMax`**: The most memory the runner (and so the check) may use on the node (systemd's MemoryMax): beyond it the check fails, the node's apps don't.
   <br>*string*, default `"3G"`
