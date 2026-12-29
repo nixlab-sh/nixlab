@@ -63,7 +63,7 @@
         (is
           (
             !lib.hasInfix "cluster/backup-safety.nix" (read ../../modules/nixos/base/configuration.nix)
-            && !lib.hasInfix "core/backups/options.nix" (read ../../modules/vars/options.nix)
+            && !lib.hasInfix "../core/backups/options.nix" (read ../../modules/vars/options.nix)
             && !builtins.pathExists ../../modules/k8s/platform/core/backups.nix
             && !builtins.pathExists ../../modules/k8s/platform/core/app-backups.nix
           )

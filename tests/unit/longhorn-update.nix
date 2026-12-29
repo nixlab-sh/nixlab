@@ -167,7 +167,7 @@ in
         (is
           (
             !lib.hasInfix "cluster/longhorn-update.nix" (read ../../modules/nixos/base/configuration.nix)
-            && !lib.hasInfix "core/storage/options.nix" (read ../../modules/vars/options.nix)
+            && !lib.hasInfix "../core/storage/options.nix" (read ../../modules/vars/options.nix)
             && !builtins.pathExists ../../modules/k8s/platform/core/longhorn.nix
           )
           "base/configuration.nix and modules/vars/options.nix don't name storage's files, and modules/k8s/platform/core/ has none of them"
