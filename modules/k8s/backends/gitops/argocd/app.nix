@@ -53,7 +53,9 @@
           )
       );
 
-      applications.argocd = lib.mkIf vars.argocd {
+      # (Only nixlab's own: on your cluster, kubernetes.external, your
+      # Argo CD syncs the render, apps/ above included.)
+      applications.argocd = lib.mkIf (vars.argocd && vars.layers.gitops) {
         namespace = "argocd";
         createNamespace = true;
         syncWave = -1;

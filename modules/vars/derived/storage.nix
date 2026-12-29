@@ -28,7 +28,14 @@ in
   };
 
   config._nixlab.derived = {
-    storageClass = if d.layers.storage then "longhorn" else "local-path";
+    # (Your own cluster's: kubernetes.external.storageClass.)
+    storageClass =
+      if (d.external.storageClass or null) != null then
+        d.external.storageClass
+      else if d.layers.storage then
+        "longhorn"
+      else
+        "local-path";
     backups =
       let
         b = withoutNulls config.backups;

@@ -1,0 +1,25 @@
+kind: New
+body: |-
+  **nixlab's apps on your own Kubernetes cluster:** with
+  `kubernetes.external.enable = true` (and no `nodes`), nixlab renders only
+  its app layer - the catalog's apps and your `apps/`, the same render CI
+  pushes - for your own Argo CD or Flux (`kubernetes.external.gitops`) to
+  sync from the rendered branch, and installs nothing else: no k3s, no
+  machines, none of its core. See
+  [Running nixlab's Apps on Your Own Cluster](docs/running-apps-on-your-cluster.md).
+  Also:
+    - each app's HTTPRoute attaches to your Gateway API gateway for its
+      exposure level (`kubernetes.external.gateways.lan`/`.public`: name,
+      namespace, listener, where its pods run for the apps'
+      NetworkPolicies);
+    - every volume on your storage class (`kubernetes.external.storageClass`),
+      your labels on every app's namespace (`namespaceLabels`), SOPS
+      Secrets once your controller decrypts them (`sops = true`);
+    - what works on any cluster and what needs nixlab's own (single sign-on,
+      DNS, the VPN, certificates, its gateway and login, monitoring,
+      backups, machines) is data: whatever needs the latter is refused with
+      the setting and the fix, and `nixlab install`, `add-node`, `grow` and
+      the other machine commands refuse;
+    - VM-tested (`vm-external-cluster`): one app's render applied with
+      kubectl to a plain k3s with a Gateway API gateway runs, binds its
+      volume and answers through that gateway.

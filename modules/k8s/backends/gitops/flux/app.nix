@@ -73,8 +73,11 @@
           lib.attrValues apps
         )
       );
+      # (flux-system only for nixlab's own Flux: yours has its own.)
       namespaces = lib.subtractLists declared (
-        lib.unique ([ namespace ] ++ map (app: app.namespace) (lib.attrValues apps))
+        lib.unique (
+          lib.optional vars.layers.gitops namespace ++ map (app: app.namespace) (lib.attrValues apps)
+        )
       );
 
       source = {
@@ -156,14 +159,16 @@
           annotations."kustomize.toolkit.fluxcd.io/prune" = "disabled";
           # nixlab's: the master deletes it once no app has it and it's empty
           # (modules/nixos/cluster/leftovers.nix).
-          labels = nixlab.leftovers.namespaceLabels;
+          labels = nixlab.leftovers.namespaceLabels // (vars.external.namespaceLabels or { });
         };
       }) namespaces;
 
       fileName = o: "flux-apps/${o.kind}-${o.metadata.name}.yaml";
     in
     {
-      applications.flux = lib.mkIf vars.flux {
+      # (Only nixlab's own: on your cluster, kubernetes.external, your
+      # Flux syncs flux-apps/ and the apps.)
+      applications.flux = lib.mkIf (vars.flux && vars.layers.gitops) {
         inherit namespace;
         syncWave = -1;
         helm.releases.flux = {

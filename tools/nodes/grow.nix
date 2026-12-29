@@ -89,6 +89,7 @@ let
 in
 mkTool {
   name = "grow";
+  machines = true;
   runtimeInputs = with pkgs; [
     coreutils
     gnugrep

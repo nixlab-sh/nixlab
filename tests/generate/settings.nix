@@ -139,6 +139,7 @@ let
     "gitops-enable" = "no-gitops";
     "cloudflare-enable" = "no-cloudflare";
     "nas-enable" = "nas";
+    "kubernetes-external-enable" = "external-cluster";
   };
   reusedValue = {
     "profile" = "single";
@@ -149,6 +150,7 @@ let
     "gitops-enable" = false;
     "cloudflare-enable" = false;
     "nas-enable" = true;
+    "kubernetes-external-enable" = true;
   };
 
   # A value that's refused on its own: it needs another setting too

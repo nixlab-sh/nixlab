@@ -259,7 +259,8 @@ let
   #   groups           its VPN groups when it falls back to "vpn"
   webUiSpecs = {
     argocd = {
-      on = d.argocd;
+      # (nixlab's own Argo CD: never yours, kubernetes.external.)
+      on = d.argocd && d.layers.gitops;
       setting = "gitops.ui";
       cfg = config.gitops.ui;
       unauthenticated = false;
