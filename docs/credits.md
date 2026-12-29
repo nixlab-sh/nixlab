@@ -16,9 +16,11 @@ nixlab itself: its flake inputs.
 | `comin` | <https://github.com/nlewo/comin> |
 | `disko` | <https://github.com/nix-community/disko> |
 | `impermanence` | <https://github.com/nix-community/impermanence> |
+| `nix-vm-test` | <https://github.com/numtide/nix-vm-test> |
 | `nixidy` | <https://github.com/arnarg/nixidy> |
 | `nixpkgs` | <https://github.com/nixos/nixpkgs> |
 | `sops-nix` | <https://github.com/mic92/sops-nix> |
+| `system-manager` | <https://github.com/numtide/system-manager> |
 
 
 ## Platform

@@ -177,11 +177,17 @@ in
   # engine's (gitops.enable, gitops.engine, gitops.ui) and the network
   # stack's (network.stack) are the same, under modules/k8s/backends/
   # (Kubernetes backends, not core services). The features already on
-  # nixlab's top-level evaluation (all of them now: modules/top-level.nix,
+  # nixlab's top-level evaluation (DNS, single sign-on, the gateway, GitOps,
+  # the network stack, the VPN, monitoring, backups and storage so far:
+  # modules/top-level.nix,
   # docs/architecture-direction.md step F) aren't named here at all: their
-  # settings come with every feature's vars modules (nixlab.core.top's
-  # nixlab.modules.vars).
-  imports = lib.attrValues nixlab.core.top.config.nixlab.modules.vars;
+  # settings come with every feature's vars modules
+  # (nixlab.core.top's nixlab.modules.vars), the rest by their file until
+  # each moves too.
+  imports = [
+    ../hosts/options.nix
+  ]
+  ++ lib.attrValues nixlab.core.top.config.nixlab.modules.vars;
   options = {
     username = mkOption {
       type = types.str;
@@ -239,7 +245,7 @@ in
         appOptions = {
           enable = enable "Run this catalog app." false;
           host = nullStr "Where it's reached (default <name>.<domain>).";
-          node = nullStr "The node it runs on, by hostname (default: natively, the first master; on Kubernetes, wherever it's scheduled).";
+          node = nullStr "The node it runs on, by hostname (default: natively, the first master; on Kubernetes, wherever it's scheduled), or a host's (hosts: natively only).";
           runtime = mkOption {
             type = types.nullOr (
               types.enum [

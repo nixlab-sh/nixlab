@@ -187,6 +187,9 @@ in
   vm-routes = callTest ./routes.nix { };
   vm-routes-native = callTest ./routes-native.nix { };
   vm-native-app = callTest ./native-app.nix { };
+  # A host (vars.nix hosts) on Ubuntu itself: its apps through
+  # system-manager (modules/hosts).
+  vm-hosts = callTest ./hosts.nix { };
   # nixlab inside a NixOS machine it didn't install (os.ownsDisks and
   # os.wipesOnBoot off), through nixosModules (tests/vm/existing-nixos.nix).
   vm-existing-nixos = callTest ./existing-nixos.nix { };
