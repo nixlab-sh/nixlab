@@ -184,6 +184,17 @@ in
           [
             "${what}: exposure must be \"public\", \"lan\", \"vpn\" or \"none\", not ${builtins.toJSON level}"
           ]
+        # On your own cluster (kubernetes.external): no VPN of nixlab's,
+        # and a route needs your gateway for its level
+        # (modules/k8s/external/capabilities.nix: vpn, routes).
+        else if level == "vpn" && d.external != null then
+          [
+            "${what}: exposure = \"vpn\" needs the VPN (nixlab's own WireGuard), which only nixlab's own cluster has, and the apps run on yours (kubernetes.external.enable): use \"lan\" or \"public\" (each through your gateway for it)"
+          ]
+        else if d.exposure.routed level && d.external != null && !(d.external.gateways ? ${level}) then
+          [
+            "${what}: exposure = \"${level}\" needs Routes (an HTTPRoute on your gateway for \"${level}\"): name that gateway in kubernetes.external.gateways.${level} = { name; namespace; }, or use another level"
+          ]
         else if level == "vpn" && !(d.layers.vpn || d.nativeVpn) then
           [
             "${what}: exposure = \"vpn\" serves it only through the VPN, which is off: turn the VPN on (vpn.enable = true), or use \"lan\""

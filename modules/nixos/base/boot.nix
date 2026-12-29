@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -7,7 +8,10 @@
 {
   boot = {
     tmp.cleanOnBoot = true;
-    loader = {
+    # GRUB on nixlab's disk layout (its ESP and BIOS boot partition:
+    # modules/os/disko), with os.ownsDisks; off, the machine's own boot
+    # loader stays.
+    loader = lib.mkIf config.nixlab.os.ownsDisks {
       efi.canTouchEfiVariables = true;
       timeout = 10;
       grub = {

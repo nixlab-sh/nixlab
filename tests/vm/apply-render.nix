@@ -31,7 +31,8 @@ pkgs.writeShellApplication {
     mapfile -t crds < <(find -L "$ENV" -name 'CustomResourceDefinition-*.yaml' | sort)
     # CRDs for real either way (Argo CD applies them first).
     for f in "''${crds[@]}"; do kube apply --server-side --force-conflicts -f "$f" >/dev/null || { echo "CRD ''${f#"$ENV"/} rejected" >&2; exit 1; }; done
-    wait_established 120 "''${crds[@]/#/-f}" >/dev/null
+    # (None: an app's own directory, say, with no CRDs of its own.)
+    [[ ''${#crds[@]} -eq 0 ]] || wait_established 120 "''${crds[@]/#/-f}" >/dev/null
     mapfile -t namespaces < <(grep -RhoE '^  namespace: [a-z0-9-]+' "$ENV" | awk '{print $2}' | sort -u)
     ns_file=$(mktemp)
     for ns in "''${namespaces[@]}"; do

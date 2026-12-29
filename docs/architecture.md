@@ -139,9 +139,11 @@ During early boot, a systemd initrd service (`rollback`) runs before `/` is moun
 
 The result: every boot starts from a clean slate. Files written to `/` during a session vanish on the next reboot.
 
+Both are switches (`modules/os/`): `os.ownsDisks` (this layout, and GRUB on it) and `os.wipesOnBoot` (the rollback, and the bind mounts below). Off, on a NixOS machine nixlab didn't install, the machine's own filesystems stay, nothing is wiped, and every path below stays a plain path where it is ([Coming From Your Own Flake](./coming-from-nixos.md#use-nixlab-inside-your-existing-flake-or-machine)).
+
 ### What persists
 
-The [impermanence](https://github.com/nix-community/impermanence) module (`modules/nixos/base/impermanence/default.nix`) bind-mounts selected paths from `/persist` into the fresh `/`:
+The [impermanence](https://github.com/nix-community/impermanence) module (`modules/os/impermanence/default.nix`) bind-mounts selected paths from `/persist` into the fresh `/`:
 
 | Paths | What |
 |---|---|
@@ -311,7 +313,7 @@ Per runtime:
 
 | | Kubernetes (`kubernetes.nix`) | Native (`native.nix`) |
 |---|---|---|
-| Runs | the monitoring namespace's charts (`modules/k8s/platform/core/monitoring.nix`): the light flavor's prometheus chart, or kube-prometheus-stack | Prometheus and Alertmanager on `monitoring.node` (`modules/core/monitoring/prometheus`), the exporters on every node |
+| Runs | the monitoring namespace's charts (`modules/core/monitoring/app.nix`): the light flavor's prometheus chart, or kube-prometheus-stack | Prometheus and Alertmanager on `monitoring.node` (`modules/core/monitoring/prometheus`), the exporters on every node |
 | Its own rules | its flavor's own rules, plus the GitOps controller in use's alerts | `nixlab.nodes`: `NodeDown`, `NodeFilesystemAlmostFull`, the essentials' `NodeSystemdUnitFailed`, its `Watchdog` |
 | Secrets | the Secret, mounted at `/etc/alertmanager/secrets/alertmanager-notifications/` | systemd credentials |
 | Scrapes a node | node-exporter as a DaemonSet (the host's root at `/host/root`), smartctl at each Kubernetes node's address | each node's address (localhost on its own) |

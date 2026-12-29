@@ -119,7 +119,7 @@
   );
 
   # environment.persistence is written in one place only
-  # (modules/nixos/base/impermanence, step C2-style: nixlab.persist.
+  # (modules/os/impermanence, step C2-style: nixlab.persist.
   # directories/files, keyed by path, rendered sorted there): every other
   # module (and catalog/'s native sides, through modules/nixos/native/apps/
   # volumes.nix) sets nixlab.persist.directories/files instead, so moving
@@ -129,7 +129,7 @@
   persistence-keyed = testLib.markWholeTree (
     pkgs.runCommand "persistence-keyed" { } ''
       cd ${lib.cleanSource ../../.}
-      renderer='modules/nixos/base/impermanence/default.nix'
+      renderer='modules/os/impermanence/default.nix'
       fail=0
       while IFS=: read -r file line text; do
         [ "$file" = "$renderer" ] && continue

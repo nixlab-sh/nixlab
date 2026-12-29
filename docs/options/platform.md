@@ -22,6 +22,38 @@ Kubernetes (k3s) on the nodes. Off: every app runs natively, behind a gateway on
 <a id="kubernetes.enable"></a>
 - **`kubernetes.enable`**: Run k3s and the platform's Kubernetes layers.
   <br>*boolean*, default `true`
+<a id="kubernetes.external"></a>
+- **`kubernetes.external`**: nixlab's apps on your own Kubernetes cluster.
+<a id="kubernetes.external.enable"></a>
+- **`kubernetes.external.enable`**: nixlab's apps on a Kubernetes cluster that's yours: nixlab renders them (nixlab render, and CI to the rendered branch) for your Argo CD or Flux, and installs nothing else - no k3s, no machines (nodes stays empty), none of its own core. What needs nixlab's own cluster is refused (docs: Running nixlab's apps on your own cluster).
+  <br>*boolean*, default `false`
+<a id="kubernetes.external.gateways"></a>
+- **`kubernetes.external.gateways`**: Your Gateway API gateways, by exposure level ("lan", "public"): an app's route attaches to the one for its level. A level without one is refused for every app that has it.
+  <br>*attribute set of (submodule)*, default `{ }`
+<a id="kubernetes.external.gateways.<name>.name"></a>
+- **`kubernetes.external.gateways.<name>.name`**: The Gateway's name.
+  <br>*string*
+<a id="kubernetes.external.gateways.<name>.namespace"></a>
+- **`kubernetes.external.gateways.<name>.namespace`**: The Gateway's namespace.
+  <br>*string*
+<a id="kubernetes.external.gateways.<name>.podNamespace"></a>
+- **`kubernetes.external.gateways.<name>.podNamespace`**: Where the gateway's own pods run, which each app's NetworkPolicies let in (networkPolicies.enable). Null: the Gateway's namespace.
+  <br>*null or string*, default `null`
+<a id="kubernetes.external.gateways.<name>.sectionName"></a>
+- **`kubernetes.external.gateways.<name>.sectionName`**: The Gateway's listener the routes attach to (null: any listener that takes them).
+  <br>*null or string*, default `null`
+<a id="kubernetes.external.gitops"></a>
+- **`kubernetes.external.gitops`**: Your GitOps controller, which syncs the rendered branch: "argocd" (apply apps/, the app-of-apps, once) or "flux" (apply flux-apps/ once).
+  <br>*one of "argocd", "flux"*, default `"argocd"`
+<a id="kubernetes.external.namespaceLabels"></a>
+- **`kubernetes.external.namespaceLabels`**: Labels on every namespace the apps get (your cluster's own conventions).
+  <br>*attribute set of string*, default `{ }`
+<a id="kubernetes.external.sops"></a>
+- **`kubernetes.external.sops`**: Your GitOps controller decrypts SOPS-encrypted Secrets, so apps with Secrets can run: Flux with a Secret sops-age in flux-system holding your age key; Argo CD with KSOPS as a config management plugin named ksops (nixlab's own Argo CD has both).
+  <br>*boolean*, default `false`
+<a id="kubernetes.external.storageClass"></a>
+- **`kubernetes.external.storageClass`**: The storage class every volume is on (kubectl get storageclass). Needed.
+  <br>*null or string*, default `null`
 <a id="kubernetes.runsApps"></a>
 - **`kubernetes.runsApps`**: Apps without a runtime of their own run on Kubernetes when they can. Off: natively (on their node, by default the first master), Kubernetes still on: the first step of shrinking a cluster to one machine (nixlab shrink), each app's data handed over through its per-app backups.
   <br>*boolean*, default `true`
@@ -50,7 +82,7 @@ How the manifests reach the cluster. More in the [guide](../architecture.md#kube
 
 <a id="gitops.enable"></a>
 - **`gitops.enable`**: A GitOps controller deploys from the rendered branch. Off: k3s applies nixlab's manifests itself.
-  <br>*boolean*, default `profile != "single"`
+  <br>*boolean*, default `profile != "single" && kubernetes.enable && !kubernetes.external.enable`
 <a id="gitops.engine"></a>
 - **`gitops.engine`**: The GitOps controller: Argo CD (with its web UI) or Flux (lighter, no UI).
   <br>*one of "argocd", "flux"*, default `"argocd"`
@@ -74,7 +106,7 @@ MetalLB: fixed LAN addresses for services.
 
 <a id="metallb.enable"></a>
 - **`metallb.enable`**: Off: k3s' own load balancer (or Cilium's, with network.stack = "cilium"), on the nodes' addresses.
-  <br>*boolean*, default `profile != "single" && kubernetes.enable && network.stack != "cilium"`
+  <br>*boolean*, default `profile != "single" && kubernetes.enable && !kubernetes.external.enable && network.stack != "cilium"`
 
 
 <a id="storage"></a>
@@ -84,7 +116,7 @@ The lab's storage: volumes replicated across nodes (Longhorn), or not.
 
 <a id="storage.enable"></a>
 - **`storage.enable`**: Off: k3s' local-path storage (a volume lives on one node).
-  <br>*boolean*, default `profile != "single" && kubernetes.enable`
+  <br>*boolean*, default `profile != "single" && kubernetes.enable && !kubernetes.external.enable`
 <a id="storage.longhorn"></a>
 - **`storage.longhorn`**: Settings only Longhorn itself has.
 <a id="storage.longhorn.autoUpdate"></a>
@@ -113,7 +145,7 @@ The gateway (Gateway API): https://&lt;app&gt;.&lt;domain&gt;.
 
 <a id="ingress.enable"></a>
 - **`ingress.enable`**: Route apps through the gateway.
-  <br>*boolean*, default `kubernetes.enable`
+  <br>*boolean*, default `kubernetes.enable && !kubernetes.external.enable`
 
 
 <a id="certManager"></a>
@@ -131,6 +163,6 @@ cert-manager: TLS certificates.
   <br>*null or one of "public", "lan", "vpn", "none"*, default `null`
 <a id="certManager.enable"></a>
 - **`certManager.enable`**: Issue certificates (Let's Encrypt with Cloudflare, otherwise an internal CA).
-  <br>*boolean*, default `kubernetes.enable`
+  <br>*boolean*, default `kubernetes.enable && !kubernetes.external.enable`
 
 

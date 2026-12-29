@@ -85,7 +85,7 @@ Platform services are nixidy modules in `modules/k8s/platform/<area>/`: every mo
 - Put it behind a switch (`vars.features.<name>`), so it can be turned off and its secrets aren't generated when it is.
 - Give it a `syncWave` that fits the [order](./app-modules.md#sync-waves).
 - Declare its Secrets in `modules/k8s/secrets/default.nix` and where each value comes from in `secrets/values.nix`; `nixlab secrets sync` then generates or asks for them.
-- If it needs state on the nodes, add the paths to `modules/nixos/base/impermanence/`.
+- If it needs state on the nodes, add the paths to `modules/os/impermanence/`.
 - An image nixlab runs goes in `pins/default.nix` (`images.<name>`, by tag and digest), read as `nixlab.images.<name>`: never a literal elsewhere (the `pins` check fails on one).
 - A chart's own images run by digest too: `nix run .#fix` pins each image the renders have without one in `pins/default.nix` (`images.<name> = { ref; from = "chart:<chart>"; }`), and every render gets it with its digest (`pinChartImages` in `lib/images.nix`). After adding or changing a chart, run it; the `chart-images` check fails, naming the images, until you do. An image whose component compares its pods' images with its own tag as strings (Longhorn's manager) can't take a digest: it runs by tag (`byDigest = false`, with `why`).
 - Its updates come as one (`update:platform/<name>`: the chart, the chart's images and its images together, in the weekly update and in Renovate alike), once `lib/pin-owners.nix`'s `platform` map names its chart and images (a catalog app's are found in its entry). A pin nobody owns is updated on its own. `nix run .#fix` writes Renovate's groups into `renovate.json5`; the `renovate-groups` check says when they're out of date.

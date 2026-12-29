@@ -47,7 +47,7 @@ Cloudflare: Let's Encrypt certificates, public DNS records and DDNS. Off: an int
   <br>*null or string*, default `null`
 <a id="cloudflare.enable"></a>
 - **`cloudflare.enable`**: Use Cloudflare (needs cloudflare_token in the secrets).
-  <br>*boolean*, default `true`
+  <br>*boolean*, default `!kubernetes.external.enable`
 <a id="cloudflare.publicIp"></a>
 - **`cloudflare.publicIp`**: Your static public IP: the DNS records point there (no lookups). Null: DDNS follows your public IP.
   <br>*null or IPv4 address (like 192.168.1.10)*, default `null`
@@ -99,7 +99,7 @@ The lab's DNS server: which one runs (dns.enable turns it on, dns.node and dns.a
   <br>*boolean*, default `true`
 <a id="dns.enable"></a>
 - **`dns.enable`**: Run the lab's DNS server (off: the VPN and your devices use upstreamDns).
-  <br>*boolean*, default `kubernetes.enable`
+  <br>*boolean*, default `kubernetes.enable && !kubernetes.external.enable`
 <a id="dns.node"></a>
 - **`dns.node`**: Without Kubernetes: the node that runs it, by its key in nodes or its hostname (default: the first master). Your devices and VPN clients use it as their DNS server: it needs its fixed address (nodes.&lt;name&gt;.address). Ignored with Kubernetes (k3s schedules it), with a warning.
   <br>*null or string*, default `the first master (by hostname)`
@@ -118,7 +118,7 @@ The WireGuard VPN. More in the [guide](../wireguard.md).
   <br>*null or IPv4 address (like 192.168.1.10)*, default `null`
 <a id="vpn.enable"></a>
 - **`vpn.enable`**: Run the VPN.
-  <br>*boolean*, default `kubernetes.enable`
+  <br>*boolean*, default `kubernetes.enable && !kubernetes.external.enable`
 <a id="vpn.groups"></a>
 - **`vpn.groups`**: VPN groups of your own, and changes to nixlab's (admin, family, friends, guests): allowedNetworks, ... (docs: WireGuard).
   <br>*attribute set of attribute set of anything*, default `{ }`

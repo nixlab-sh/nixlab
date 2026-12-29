@@ -12,8 +12,8 @@
   imports = [
     ./packages
     ./sops
-    ./impermanence
-    ./disko
+    # (The disk layout and the wipe at boot, disko/ and impermanence/, are
+    # on nixlab's top-level evaluation: modules/os/.)
     ./encryption
     ../cluster/k3s.nix
     ../cluster/isolation-drops.nix

@@ -1,5 +1,5 @@
 # Encryption at rest (nodes.<name>.encrypt, docs/encryption.md): the disk is
-# LUKS under the LVM volume (disko/), set up when the node is installed.
+# LUKS under the LVM volume (modules/os/disko), set up when the node is installed.
 # Booting unattended (nightly upgrades reboot): the TPM unlocks it when the
 # machine boots the way it did at install (PCR 7: Secure Boot state). If it
 # can't, SSH into the boot stage on port 2222 with your cluster key and type

@@ -396,8 +396,11 @@ let
       ) imagesBySystem.${nodeSystem hostname}
     );
 
-  modulesFor =
-    hostname:
+  # A node's modules. withHardware: its hardware-configuration.nix
+  # (hardwareConfig) among them; nixosModules (below) leaves it out, a NixOS
+  # configuration of your own has its own.
+  nodeModules =
+    withHardware: hostname:
     [
       {
         networking.hostName = hostname;
@@ -444,8 +447,8 @@ let
     ]
     # Every converted feature's NixOS modules (nixlab.modules.nixos).
     ++ lib.attrValues top.config.nixlab.modules.nixos
+    ++ lib.optional withHardware (hardwareConfigChecked hostname)
     ++ [
-      (hardwareConfigChecked hostname)
       inputs.sops-nix.nixosModules.sops
       inputs.disko.nixosModules.disko
       inputs.impermanence.nixosModules.impermanence
@@ -477,6 +480,39 @@ let
     ++ lib.optional ((allVars.overrides.nixos or { }) != { }) (
       nixlabLib.priorities.deepForce allVars.overrides.nixos
     );
+  modulesFor = nodeModules true;
+
+  # A node as one NixOS module, for a NixOS configuration of your own (your
+  # flake's nixosSystem, on a NixOS machine nixlab didn't install:
+  # docs/coming-from-nixos.md, "Use nixlab inside your existing flake or
+  # machine"): its modules without its hardware-configuration.nix (the
+  # machine's own configuration has that), their arguments (specialArgsFor)
+  # as _module.args. With os.ownsDisks or os.wipesOnBoot still on for it,
+  # it warns (nixlab.os.imported: modules/os/nixos.nix).
+  nixosModuleFor =
+    name: node:
+    let
+      own = specialArgsFor node.hostname;
+    in
+    {
+      imports = nodeModules false node.hostname ++ [
+        # Your nixosSystem's specialArgs win over _module.args: one of the
+        # same name would replace nixlab's.
+        (
+          { hostname, username, ... }:
+          {
+            assertions = [
+              {
+                assertion = hostname == own.hostname && username == own.username;
+                message = "nixlab's nixosModules.${name} reads module arguments of its own (${lib.concatStringsSep ", " (lib.attrNames own)}): your nixosSystem's specialArgs has one of the same name (hostname or username: here ${toString hostname} and ${toString username}, not ${own.hostname} and ${own.username}), which replaces nixlab's. Rename yours.";
+              }
+            ];
+          }
+        )
+      ];
+      _module.args = own;
+      nixlab.os.imported = true;
+    };
 
   # Linux machines nixlab doesn't own (vars.nix hosts): the native apps whose
   # node is a host, through system-manager (modules/hosts), with nixpkgs for
@@ -516,6 +552,8 @@ let
 in
 {
   inherit nixidyEnvs nixidyEnv extraCatalog;
+  # Each node as one NixOS module (nixosModuleFor), by its name in nodes.
+  nixosModules = builtins.mapAttrs nixosModuleFor allVars.nodes;
   # The shared library as this lab has it (its catalog with your entries,
   # your pins over nixlab's).
   inherit nixlabLib;

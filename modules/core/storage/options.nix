@@ -21,7 +21,8 @@ let
   inherit (lib) mkOption types literalExpression;
 
   single = config.profile == "single";
-  kube = config.kubernetes.enable;
+  # (Not on a cluster of yours: kubernetes.external.)
+  kube = config.kubernetes.enable && !config.kubernetes.external.enable;
 
   enable =
     description: default:
@@ -80,7 +81,7 @@ in
     enable = mkOption {
       type = types.bool;
       default = !single && kube;
-      defaultText = literalExpression ''profile != "single" && kubernetes.enable'';
+      defaultText = literalExpression ''profile != "single" && kubernetes.enable && !kubernetes.external.enable'';
       description = "Off: k3s' local-path storage (a volume lives on one node).";
     };
     longhorn = section "Settings only Longhorn itself has." {

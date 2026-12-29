@@ -77,6 +77,18 @@ rec {
     in
     builtins.elemAt p 0 * 60 + builtins.elemAt p 1;
 
+  # The layers of a node's OS nixlab owns (modules/os/): whether it
+  # partitions its disk at install and sets up its boot loader (ownsDisks),
+  # and whether it wipes its root at every boot (wipesOnBoot). The node's
+  # own setting (nodes.<name>.ownsDisks, .wipesOnBoot), else the lab's
+  # (os.*). Takes the typed settings.
+  osLayers = vars: n: lib.mapAttrs (k: v: if (n.${k} or null) == null then v else n.${k}) vars.os;
+
+  # The file every node nixlab installed has (os.ownsDisks): nixlab install
+  # erases a disk with partitions on it only on a machine that has it, or
+  # with --wipe.
+  installedMarker = "/etc/nixlab/installed";
+
   # How your machine reaches a node over SSH: its address, else its mDNS name.
   sshAddress = n: n.address or "${n.hostname}.local";
 

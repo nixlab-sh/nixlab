@@ -5,6 +5,7 @@
   soloMaster,
   gatewayVmApp,
   allLayersOff,
+  whoamiApp,
 }:
 
 let
@@ -64,7 +65,90 @@ let
     extraAppModules = [ gatewayVmApp ];
   };
 
+  # nixlab's apps on a Kubernetes cluster that's yours
+  # (kubernetes.external): no nodes, and nixlab's own layers the template
+  # turns on turned off; your gateways (one per routed level, the public
+  # one's pods elsewhere), storage class and namespace labels. Two apps:
+  # a lan one with a volume, a public one.
+  externalCluster = {
+    overrides = {
+      kubernetes.external = {
+        enable = true;
+        gitops = "flux";
+        gateways = {
+          lan = {
+            name = "internal";
+            namespace = "gateways";
+          };
+          public = {
+            name = "public";
+            namespace = "gateways";
+            sectionName = "https";
+            podNamespace = "envoy-gateway-system";
+          };
+        };
+        storageClass = "fast-ssd";
+        namespaceLabels."example.org/team" = "homelab";
+      };
+      ingress.enable = false;
+      certManager.enable = false;
+      dns.enable = false;
+      vpn.enable = false;
+      cloudflare.enable = false;
+    };
+    replace.nodes = { };
+    extraAppModules = [
+      (
+        { nixlab, ... }:
+        {
+          imports = [
+            (whoamiApp nixlab "whoami" { storage."/data" = "1Gi"; })
+            (whoamiApp nixlab "site" { exposure = "public"; })
+          ];
+        }
+      )
+    ];
+  };
+  # The VM test's (tests/vm/external-cluster.nix): a plain k3s, its
+  # local-path storage, and as "your" gateway nixlab's Traefik from
+  # externalGatewayVm (its Gateway nixlab, listener http, in
+  # gateway-system), applied with kubectl.
+  externalClusterVm = {
+    overrides = {
+      kubernetes.external = {
+        enable = true;
+        gateways.lan = {
+          name = "nixlab";
+          namespace = "gateway-system";
+          sectionName = "http";
+        };
+        storageClass = "local-path";
+      };
+      ingress.enable = false;
+      certManager.enable = false;
+      dns.enable = false;
+      vpn.enable = false;
+      cloudflare.enable = false;
+    };
+    replace.nodes = { };
+    extraAppModules = [
+      ({ nixlab, ... }: whoamiApp nixlab "whoami" { storage."/data" = "16Mi"; })
+    ];
+  };
+  # Its gateway: Traefik alone, plain HTTP, at the VM's address (the test
+  # network's first machine).
+  externalGatewayVm = {
+    overrides = allLayersOff // {
+      profile = "single";
+      ingress.enable = true;
+    };
+    replace.nodes.tmaster = soloMaster "192.168.1.1";
+  };
+
   variants = {
+    external-cluster = externalCluster;
+    external-cluster-vm = externalClusterVm;
+    external-gateway-vm = externalGatewayVm;
     # Three masters (high availability), fixed addresses.
     ha = {
       overrides = haOverrides;

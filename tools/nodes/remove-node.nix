@@ -54,6 +54,7 @@ let
 in
 mkTool {
   name = "remove-node";
+  machines = true;
   runtimeInputs = with pkgs; [
     coreutils
     gnugrep
