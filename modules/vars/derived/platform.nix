@@ -10,6 +10,8 @@
 
 let
   common = import ./common.nix { inherit lib config nixlab; };
+  # The lab-hosted repository's (modules/core/git-server).
+  gitServer = nixlab.core.gitServer.settingsOf nixlab config;
   inherit (common)
     value
     function
@@ -36,6 +38,7 @@ in
     wireguardUsers = raw "The VPN's devices (users.<name>.vpn), by device name: each device's settings (unset ones left out), its user, and ssoUser (the identity single sign-on gives it: its user's name).";
     gitRepository = str "The repository the nodes upgrade from and Argo CD or Flux syncs from: gitRepository, or with gitServer.enable the lab-hosted copy (modules/core/git-server).";
     renderedBranch = str "renderedBranch: CI renders the manifests into it.";
+    upgradeBranch = str "The branch the nodes upgrade from: main, or with gitServer.enable its checkedBranch (only commits that passed the check).";
     single = bool "profile = \"single\": the whole platform on one machine (docs/single-node.md). Longhorn, MetalLB and Argo CD are off by default, every service is on the node's address.";
     singleNode = raw "With profile = \"single\" and one node: that node (unset settings left out), else null.";
     kube = bool "Kubernetes runs (kubernetes.enable): without it, no layer does.";
@@ -75,7 +78,8 @@ in
       upstreamDns
       renderedBranch
       ;
-    gitRepository = toString (nixlab.core.gitServer.settingsOf nodesLib config).repository;
+    gitRepository = toString gitServer.repository;
+    upgradeBranch = gitServer.branch;
     wireguardUsers = withoutNulls devices;
     single = config.profile == "single";
     singleNode = if theSingleNode == null then null else withoutNulls theSingleNode;

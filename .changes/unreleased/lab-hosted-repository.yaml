@@ -1,24 +1,23 @@
 kind: New
 body: |-
-  **Without GitHub: the lab hosts its own repository, with one setting.**
+  **Without GitHub: the lab's own git server, with one setting.**
   `gitServer.enable = true` in `vars.nix`, pushed as usual: at that
-  deploy a node (the first master by default) mirrors the repository from
-  `gitRepository` by itself, branches and history included, and from then
-  on the nodes and Argo CD or Flux read that copy inside your LAN. No
-  account anywhere, nothing leaves your network. See
-  [Without GitHub](docs/without-github.md). Also:
+  deploy a node (the first master by default) runs a Forgejo of the
+  lab's own (a core service at `https://git.<domain>`, not the catalog's
+  Forgejo) and copies the repository from `gitRepository` into it by
+  itself, branches and history included. No account anywhere, nothing
+  leaves your network. See [Without GitHub](docs/without-github.md). Also:
+    - every push to `main` is checked by Forgejo Actions on the node (the
+      leak guard, the generated Secrets, every node's configuration, the
+      render), niced, with a memory limit and a timeout; only a commit
+      that passed moves the rendered branch and the branch the nodes
+      upgrade from;
     - the next `nixlab` command notices your clone's `origin` still points
       elsewhere and offers to repoint it (`nixlab remote` on its own);
       turning it off goes back the same way;
-    - a push to `main` is checked on the node before it's taken (the leak
-      guard, the generated Secrets, every node's configuration, the
-      render), niced and within `gitServer.check.timeoutMinutes`; a push
-      that fails is refused, and the nodes never see it;
-    - the rendered manifests go to `renderedBranch` on the node;
-    - with per-app backups on, the repository is backed up with them;
-    - no Renovate without GitHub: updates come with `nixlab update`, by
-      hand. Forgejo as the lab's git server (a web UI, CI runners,
-      Renovate) comes next;
-    - VM-tested (`vm-git-server`): turned on, the node mirrors and deploys
-      from its copy; a valid push lands, is rendered and deployed; a
-      failing or too-slow one is refused; turned off, it goes back.
+    - it runs side by side with `apps.forgejo` (its own user, data, port,
+      address, admin and backup), and is backed up with per-app backups;
+    - no Renovate yet: updates come with `nixlab update`, by hand;
+    - VM-tested (`vm-git-server`): turned on, the node copies the
+      repository, checks it and deploys from it; a failing push is taken
+      but never deployed; turned off, it goes back.

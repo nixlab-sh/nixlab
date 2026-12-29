@@ -109,6 +109,10 @@ let
   coreNames = map (e: e.name) core;
   providersMissing = lib.subtractLists coreNames expectedProviderNames;
   platformMissing = lib.subtractLists coreNames expectedPlatformNames;
+  # nixlab's other core services (lib/cluster/core-cards.nix): each a card.
+  cardsMissing = lib.subtractLists coreNames (
+    map (n: "platform-${n}") (lib.attrNames (import ../../lib/cluster/core-cards.nix))
+  );
 in
 {
   catalog-site = expect "catalog-site" [
@@ -144,6 +148,9 @@ in
     )
     (is (providersMissing == [ ])
       "every provider/engine/stack of every core contract is a core entry: ${toString providersMissing}"
+    )
+    (is (cardsMissing == [ ])
+      "every core service of lib/cluster/core-cards.nix (the lab's git server) is a core entry: ${toString cardsMissing}"
     )
     (is (platformMissing == [ ])
       "every platform service with its own switch (and no provider of its own) is a core entry: ${toString platformMissing}"

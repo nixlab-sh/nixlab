@@ -5,7 +5,7 @@
 #   like tests/vm's) into a writable folder, so the tour's edits are real
 #   edits to a real vars.nix;
 # - serves that copy's own git repository to the VM's NAT network (git's
-#   smart HTTP, like modules/core/git-server/git-http.py), standing in for GitHub: GitOps
+#   smart HTTP, like tests/vm/git-http.py), standing in for GitHub: GitOps
 #   reads the rendered branch from it, and `nix run .#upgrade` the main
 #   branch, exactly as a real lab reads them from yours;
 # - runs a local S3 target (tests/vm/s3.nix's own setup, as a plain
@@ -35,7 +35,7 @@ let
     lib.attrNames demoVars.nodes
   );
   masterHostname = demoVars.nodes.${masterNodeName}.hostname;
-  gitHttp = ../../modules/core/git-server/git-http.py;
+  gitHttp = ../../tests/vm/git-http.py;
   tour = ../try/tour.py;
   runtimeInputs = with pkgs; [
     bash

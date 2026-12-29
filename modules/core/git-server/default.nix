@@ -1,58 +1,78 @@
 # The lab's own git server (gitServer.*; docs: Without GitHub): this
-# repository hosted on one of the lab's nodes, as a bare repository, instead
-# of on GitHub. No account anywhere; the repository never leaves your
-# network. The first step of GitHub-free mode (the Forgejo option, with a
-# web UI, CI runners and Renovate, comes on top of it later).
+# repository hosted on one of the lab's nodes, in a Forgejo of the lab's
+# own, instead of on GitHub. A core service (like the gateway or DNS), not
+# the catalog's Forgejo (apps.forgejo, your general-purpose git hosting):
+# its own user, state directory, database, port, host, admin, runner and
+# backup, sharing only the Forgejo package, so either can run without the
+# other, or both side by side. One toggle, gitServer.enable; no account
+# anywhere, the repository never leaves your network.
 #
-#   options.nix   the settings (nixlab.modules.vars.gitServer): gitServer.*,
-#                 gitRepository's default (the read-only address below), the
-#                 checks across settings
-#   native.nix    the node that hosts it (nixlab.modules.nixos.gitServer):
-#                 the `git` user (your SSH key, git commands only), the bare
-#                 repository under dir (kept across reboots: /persist), its
-#                 hooks (./hooks.nix), the read-only HTTP address
-#                 (./git-http.py) for the nodes and Argo CD or Flux, open to
-#                 lan.subnet only
-#   hooks.nix     what a push to main goes through before it's taken: the
-#                 same checks CI runs for a lab on GitHub (the leak guard,
-#                 the generated Secrets, the render, every node's
-#                 evaluation), niced and with a timeout; then the rendered
-#                 manifests committed to renderedBranch
+#   options.nix   the settings (nixlab.modules.vars.gitServer): the toggle
+#                 and its defaults, its route through the gateway (an
+#                 external route: routes.<routeName>), the checks across
+#                 settings (none of it colliding with apps.forgejo)
+#   native.nix    the node (nixlab.modules.nixos.gitServer): Forgejo (its
+#                 own unit, not services.forgejo: that one is the app's),
+#                 its admin and the lab's repository made by itself at the
+#                 deploy that turns it on (copied from gitRepository, every
+#                 branch and tag; empty without one), Forgejo Actions and a
+#                 runner (act_runner, host mode, with Nix) running
+#                 ./check.nix on every push to main: niced, idle I/O, a
+#                 memory limit and a timeout. The read side for the nodes
+#                 and Argo CD or Flux: its plain HTTP port, from lan.subnet
+#   check.nix     that check: CI's steps for a lab (template/.github/
+#                 workflows: the leak guard, the generated Secrets, every
+#                 node's configuration, the render); on success the
+#                 Secrets committed, the render committed to renderedBranch,
+#                 and checkedBranch moved to the commit: what the nodes
+#                 upgrade from. A failing commit never moves either.
+#   workflow.nix  the workflow that runs it (.forgejo/workflows/), kept in
+#                 the repository by native.nix
 #
-# Its backup: with per-app backups (backups.apps), restic of dir into the
-# same S3 target (modules/nixos/native/apps/backups.nix); every clone of it
-# (yours) is a whole copy too.
-{ lib }:
+# Its backup: with per-app backups (backups.apps), restic of dir into its
+# own repository in the same S3 target (modules/nixos/native/apps).
+_:
 
 rec {
   topLevelModules = [
     ./options.nix
     ./native.nix
   ];
-  # Where the node keeps the repository (the git user's home).
+  # Its Forgejo's own: the system user, the state directory (its
+  # database, repositories, generated secrets, admin password, API token;
+  # not the app's /var/lib/forgejo), the gateway route's name (and so its
+  # namespace on Kubernetes) and its restic repository.
+  user = "nixlab-git";
   dir = "/var/lib/nixlab-git";
-  # The branch the nodes upgrade from (modules/nixos/base/auto-upgrade:
-  # ref=main), the one a push is checked for.
+  routeName = "nixlab-git";
+  backupRepo = "nixlab-git";
+  # The branch you push to, the one the check runs for (and the nodes
+  # upgrade from without gitServer).
   mainBranch = "main";
   # A lab's settings, in its repository (mkFlake's varsFile default): the
-  # hook reads whether a push turns gitServer off.
+  # check reads whether a push turns gitServer off.
   varsFile = "vars.nix";
+  # The runner's label (workflow.nix's runs-on) and instance name.
+  runnerLabel = "nixlab-git";
   # What follows from the settings (typed vars, with gitServer.*), for
   # every side that needs it - the settings' own checks, the node, the
-  # per-app backups, the tools: { enable; user; name; node (the node's
-  # settings, or null); host (its hostname, or null); address; repoDir;
-  # readUrl (its read-only address); pushUrl; upstream (gitRepository,
-  # or null); repository (what the nodes and the cluster read: readUrl
-  # when on, else upstream) }. nodes: the shared library's
-  # (lib/cluster/nodes.nix).
+  # tools: { enable; node (the node's settings, or null); host (its
+  # hostname, or null); address; port; webHost (its host: gitServer.host,
+  # else git.<domain>); owner; name; readUrl (what the nodes and the
+  # cluster read: its plain HTTP port, LAN only); pushUrl (yours: through
+  # the gateway, https://<webHost>/...);
+  # upstream (gitRepository, or null); repository (what the nodes and the
+  # cluster read: readUrl when on, else upstream); branch (what the nodes
+  # upgrade from: checkedBranch when on, else main) }. nixlab: the shared
+  # library (its nodes).
   settingsOf =
-    nodes: vars:
+    nixlab: vars:
     let
       cfg = vars.gitServer;
+      inherit (nixlab) nodes;
       # (Typed settings leave an unset one out: node null.)
       ref = cfg.node or null;
       node = if ref == null then nodes.firstMaster vars else nodes.byRef vars ref;
-      readUrl = "http://${address}:${toString cfg.port}/${cfg.name}.git";
       address =
         if node == null then
           ""
@@ -60,15 +80,24 @@ rec {
           node.address
         else
           node.hostname;
+      inherit (cfg) port;
+      webHost = if (cfg.host or null) != null then cfg.host else "git.${vars.domain}";
+      path = "${cfg.owner}/${cfg.name}.git";
+      readUrl = "http://${address}:${toString port}/${path}";
     in
     {
-      inherit (cfg) enable user name;
-      inherit node address dir;
+      inherit (cfg) enable owner name;
+      inherit
+        node
+        address
+        port
+        readUrl
+        webHost
+        ;
       host = if node == null then null else node.hostname;
-      repoDir = "${dir}/${cfg.name}.git";
+      pushUrl = "https://${webHost}/${path}";
       upstream = vars.gitRepository or null;
       repository = if cfg.enable then readUrl else vars.gitRepository or null;
-      inherit readUrl;
-      pushUrl = "${cfg.user}@${address}:${cfg.name}.git";
+      branch = if cfg.enable then cfg.checkedBranch else mainBranch;
     };
 }

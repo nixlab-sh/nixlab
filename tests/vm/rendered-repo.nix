@@ -52,7 +52,7 @@ rec {
           git clone -q --bare ${workDir} ${gitDir}/rendered.git
           ${extraSetup}
         fi
-        exec python3 ${../../modules/core/git-server/git-http.py} ${gitDir} 8000
+        exec python3 ${./git-http.py} ${gitDir} 8000
       '';
     };
   };

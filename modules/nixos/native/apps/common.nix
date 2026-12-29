@@ -459,11 +459,12 @@ rec {
       echo "restored $app; starting it again"
     '';
   };
-  # The lab-hosted repository (modules/core/git-server), when it's here:
-  # backed up beside the apps (backups.nix), into its own repository.
-  gitServer = nixlab.core.gitServer.settingsOf nixlab.nodes userVars;
+  # The lab-hosted repository's Forgejo (modules/core/git-server), when
+  # it's here: backed up beside the apps (backups.nix), into its own
+  # repository.
+  gitServer = nixlab.core.gitServer.settingsOf nixlab userVars;
   gitServerHere = backups && gitServer.enable && gitServer.host == hostname;
-  gitServerRepo = "${b.appsRepository.base}/nixlab-git-${gitServer.name}";
+  gitServerRepo = "${b.appsRepository.base}/${nixlab.core.gitServer.backupRepo}";
   needsCreds = backups && (backedUp != [ ] || takeovers != [ ] || retirees != [ ] || gitServerHere);
 
   # sops-nix secret names for an app's Secret keys, and backup keys.

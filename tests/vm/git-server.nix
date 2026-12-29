@@ -1,32 +1,31 @@
 # NixOS VM test of the lab-hosted repository (modules/core/git-server):
 # one toggle, gitServer.enable, on a lab whose repository is elsewhere
-# (gitRepository: a laptop on the LAN stands in for GitHub, serving it
-# over HTTP). Machines are numbered by name: laptop .1, tmaster .2. Checks
-# that:
-# - at the deploy that turns it on, the master mirrors the repository by
-#   itself (main and the rendered branch) and deploys main from its own
-#   copy (comin, autoUpgrade.mode = "continuous");
+# (gitRepository: a laptop on the LAN stands in for GitHub, serving it over
+# HTTP). Machines are numbered by name: laptop .1, tmaster .2. Checks that:
+# - at the deploy that turns it on, the master runs its own Forgejo and copies the
+#   repository into it by itself (main and the rendered branch), puts
+#   nixlab's workflow in it, and its runner checks that commit (Forgejo
+#   Actions, asynchronously); the checked branch moves, and the master
+#   deploys it (comin, autoUpgrade.mode = "continuous", from Forgejo);
 # - nixlab's pre-step (nixlab-remote: every nixlab command runs it) only
 #   says so without a terminal, and with --yes points the laptop's origin
-#   at the lab-hosted repository, keeping the old one as `previous`;
-# - a valid push is taken: the check passes, the Secret it generated is
-#   committed on top, the render lands in renderedBranch, and the master
-#   deploys it;
-# - a push whose check fails, or outlasts gitServer.check.timeoutMinutes, is
-#   refused, and so are pushing renderedBranch and deleting main: main and
-#   the master stay where they were;
-# - the git user runs git's commands only, no shell;
-# - turning it off reverses it: a push of that alone is refused until
-#   gitRepository has the commit; the pre-step pushes it there, then to the
-#   lab, and points origin back.
-# The check is a stand-in (modules.gitServer.check): the real one renders
-# the lab and evaluates every node, which needs the lab's flake inputs
-# (nixpkgs, nixlab), not in a VM; the hooks around it (the niced, timed-out
-# run, the refusals, the publishing) are the real ones, and the real
-# check's steps are unit-tested (tests/unit/git-server.nix). Likewise the
-# pushed "lab" is a flake whose nixosConfigurations.tmaster is a tiny
-# stand-in system (its switch-to-configuration records which version it
-# is), so comin builds and deploys a commit for real, offline.
+#   at Forgejo, keeping the old one as `previous`;
+# - a valid push is checked, rendered (renderedBranch) and deployed; a
+#   push whose check fails, or outlasts gitServer.check.timeoutMinutes, is
+#   taken (no check inside git push) but fails its commit status, and the
+#   checked branch and the master stay where they were;
+# - turning it off: a commit of that, pushed straight to Forgejo, fails
+#   its check (gitRepository doesn't have it); the pre-step pushes the next
+#   one to gitRepository first, then to Forgejo, and points origin back;
+#   it passes, and the master deploys it.
+# Stand-ins (no internet, no flake inputs in a VM): the runner's check
+# (modules.gitServer.check: the real one renders the lab and evaluates
+# every node; its steps are unit-tested, tests/unit/git-server.nix), the
+# steps around it the real ones; and the pushed "lab", a flake whose
+# nixosConfigurations.tmaster is a tiny system (its switch-to-configuration
+# records which version it is), so comin builds and deploys a commit for
+# real, offline. (So the master's own configuration never changes here:
+# that turning gitServer off points every reader back is the unit test's.)
 {
   pkgs,
   mkTools,
@@ -53,7 +52,6 @@ let
         mode = "continuous";
         pollSeconds = 5;
       };
-      clusterSshKey = lib.removeSuffix "\n" (builtins.readFile ./install-test-key.pub);
     };
     replace.nodes.tmaster = soloMaster master;
   };
@@ -63,10 +61,15 @@ let
   varsOn = (testLabArgs labArgs).vars;
   remoteOn = (mkTools { vars = varsOn; }).remote;
   remoteOff = (mkTools { vars = lib.recursiveUpdate varsOn { gitServer.enable = false; }; }).remote;
-  readUrl = "http://${master}:9418/lab.git";
-  pushUrl = "git@${master}:lab.git";
+  readUrl = "http://${master}:3030/homelab/lab.git";
+  pushUrl = "https://git.yourdomain.example.com/homelab/lab.git";
+  api = "http://127.0.0.1:3030/api/v1/repos/homelab/lab";
+  # A branch's commit in Forgejo (on the master).
+  branchOf = b: "git ls-remote ${readUrl} refs/heads/${b} | cut -f1";
+  # A commit's check, as Forgejo Actions reports it: success, failure, pending.
+  statusOf = sha: "curl -sf ${api}/commits/${sha}/status | jq -r .state";
 
-  # The stand-in check (./hooks.nix's contract): fails for a tree with
+  # The stand-in check (./check.nix's contract): fails for a tree with
   # `broken`, outlasts the timeout for one with `slow`; else generates a
   # Secret the first time and "renders" the tree's marker.
   check = pkgs.writeShellApplication {
@@ -146,7 +149,7 @@ let
         git add -A && git -c user.email=ci@test -c user.name=ci commit -qm "render: main"
         git push -q /srv/git/upstream.git k8s-rendered
       fi
-      exec python3 ${../../modules/core/git-server/git-http.py} /srv/git 8000
+      exec python3 ${./git-http.py} /srv/git 8000
     '';
   };
   # nixlab-test-push <version> [broken|slow|off]: a commit of the lab with
@@ -155,7 +158,6 @@ let
     name = "nixlab-test-push";
     runtimeInputs = [
       pkgs.git
-      pkgs.openssh
       pkgs.coreutils
       pkgs.gnused
     ];
@@ -179,23 +181,36 @@ let
   };
   # What the master deployed last (comin's postDeploymentCommand).
   deployed = "cat /var/lib/nixlab/deployed";
-  mainOf = "git ls-remote ${readUrl} refs/heads/main | cut -f1";
+  # The master deployed version v, at the checked branch's commit.
+  deploys = v: {
+    desc = "the master deploys ${v} (comin, from the checked branch)";
+    waitUntil = "[ \"$(cat /run/nixlab-test-deployed)\" = ${v} ] && [ \"$(${deployed})\" = \"$(${branchOf "checked"}) done\" ]";
+    timeout = 600;
+  };
 in
 mkVmTest {
   name = "nixlab-git-server";
   inherit lab;
   node = {
-    imports = [ (vmNode lab "tmaster" { cores = 2; }) ];
+    imports = [
+      (vmNode lab "tmaster" {
+        cores = 2;
+        memory = 3072;
+      })
+    ];
     modules.gitServer.check = check;
     # The stand-in system's builder is a plain store path, outside the
     # sandbox's inputs.
     nix.settings.sandbox = lib.mkForce false;
-    environment.systemPackages = [ pkgs.git ];
+    environment.systemPackages = [
+      pkgs.git
+      pkgs.curl
+      pkgs.jq
+    ];
   };
   extraNodes.laptop = {
     environment.systemPackages = [
       pkgs.git
-      pkgs.openssh
       push
       remoteOn
     ];
@@ -205,19 +220,11 @@ mkVmTest {
       serviceConfig.ExecStart = lib.getExe seed;
     };
     networking.firewall.allowedTCPPorts = [ 8000 ];
-    programs.ssh.extraConfig = ''
-      Host *
-        StrictHostKeyChecking no
-        UserKnownHostsFile /dev/null
-    '';
-    system.activationScripts.testKey.text = ''
-      install -D -m 0600 ${./install-test-key} /root/.ssh/id_ed25519
-    '';
   };
 
   subtests = [
     {
-      name = "turned on: the master mirrors the repository by itself and deploys from its copy";
+      name = "turned on: Forgejo copies the repository, checks it, the master deploys from it";
       steps = [
         {
           on = "laptop";
@@ -225,24 +232,23 @@ mkVmTest {
           timeout = 600;
         }
         {
-          on = "laptop";
-          waitUntil = "git ls-remote ${upstream} refs/heads/main | grep -c main >/dev/null";
-          timeout = 120;
+          waitForUnit = "nixlab-git-repository.service";
+          timeout = 900;
         }
         {
-          desc = "main and the rendered branch, mirrored";
-          waitUntil = "[ \"$(${mainOf})\" = \"$(git ls-remote ${upstream} refs/heads/main | cut -f1)\" ] && git ls-remote ${readUrl} | grep -c refs/heads/k8s-rendered >/dev/null";
-          timeout = 600;
+          desc = "main and the rendered branch, copied from gitRepository";
+          waitUntil = "git ls-remote ${readUrl} | grep -c refs/heads/k8s-rendered >/dev/null && [ -n \"$(${branchOf "main"})\" ]";
+          timeout = 300;
         }
         {
-          desc = "the master deploys main from its own copy (comin)";
-          waitUntil = "[ \"$(cat /run/nixlab-test-deployed)\" = v1 ] && [ \"$(${deployed})\" = \"$(${mainOf}) done\" ]";
-          timeout = 600;
+          desc = "nixlab's workflow is in it, its run passes, and the checked branch moves to its last commit (the generated Secret's, skip ci)";
+          waitUntil = "curl -sf '${api}/contents/.forgejo/workflows/nixlab.yml' >/dev/null && curl -sf '${api}/contents/secrets/k8s/demo/generated.yaml' >/dev/null && [ \"$(${branchOf "checked"})\" = \"$(${branchOf "main"})\" ]";
+          timeout = 900;
         }
+        (deploys "v1")
         {
-          on = "laptop";
-          desc = "the git user has no shell";
-          fail = "ssh git@${master} true";
+          desc = "for the laptop: a token of its admin (the test's stand-in for its password)";
+          succeed = "cp /var/lib/nixlab-git/token /tmp/shared/forgejo-token";
         }
       ];
     }
@@ -251,7 +257,13 @@ mkVmTest {
       steps = [
         {
           on = "laptop";
-          succeed = "git clone -q /srv/git/upstream.git /root/lab && git -C /root/lab config user.email you@example.com && git -C /root/lab config user.name you";
+          succeed = lib.concatStringsSep " && " [
+            "git clone -q /srv/git/upstream.git /root/lab"
+            "git -C /root/lab config user.email you@example.com && git -C /root/lab config user.name you"
+            # Forgejo through the gateway, as you'd reach it: here straight
+            # to its port, with the admin's token.
+            "git config --global url.\"http://nixlab:$(cat /tmp/shared/forgejo-token)@${master}:3030/\".insteadOf https://git.yourdomain.example.com/"
+          ];
         }
         {
           on = "laptop";
@@ -260,7 +272,7 @@ mkVmTest {
         }
         {
           on = "laptop";
-          desc = "--yes: origin is the lab-hosted repository, the old one kept";
+          desc = "--yes: origin is Forgejo, the old one kept";
           succeed = "cd /root/lab && nixlab-remote --yes && [ \"$(git remote get-url origin)\" = ${pushUrl} ] && [ \"$(git remote get-url previous)\" = /srv/git/upstream.git ]";
         }
         {
@@ -271,66 +283,53 @@ mkVmTest {
       ];
     }
     {
-      name = "a valid push is checked, taken, rendered and deployed";
+      name = "a valid push is checked, rendered and deployed";
       steps = [
         {
           on = "laptop";
-          succeed = "nixlab-test-push v2 | grep -c 'the check passed' >/dev/null";
+          succeed = "nixlab-test-push v2";
           timeout = 300;
         }
         {
-          on = "laptop";
-          desc = "the generated Secret is committed on top of it";
-          succeed = "cd /root/lab && git pull -q --rebase origin main && [ -f secrets/k8s/demo/generated.yaml ] && git log -1 --format=%s | grep -c 'chore(secrets): generate demo/generated' >/dev/null";
-        }
-        {
-          on = "laptop";
-          desc = "the render is in renderedBranch, readable over HTTP";
-          succeed = "rm -rf /root/r && git clone -q -b k8s-rendered ${readUrl} /root/r && [ \"$(cat /root/r/demo/marker)\" = v2 ] && git -C /root/r log -1 --format=%s | grep -c 'render: main@' >/dev/null";
-        }
-        {
-          desc = "the master deploys it";
-          waitUntil = "[ \"$(cat /run/nixlab-test-deployed)\" = v2 ] && [ \"$(${deployed})\" = \"$(${mainOf}) done\" ]";
+          desc = "its check passes and the checked branch moves to it";
+          waitUntil = "sha=$(${branchOf "main"}) && [ \"$(${statusOf "$sha"})\" = success ] && [ \"$(${branchOf "checked"})\" = \"$sha\" ]";
           timeout = 600;
         }
+        {
+          on = "laptop";
+          desc = "the render is in renderedBranch";
+          succeed = "rm -rf /root/r && git clone -q -b k8s-rendered ${readUrl} /root/r && [ \"$(cat /root/r/demo/marker)\" = v2 ]";
+        }
+        (deploys "v2")
       ];
     }
     {
-      name = "a push whose check fails is refused";
+      name = "a failing push is taken, but never deployed";
       steps = [
         {
           on = "laptop";
-          fail = "nixlab-test-push v3 broken";
-          timeout = 300;
+          desc = "git push itself doesn't wait for the check";
+          succeed = "nixlab-test-push v3 broken";
+          timeout = 120;
+        }
+        {
+          desc = "its check fails";
+          waitUntil = "[ \"$(${statusOf "$(${branchOf "main"})"})\" = failure ]";
+          timeout = 600;
         }
         {
           on = "laptop";
-          desc = "it says why";
-          succeed = "grep -c 'the render failed (stand-in)' /root/push.log >/dev/null && grep -c 'nothing was taken' /root/push.log >/dev/null";
+          desc = "one that takes longer than check.timeoutMinutes fails too";
+          succeed = "nixlab-test-push v3 slow";
+          timeout = 120;
         }
         {
-          on = "laptop";
-          desc = "main didn't move";
-          succeed = "[ \"$(git ls-remote ${readUrl} refs/heads/main | cut -f1)\" = \"$(git -C /root/lab rev-parse origin/main)\" ] && [ \"$(git -C /root/lab rev-parse HEAD)\" != \"$(git -C /root/lab rev-parse origin/main)\" ]";
+          waitUntil = "[ \"$(${statusOf "$(${branchOf "main"})"})\" = failure ]";
+          timeout = 600;
         }
         {
-          on = "laptop";
-          desc = "one that takes longer than check.timeoutMinutes is refused too";
-          fail = "nixlab-test-push v3 slow";
-          timeout = 300;
-        }
-        {
-          on = "laptop";
-          succeed = "grep -c 'took longer than gitServer.check.timeoutMinutes' /root/push.log >/dev/null";
-        }
-        {
-          on = "laptop";
-          desc = "the rendered branch isn't pushed, and main isn't deleted";
-          succeed = "! git -C /root/lab push -f origin HEAD:refs/heads/k8s-rendered && ! git -C /root/lab push origin :main";
-        }
-        {
-          desc = "the master stays on what it deployed";
-          succeed = "[ \"$(cat /run/nixlab-test-deployed)\" = v2 ]";
+          desc = "the checked branch, the render and the master stay on v2";
+          succeed = "[ \"$(${branchOf "checked"})\" != \"$(${branchOf "main"})\" ] && [ \"$(cat /run/nixlab-test-deployed)\" = v2 ] && git -C /tmp clone -q -b k8s-rendered ${readUrl} r3 && [ \"$(cat /tmp/r3/demo/marker)\" = v2 ]";
         }
       ];
     }
@@ -339,25 +338,26 @@ mkVmTest {
       steps = [
         {
           on = "laptop";
-          desc = "turning it off, pushed to the lab alone, is refused: gitRepository doesn't have it";
-          fail = "nixlab-test-push v4 off";
-          timeout = 300;
+          succeed = "nixlab-test-push v4 off";
+          timeout = 120;
         }
         {
-          on = "laptop";
-          succeed = "grep -c 'turns gitServer off' /root/push.log >/dev/null";
-        }
-        {
-          on = "laptop";
-          desc = "the pre-step pushes it to gitRepository, then to the lab, and points origin back";
-          succeed = "cd /root/lab && ${lib.getExe remoteOff} --yes && [ \"$(git remote get-url origin)\" = /srv/git/upstream.git ] && [ \"$(git remote get-url lab)\" = ${pushUrl} ] && [ \"$(git rev-parse HEAD)\" = \"$(git ls-remote ${upstream} refs/heads/main | cut -f1)\" ] && [ \"$(git rev-parse HEAD)\" = \"$(git ls-remote ${readUrl} refs/heads/main | cut -f1)\" ]";
-          timeout = 300;
-        }
-        {
-          desc = "the master deploys it";
-          waitUntil = "[ \"$(cat /run/nixlab-test-deployed)\" = v4 ]";
+          desc = "pushed straight to Forgejo, its check fails: gitRepository doesn't have it";
+          waitUntil = "[ \"$(${statusOf "$(${branchOf "main"})"})\" = failure ]";
           timeout = 600;
         }
+        {
+          on = "laptop";
+          desc = "the pre-step pushes it to gitRepository first, then to Forgejo, and points origin back";
+          succeed = "cd /root/lab && ${lib.getExe remoteOff} --yes && [ \"$(git remote get-url origin)\" = /srv/git/upstream.git ] && [ \"$(git remote get-url lab)\" = ${pushUrl} ] && [ \"$(git rev-parse HEAD)\" = \"$(git ls-remote /srv/git/upstream.git refs/heads/main | cut -f1)\" ]";
+          timeout = 120;
+        }
+        {
+          desc = "its check passes now, and the checked branch moves to it";
+          waitUntil = "sha=$(${branchOf "main"}) && [ \"$(${statusOf "$sha"})\" = success ] && [ \"$(${branchOf "checked"})\" = \"$sha\" ]";
+          timeout = 600;
+        }
+        (deploys "v4")
       ];
     }
   ];

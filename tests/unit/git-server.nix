@@ -1,13 +1,18 @@
 # The lab-hosted repository (modules/core/git-server, gitServer.*): one
-# toggle. With gitServer.enable (gitRepository kept as it was), what the
-# nodes and the cluster read is the repository's read-only address on its
-# node, mirrored from gitRepository at that deploy, and every reader follows it (the nodes' upgrades, nightly and
-# continuous, and the GitOps render's target); that node, and only it, has
-# the push user (your key, git-shell only), the bare repository kept across
-# reboots and backed up, its hooks (the check before a push to main is
-# taken, the render after) and the read side, open to the LAN only. The
-# settings' checks refuse what can't work, each saying what to do. The VM
-# test (tests/vm/git-server.nix) pushes for real.
+# toggle. With gitServer.enable (gitRepository kept as it was), a Forgejo
+# of the lab's own (a core service, not apps.forgejo) runs on the first
+# master, reached through the gateway (an external route) and, by the nodes
+# and the cluster, at its plain HTTP port there (LAN only), the nodes
+# upgrading from the branch only checked commits reach; every reader
+# follows it (the nodes' upgrades, nightly and continuous, the GitOps
+# render's target). That node, and only it, makes the repository by itself
+# (copied from gitRepository), keeps nixlab's workflow in it, and runs the
+# check on a runner with Nix: niced, idle I/O, a memory limit and a
+# timeout; with per-app backups it's backed up into its own repository. It
+# runs beside the catalog's Forgejo without sharing anything. Off,
+# everything reads gitRepository again. The settings' checks refuse what
+# can't work, each saying what to do. The VM test (tests/vm/git-server.nix)
+# pushes for real.
 {
   baseVars,
   expect,
@@ -35,13 +40,25 @@ let
   lab = mkTestLab { inherit overrides; };
   m = lab.nixosConfigurations.tmaster.config;
   w = lab.nixosConfigurations.tworker.config;
-  url = "http://192.168.1.10:9418/lab.git";
-  inherit (m.modules.gitServer) hooks;
+  url = "http://192.168.1.10:3030/homelab/lab.git";
+  inherit (m.modules.gitServer) parts;
   read = drv: builtins.readFile (lib.getExe drv);
-  pre = read hooks.preReceive;
-  post = read hooks.postReceive;
-  check = read hooks.realCheck;
-  dirs = c: map (d: d.directory or d) c.environment.persistence."/persist".directories;
+  run = read parts.check.run;
+  check = read parts.check.realCheck;
+  setup = m.systemd.services.nixlab-git-repository.script;
+  runner = m.systemd.services.${parts.runner};
+  instance = m.services.gitea-actions-runner.instances.nixlab-git;
+  # Both: the lab's own and the catalog's Forgejo, on the same node.
+  both = mkTestLab {
+    overrides = lib.recursiveUpdate overrides {
+      apps.forgejo = {
+        enable = true;
+        runtime = "native";
+        node = "tmaster";
+      };
+    };
+  };
+  b = both.nixosConfigurations.tmaster.config;
   errorsOf =
     changes:
     (typedVars (lib.recursiveUpdate (removeAttrs baseVars [ "gitRepository" ]) changes))
@@ -50,57 +67,86 @@ let
 in
 {
   git-server = expect "git-server" [
+    (is (
+      lab.vars._nixlab.derived.gitRepository == url && lab.vars.gitRepository == baseVars.gitRepository
+    ) "the nodes and the cluster read Forgejo on the first master; gitRepository stays what it was")
     (is
-      (lab.vars._nixlab.derived.gitRepository == url && lab.vars.gitRepository == baseVars.gitRepository)
-      "the nodes and the cluster read the read-only address on the first master; gitRepository stays what it was"
+      (
+        m.systemd.services.nixlab-git.enable
+        && lib.hasInfix "nixlab-git-forgejo web" m.systemd.services.nixlab-git.serviceConfig.ExecStart
+        && m.systemd.services.nixlab-git.serviceConfig.User == "nixlab-git"
+        && !m.services.forgejo.enable
+        && !(w.systemd.services ? nixlab-git)
+        && lib.elem "/var/lib/nixlab-git" (
+          map (d: d.directory or d) m.environment.persistence."/persist".directories
+        )
+      )
+      "the toggle runs a Forgejo of its own on that node (its own unit, user and state, kept across reboots), not the catalog's"
     )
     (is (
       let
-        script = m.systemd.services.nixlab-git-repository.script;
+        r = lab.vars.routes.nixlab-git;
       in
-      lib.hasInfix "upstream=${lib.escapeShellArg baseVars.gitRepository}" script
-      && lib.hasInfix "fetch -q \"$upstream\" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'" script
-      && m.systemd.services.nixlab-git-repository.serviceConfig.Restart == "on-failure"
-    ) "at that deploy the node mirrors gitRepository's branches and tags itself, retrying until it can")
-    (is (
-      (lib.head m.services.comin.remotes).url == url && (lib.head w.services.comin.remotes).url == url
-    ) "continuous deploys (comin) follow main of the lab-hosted repository, on every node")
-    (is (
-      w.modules.autoUpgrade.gate.args.repo == "git+${url}"
-    ) "the nightly upgrade builds main of the lab-hosted repository")
-    (is (
-      lab.nixidyEnv.config.nixidy.target.repository == url
-    ) "Argo CD or Flux syncs the rendered branch from the lab-hosted repository")
+      r.host == "git.${baseVars.domain}"
+      && r.address == "192.168.1.10"
+      && r.port == 3030
+      && r.exposure == "lan"
+    ) "you reach it through the gateway, at git.<domain> (lan), like an app")
     (is (
       let
-        key = lib.head m.users.users.git.openssh.authorizedKeys.keys;
+        remote = lib.head m.services.comin.remotes;
       in
-      lib.hasInfix "git-shell -c" key
-      && lib.hasInfix "restrict" key
-      && lib.hasSuffix baseVars.clusterSshKey key
-    ) "the push user: your SSH key, git's own commands only, no forwarding")
-    (is (lib.elem "git" m.nix.settings.allowed-users) "the check may use the node's Nix")
-    (is (!(w.users.users ? git) && !(w.systemd.services ? nixlab-git-http)) "only its node hosts it")
-    (is (lib.elem "/var/lib/nixlab-git" (dirs m)) "the repository is kept across reboots")
+      remote.url == url
+      && remote.branches.main.name == "checked"
+      && (lib.head w.services.comin.remotes).url == url
+    ) "continuous deploys (comin) follow the checked branch of it, on every node")
     (is (
-      lib.hasInfix "git init -q --bare -b main" m.systemd.services.nixlab-git-repository.script
-      && lib.hasInfix "core.hooksPath ${builtins.unsafeDiscardStringContext hooks.dir}" m.systemd.services.nixlab-git-repository.script
-      && lib.hasInfix "receive.denyDeletes true" m.systemd.services.nixlab-git-repository.script
-    ) "a bare repository, main its default branch, nixlab's hooks")
+      w.modules.autoUpgrade.gate.args.repo == "git+${url}"
+      && w.modules.autoUpgrade.gate.args.branch == "checked"
+    ) "the nightly upgrade builds the checked branch of it")
     (is (
-      lib.hasInfix "git-http.py /var/lib/nixlab-git 9418" m.systemd.services.nixlab-git-http.serviceConfig.ExecStart
-      && lib.hasInfix "ip saddr ${lab.vars.lan.subnet} tcp dport 9418 accept" m.networking.firewall.extraInputRules
-      && !(lib.elem 9418 m.networking.firewall.allowedTCPPorts)
-    ) "the read side: git's smart HTTP on gitServer.port, for lan.subnet only")
+      lab.nixidyEnv.config.nixidy.target.repository == url
+    ) "Argo CD or Flux syncs the rendered branch from it")
     (is
       (
-        lib.hasInfix "timeout --kill-after=60 45m nice -n 19 ionice -c 3 " pre
-        && lib.hasInfix "refs/heads/k8s-rendered" pre
-        && lib.hasInfix "can't be deleted" pre
-        && lib.hasInfix "nothing was taken" pre
-        && lib.hasInfix "turns gitServer off" pre
+        lib.hasInfix "upstream=${lib.escapeShellArg baseVars.gitRepository}" setup
+        && lib.hasInfix "repos/migrate" setup
+        && lib.hasInfix "mirror: false, private: false" setup
+        && lib.hasInfix ''new_branch_name: "checked", old_branch_name: "main"'' setup
+        && m.systemd.services.nixlab-git-repository.serviceConfig.Restart == "on-failure"
       )
-      "pre-receive: a push to main is checked first, niced, within check.timeoutMinutes; the rendered branch is never pushed"
+      "at that deploy the node copies gitRepository into Forgejo itself (main already checked), retrying until it can"
+    )
+    (is (
+      lib.hasInfix parts.workflow.file setup
+      && lib.hasInfix "actions/secrets/NIXLAB_REPOSITORY" setup
+      && lib.hasInfix "forgejo actions generate-runner-token" setup
+      && lib.hasInfix "runs-on: nixlab-git" parts.workflow.text
+      && lib.hasInfix "nixlab-lab-check" parts.workflow.text
+    ) "it keeps nixlab's workflow and its secret in the repository, and registers the runner")
+    (is
+      (
+        instance.enable
+        && instance.labels == [ "nixlab-git:host" ]
+        && instance.settings.runner.capacity == 1
+        && lib.elem parts.check.run instance.hostPackages
+        && runner.serviceConfig.Nice == 19
+        && runner.serviceConfig.IOSchedulingClass == "idle"
+        && runner.serviceConfig.MemoryMax == "3G"
+        && lib.elem "gitea-runner" m.nix.settings.allowed-users
+      )
+      "the runner: on the node, with its Nix, one job at a time, niced, idle I/O, under check.memoryMax"
+    )
+    (is
+      (
+        lib.hasInfix "timeout --kill-after=60 45m " run
+        && lib.hasInfix "moved on" run
+        && lib.hasInfix "turns gitServer off" run
+        && lib.hasInfix "refs/heads/k8s-rendered" run
+        && lib.hasInfix "refs/heads/checked" run
+        && lib.hasInfix "[skip ci]" run
+      )
+      "the check's run: within check.timeoutMinutes; only on success the Secrets, the render and the checked branch move"
     )
     (is (
       lib.hasInfix ".githooks/pre-commit --all" check
@@ -109,16 +155,35 @@ in
       && lib.hasInfix "#nixidyEnvs.$system.homelab.environmentPackage" check
     ) "the check: the leak guard, the generated Secrets, every node's configuration, the render (CI's)")
     (is (
-      lib.hasInfix "git update-ref \"$rendered\"" post
-      && lib.hasInfix "chore(secrets): generate" post
-      && lib.hasInfix "flock 9" post
-      && lib.hasInfix "flock 9" pre
-    ) "post-receive: the generated Secrets and the render published, one push at a time")
+      lib.hasInfix "ip saddr ${lab.vars.lan.subnet} tcp dport 3030 accept" m.networking.firewall.extraInputRules
+      && !(w.systemd.services ? nixlab-git-repository)
+      && !(w.services.gitea-actions-runner.instances ? nixlab-git)
+    ) "the read side for the LAN only, and only on its node")
     (is (
-      lib.hasInfix "/nixlab-git-lab" m.systemd.services.nixlab-backup-git.script
+      lib.hasInfix "/nixlab-git'" m.systemd.services.nixlab-backup-git.script
+      && lib.hasInfix "systemctl stop nixlab-git.service" m.systemd.services.nixlab-backup-git.script
       && m.systemd.timers ? nixlab-backup-git
       && !(w.systemd.services ? nixlab-backup-git)
-    ) "with per-app backups: restic of the repository, on their schedule")
+    ) "with per-app backups: its own restic repository, Forgejo stopped meanwhile")
+    (is (
+      both.vars._nixlab.derived.errors == [ ]
+      && b.services.forgejo.enable
+      && b.systemd.services.nixlab-git.enable
+      && b.services.forgejo.stateDir != "/var/lib/nixlab-git"
+      && b.services.forgejo.user != "nixlab-git"
+      && b.services.forgejo.settings.server.HTTP_PORT != 3030
+      && b.systemd.services ? nixlab-backup-forgejo
+      && b.systemd.services ? nixlab-backup-git
+      && (both.vars.routes.nixlab-git.host != "forgejo.${baseVars.domain}")
+    ) "beside the catalog's Forgejo on the same node: its own unit, user, state, port, host and backup")
+    (is (saysIn "must differ from apps.forgejo's" (
+      errorsOf (
+        lib.recursiveUpdate overrides {
+          apps.forgejo.enable = true;
+          gitServer.port = 3000;
+        }
+      )
+    )) "its port the same as the catalog Forgejo's: refused")
     (is (
       let
         off = mkTestLab { overrides = lib.recursiveUpdate overrides { gitServer.enable = false; }; };
@@ -126,9 +191,10 @@ in
       in
       off.vars._nixlab.derived.gitRepository == baseVars.gitRepository
       && (lib.head o.services.comin.remotes).url == baseVars.gitRepository
+      && (lib.head o.services.comin.remotes).branches.main.name == "main"
       && off.nixidyEnv.config.nixidy.target.repository == baseVars.gitRepository
-      && !(o.users.users ? git)
-    ) "off again: everything reads gitRepository again, and nothing is hosted")
+      && !(o.systemd.services ? nixlab-git-repository)
+    ) "off again: everything reads gitRepository's main again")
     (is (saysIn "set it to this repository's URL" (
       errorsOf (removeAttrs overrides [ "gitServer" ])
     )) "no gitRepository and no gitServer: refused, saying both ways")

@@ -46,7 +46,9 @@ let
   # The repository Argo CD uses (gitRepository, or the lab-hosted copy:
   # modules/core/git-server); Nix fetches it as a git flake.
   repository = vars._nixlab.derived.gitRepository;
-  flake = "git+${repository}?ref=main#${configName}";
+  # main, or with gitServer.enable the branch only checked commits reach.
+  branch = vars._nixlab.derived.upgradeBranch;
+  flake = "git+${repository}?ref=${branch}#${configName}";
 
   nightly = cfg.enable && cfg.mode == "nightly";
   continuous = cfg.enable && cfg.mode == "continuous";
@@ -82,6 +84,7 @@ let
       ;
     inherit (cfg) allowReboot rebootWindow;
     repo = "git+${repository}";
+    inherit branch;
     earlier = map (n: n.hostname) (lib.take position order);
     drain = lib.length order > 1;
     waitSeconds = cfg.waitMinutes * 60;
@@ -153,7 +156,7 @@ in
       {
         name = "origin";
         url = repository;
-        branches.main.name = "main";
+        branches.main.name = branch;
         poller.period = cfg.pollSeconds;
       }
     ];

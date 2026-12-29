@@ -8,6 +8,7 @@ args@{
   lib,
   pkgs,
   config,
+  nixlab,
   ...
 }:
 
@@ -23,13 +24,12 @@ let
     resticWrappers
     restoreApp
     pruneArgs
-    gitServer
     gitServerHere
     gitServerRepo
     ;
-  # The lab-hosted repository's restic (modules/core/git-server), by hand:
+  # The lab-hosted repository's Forgejo's restic (modules/core/git-server), by hand:
   # restic-nixlab-git <restic arguments> (e.g. snapshots, or restore
-  # latest --target / with nixlab-git-http stopped).
+  # latest --target / with nixlab-git stopped).
   gitServerRestic = pkgs.writeShellApplication {
     name = "restic-nixlab-git";
     runtimeInputs = [ pkgs.restic ];
@@ -45,9 +45,8 @@ let
 in
 lib.mkMerge [
   (lib.mkIf gitServerHere {
-    # Backed up like the apps' data, on the same schedule; nothing to stop
-    # (git writes each object, then moves the ref: a snapshot during a push
-    # still has every commit up to it).
+    # Backed up like the apps' data, on the same schedule, Forgejo stopped
+    # meanwhile (its SQLite database consistent), started again after.
     systemd.services.nixlab-backup-git = {
       description = "nixlab: back the lab-hosted repository up";
       after = [ "network-online.target" ];
@@ -55,11 +54,14 @@ lib.mkMerge [
       path = [
         pkgs.restic
         pkgs.coreutils
+        pkgs.systemd
       ];
       script = ''
+        trap 'systemctl start --no-block nixlab-git.service || true' EXIT
+        systemctl stop nixlab-git.service
         r=${lib.escapeShellArg gitServerRepo}
         restic -r "$r" cat config >/dev/null 2>&1 </dev/null || restic -r "$r" init </dev/null
-        cd ${lib.escapeShellArg gitServer.dir}
+        cd ${lib.escapeShellArg nixlab.core.gitServer.dir}
         restic -r "$r" backup --tag nixlab-backup . </dev/null
         ${lib.optionalString (pruneArgs != [ ]) ''
           restic -r "$r" forget --prune ${lib.escapeShellArgs pruneArgs} </dev/null

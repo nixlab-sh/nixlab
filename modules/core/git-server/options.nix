@@ -23,7 +23,8 @@
       inherit (lib) mkOption types literalExpression;
       inherit (nixlab) names;
       cfg = config.gitServer;
-      server = (import ./. { inherit lib; }).settingsOf nixlab.nodes config;
+      gs = import ./. { inherit lib; };
+      server = gs.settingsOf nixlab config;
       inherit (server) node;
     in
     {
@@ -33,48 +34,83 @@
             enable = mkOption {
               type = types.bool;
               default = false;
-              description = "Host this repository on a node of the lab instead of GitHub or another git server, no account anywhere (docs: Without GitHub). Turn it on and push as usual: at that deploy the node mirrors the repository from gitRepository (its history and branches), then the nodes and Argo CD or Flux read it there, inside your LAN, and every push to it is checked and rendered on the node; the next nixlab command offers to point your origin at it. Off again, the same way back.";
+              description = "Host this repository on a node of the lab, in a Forgejo of the lab's own (a core service: not apps.forgejo, which stays yours for anything else), instead of GitHub or another git server: no account anywhere (docs: Without GitHub). Turn it on and push as usual: at that deploy the node copies the repository from gitRepository (its history, branches and tags) into it; every push to main is then checked there by Forgejo Actions (CI's steps, on the node), and the nodes and Argo CD or Flux follow it only once it passed. The next nixlab command offers to point your origin at it. Off again, the same way back.";
             };
             node = mkOption {
               type = types.nullOr types.str;
               default = null;
               defaultText = literalExpression "the first master (by hostname)";
               example = "master1";
-              description = "The node that hosts it, by its key in nodes or its hostname (default: the first master). It needs its fixed address (nodes.<name>.address): the other nodes and the cluster read the repository there.";
+              description = "The node that hosts it (its Forgejo and runner), by its key in nodes or its hostname (default: the first master). It needs its fixed address (nodes.<name>.address): the other nodes and the cluster read the repository there.";
+            };
+            host = mkOption {
+              type = types.nullOr types.str;
+              default = null;
+              defaultText = literalExpression "\"git.<domain>\"";
+              description = "Where you reach it (its web UI, and git over HTTPS), through the gateway.";
+            };
+            port = mkOption {
+              type = types.port;
+              default = 3030;
+              description = "Its Forgejo's HTTP port on the node: the gateway's way in, and the nodes' and the cluster's (plain HTTP, from lan.subnet only).";
+            };
+            exposure = mkOption {
+              type = types.enum [
+                "lan"
+                "vpn"
+                "public"
+              ];
+              default = "lan";
+              description = "Who reaches it through the gateway, as an app's exposure: \"lan\" (your LAN and the VPN), \"vpn\" (only VPN users) or \"public\".";
+            };
+            owner = mkOption {
+              type = types.str;
+              default = "homelab";
+              description = "The organization the repository is in (made by itself, owned by its admin, \"nixlab\": its password is in the node's /var/lib/nixlab-git/admin-password).";
             };
             name = mkOption {
               type = types.str;
               default = "lab";
-              description = "The repository's name: <name>.git on the node.";
+              description = "The repository's name: <owner>/<name>.";
             };
-            user = mkOption {
+            checkedBranch = mkOption {
               type = types.str;
-              default = "git";
-              description = "The user you push as (git@<node>:<name>.git): only git commands, with your SSH key (clusterSshKey).";
-            };
-            port = mkOption {
-              type = types.port;
-              default = 9418;
-              description = "The port of the read-only HTTP address (gitRepository), open to lan.subnet only.";
+              default = "checked";
+              description = "The branch the check moves to each commit of main that passed it: what the nodes upgrade from.";
             };
             check = mkOption {
               type = types.submodule {
-                options.timeoutMinutes = mkOption {
-                  type = types.ints.positive;
-                  default = 45;
-                  description = "How long a push's check (the render and every node's evaluation, at the lowest CPU and disk priority) may take before the push is refused.";
+                options = {
+                  timeoutMinutes = mkOption {
+                    type = types.ints.positive;
+                    default = 45;
+                    description = "How long a push's check (the render and every node's evaluation) may take before it fails.";
+                  };
+                  memoryMax = mkOption {
+                    type = types.str;
+                    default = "3G";
+                    description = "The most memory the runner (and so the check) may use on the node (systemd's MemoryMax): beyond it the check fails, the node's apps don't.";
+                  };
                 };
               };
               default = { };
-              description = "The check a push to main must pass on the node (docs: Without GitHub).";
+              description = "The check every push to main goes through on the node (Forgejo Actions, at the lowest CPU and disk priority; docs: Without GitHub).";
             };
           };
         };
         default = { };
-        description = "The lab's own git server: this repository hosted on one of its nodes, no account anywhere (docs: Without GitHub).";
+        description = "The lab's own git server: this repository hosted on one of its nodes, in a Forgejo of its own (not apps.forgejo), no account anywhere (docs: Without GitHub).";
       };
 
       config = lib.mkMerge [
+        # Through the gateway like an app (an external route, at its node).
+        {
+          routes.${gs.routeName} = lib.mkIf cfg.enable {
+            inherit (server) address port;
+            host = server.webHost;
+            inherit (cfg) exposure;
+          };
+        }
         # (Only in the full vars evaluation, with modules/vars/derived's
         # checks: the settings-only one, for the docs, has no assertions.)
         (lib.optionalAttrs (options ? assertions) {
@@ -95,12 +131,27 @@
               message = "gitServer: its node (${toString (node.hostname or "")}) needs its fixed address (nodes.<name>.address): the other nodes and the cluster read the repository there.";
             }
             {
-              assertion = names.isUnixName cfg.user && cfg.user != "root" && cfg.user != config.username;
-              message = "gitServer.user: \"${cfg.user}\" must be lowercase letters, digits and - (and not root or username).";
+              assertion = lib.all names.isDnsLabel [
+                cfg.owner
+                cfg.name
+                cfg.checkedBranch
+              ];
+              message = "gitServer: owner, name and checkedBranch must be lowercase letters, digits and - (like \"homelab\", \"lab\", \"checked\").";
             }
             {
-              assertion = names.isDnsLabel cfg.name;
-              message = "gitServer.name: \"${cfg.name}\" must be lowercase letters, digits and - (like \"lab\").";
+              # Side by side with the catalog's Forgejo, never in its way.
+              assertion =
+                let
+                  f = config.apps.forgejo or null;
+                  on = f != null && f.enable;
+                  entry = nixlab.catalog.entries.forgejo;
+                in
+                !on
+                || (
+                  (if f.host != null then f.host else "forgejo.${config.domain}") != server.webHost
+                  && entry.native.port != cfg.port
+                );
+              message = "gitServer: its host (${server.webHost}) and port (${toString cfg.port}) must differ from apps.forgejo's: set gitServer.host or gitServer.port.";
             }
           ];
         })
