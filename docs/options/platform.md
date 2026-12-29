@@ -131,11 +131,25 @@ The lab's own git server: this repository hosted on one of its nodes, in a Forge
 - **`gitServer.node`**: The node that hosts it (its Forgejo and runner), by its key in nodes or its hostname (default: the first master). It needs its fixed address (nodes.&lt;name&gt;.address): the other nodes and the cluster read the repository there.
   <br>*null or string*, default `the first master (by hostname)`
 <a id="gitServer.owner"></a>
-- **`gitServer.owner`**: The organization the repository is in (made by itself, owned by its admin, "nixlab": its password is in the node's /var/lib/nixlab-git/admin-password).
+- **`gitServer.owner`**: The organization the repository is in (made by itself, owned by its admin, "nixlab", for break-glass only: its password is in the node's /var/lib/nixlab-git/admin-password; the lab's users get accounts of their own, docs: Without GitHub).
   <br>*string*, default `"homelab"`
 <a id="gitServer.port"></a>
 - **`gitServer.port`**: Its Forgejo's HTTP port on the node: the gateway's way in, and the nodes' and the cluster's (plain HTTP, from lan.subnet only).
   <br>*16 bit unsigned integer; between 0 and 65535 (both inclusive)*, default `3030`
+<a id="gitServer.renovate"></a>
+- **`gitServer.renovate`**: Renovate against the lab's git server, on its node, at the lowest CPU and disk priority (docs: Without GitHub).
+<a id="gitServer.renovate.enable"></a>
+- **`gitServer.renovate.enable`**: Run Renovate on the node, against it: the update pull requests GitHub's Renovate would open (nixlab's preset, your renovate.json5: what merges by itself once its check passes and what waits for you stays the same), opened in it and checked by Forgejo Actions like any push. It needs the internet (the updates' sources); a repository without renovate.json5 is left alone. Docs: Without GitHub.
+  <br>*boolean*, default `true`
+<a id="gitServer.renovate.memoryMax"></a>
+- **`gitServer.renovate.memoryMax`**: The most memory a run may use (systemd's MemoryMax): beyond it the run fails, the node's apps don't.
+  <br>*string*, default `"2G"`
+<a id="gitServer.renovate.schedule"></a>
+- **`gitServer.renovate.schedule`**: When it runs (systemd's OnCalendar; a run missed while the node was off happens at its next boot).
+  <br>*string*, default `"*-*-* 03:00:00"`
+<a id="gitServer.renovate.timeoutMinutes"></a>
+- **`gitServer.renovate.timeoutMinutes`**: How long a run may take before it's stopped (the next one carries on).
+  <br>*positive integer, meaning &gt;0*, default `60`
 
 
 <a id="metallb"></a>

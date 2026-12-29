@@ -4,7 +4,7 @@
 
 nixlab keeps itself up to date in two steps: **the repository** gets updates as pull requests (by [Renovate](#renovate), or the [weekly update](#the-weekly-update) if you prefer), and **the nodes** follow `main` every night. Both are on by default; `nix run .#init` asks which of the two update the repository.
 
-With the repository on the lab itself instead of GitHub ([Without GitHub](./without-github.md)), there's no Renovate yet: `nixlab update` brings the updates, run by hand, and every push is checked by the lab's own git server (Forgejo Actions on your node) before the nodes follow it.
+With the repository on the lab itself instead of GitHub ([Without GitHub](./without-github.md)), Renovate runs on the node instead, daily, against the lab's own git server, with the same `renovate.json5` ([Updates with Renovate](./without-github.md#updates-with-renovate)), and every push is checked there (Forgejo Actions on your node) before the nodes follow it.
 
 ## Renovate
 

@@ -21,6 +21,13 @@
 # A commit that main has already moved past is left alone (the newer
 # push's own run checks that one). The runner runs one job at a time.
 #
+# A push to another branch (fixBranches: Renovate's, gitServer.renovate)
+# is checked the same way, and publishes nothing: its commit status is
+# what Renovate waits for before it merges one that may merge by itself.
+# First, what follows from its pins (`nix run .#fix`: pins/lock.json's
+# hashes, as renovate-fix.yml writes them on GitHub) is committed and
+# pushed to it, when anything does: that push's own run checks it.
+#
 # check <work>: the commit's tree is <work>/src (a git clone); it leaves
 # the render at <work>/render and the generated Secrets' paths, one per
 # line, in <work>/generated. The VM test gives a stand-in
@@ -37,6 +44,8 @@
   # Who commits the generated Secrets and the render.
   committer,
   check ? null,
+  # Renovate's branch prefix (or null: main only).
+  fixBranches ? null,
 }:
 
 let
@@ -90,6 +99,7 @@ in
     text = ''
       repo=$1
       sha=$2
+      branch=''${3:-${mainBranch}}
       fail() {
         echo "nixlab: $*" >&2
         exit 1
@@ -101,11 +111,31 @@ in
       git checkout -q "$sha"
       export GIT_AUTHOR_NAME=${lib.escapeShellArg committer.name} GIT_AUTHOR_EMAIL=${lib.escapeShellArg committer.email}
       export GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
-      now=$(git ls-remote origin refs/heads/${mainBranch} | cut -f1)
+      now=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
       if [[ $now != "$sha" ]]; then
-        echo "nixlab: ${mainBranch} moved on to ''${now:0:7}: its own run checks that one."
+        echo "nixlab: $branch moved on to ''${now:0:7}: its own run checks that one."
         exit 0
       fi
+      ${lib.optionalString (fixBranches != null) ''
+        if [[ $branch != ${mainBranch} ]]; then
+          [[ $branch == ${lib.escapeShellArg fixBranches}* ]] || fail "$branch: only ${mainBranch} and ${fixBranches}* are checked here."
+          echo "nixlab: what follows from $branch's pins (nix run .#fix)..."
+          timeout --kill-after=60 ${toString timeoutMinutes}m ${nixFlakes} run "path:$PWD#fix" \
+            || fail "nix run .#fix failed on $branch (above)."
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -qm "chore: nix run .#fix"
+            git push -q origin "HEAD:refs/heads/$branch" || { echo "nixlab: $branch moved on meanwhile."; exit 0; }
+            echo "nixlab: pushed what follows from its pins: that push's own run checks it."
+            exit 0
+          fi
+          echo "nixlab: checking $branch@''${sha:0:7} (at most ${toString timeoutMinutes} minutes; nothing is published)..."
+          timeout --kill-after=60 ${toString timeoutMinutes}m ${checkBin} "$work" \
+            || fail "the check failed on $branch (above): it isn't merged by itself."
+          echo "nixlab: the check passed."
+          exit 0
+        fi
+      ''}
 
       echo "nixlab: checking ${mainBranch}@''${sha:0:7} (at most ${toString timeoutMinutes} minutes)..."
       status=0

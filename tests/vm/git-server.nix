@@ -7,6 +7,12 @@
 #   nixlab's workflow in it, and its runner checks that commit (Forgejo
 #   Actions, asynchronously); the checked branch moves, and the master
 #   deploys it (comin, autoUpgrade.mode = "continuous", from Forgejo);
+# - the lab's users (alice, an admin, and bob: tests/labs/base.nix) get an
+#   account each, alice a Forgejo admin; alice pushes with her own
+#   password (the generated Secret nixlab-git-user-alice, here the VM
+#   fixture's), bob, read-only, can't; Renovate's account may push (its
+#   run needs the internet: its settings are unit-tested,
+#   tests/unit/git-server.nix);
 # - nixlab's pre-step (nixlab-remote: every nixlab command runs it) only
 #   says so without a terminal, and with --yes points the laptop's origin
 #   at Forgejo, keeping the old one as `previous`;
@@ -68,6 +74,15 @@ let
   branchOf = b: "git ls-remote ${readUrl} refs/heads/${b} | cut -f1";
   # A commit's check, as Forgejo Actions reports it: success, failure, pending.
   statusOf = sha: "curl -sf ${api}/commits/${sha}/status | jq -r .state";
+  # Forgejo's API as its admin (its token, on the master).
+  asAdmin =
+    path:
+    "curl -sf -H \"Authorization: token $(cat /var/lib/nixlab-git/token)\" http://127.0.0.1:3030/api/v1/${path}";
+  # A user's push over HTTP with their own password (the VM fixtures'
+  # tests/vm/secrets/k8s/nixlab-git/nixlab-git-user-<name>.yaml).
+  pushAs =
+    user: password: branch:
+    "cd /root/lab && git push -q http://${user}:${password}@${master}:3030/homelab/lab.git HEAD:refs/heads/${branch}";
 
   # The stand-in check (./check.nix's contract): fails for a tree with
   # `broken`, outlasts the timeout for one with `slow`; else generates a
@@ -280,6 +295,39 @@ mkVmTest {
           on = "laptop";
           desc = "and then it's quiet";
           succeed = "cd /root/lab && [ -z \"$(nixlab-remote --pre-step 2>&1)\" ]";
+        }
+      ];
+    }
+    {
+      name = "the lab's users: an account each, pushing with their own password";
+      steps = [
+        {
+          waitForUnit = "nixlab-git-users.service";
+          timeout = 300;
+        }
+        {
+          desc = "alice is a Forgejo admin, bob isn't; Renovate's account may push";
+          succeed = lib.concatStringsSep " && " [
+            "${asAdmin "users/alice"} | jq -e .is_admin"
+            "${asAdmin "users/bob"} | jq -e '.is_admin | not'"
+            "${asAdmin "repos/homelab/lab/collaborators/renovate"}"
+          ];
+        }
+        {
+          on = "laptop";
+          desc = "alice pushes with her own password";
+          succeed = pushAs "alice" "test-alice" "from-alice";
+          timeout = 120;
+        }
+        {
+          on = "laptop";
+          desc = "bob can't: his account reads, only admins push";
+          fail = pushAs "bob" "test-bob" "from-bob";
+          timeout = 120;
+        }
+        {
+          desc = "alice's branch is there";
+          succeed = "[ -n \"$(${branchOf "from-alice"})\" ] && [ -z \"$(${branchOf "from-bob"})\" ]";
         }
       ];
     }

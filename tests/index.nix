@@ -448,6 +448,11 @@ in
     definitions = [ "platform/git-server" ];
     sources = [ "tests/unit/git-server.nix" ];
   };
+  # Its accounts for the lab's users, Forgejo's steps run for real.
+  git-server-users = {
+    definitions = [ "platform/git-server" ];
+    sources = [ "tests/unit/git-server.nix" ];
+  };
   vm-git-server = {
     definitions = [ "platform/git-server" ];
     sources = vm "git-server.nix";

@@ -13,11 +13,21 @@
 # everything reads gitRepository again. The settings' checks refuse what
 # can't work, each saying what to do. The VM test (tests/vm/git-server.nix)
 # pushes for real.
+#
+# The lab's users (users.<name>) get an account each through their
+# contract (lib/catalog/users.nix sync, Forgejo's steps run for real here
+# against a stand-in API: made once, admins Forgejo's, one removed
+# disabled, never deleted), their first passwords generated Secrets; with
+# single sign-on, Forgejo's login through the lab's provider. Renovate runs
+# on the node against it on a timer (its config here: a real run needs
+# the internet, so the VM test doesn't), its branches checked by the same
+# workflow.
 {
   baseVars,
   expect,
   is,
   lib,
+  pkgs,
   mkTestLab,
   typedVars,
 }:
@@ -64,9 +74,207 @@ let
     (typedVars (lib.recursiveUpdate (removeAttrs baseVars [ "gitRepository" ]) changes))
     ._nixlab.derived.errors;
   saysIn = text: lib.any (lib.hasInfix text);
+
+  # The lab's people (alice, an admin, and bob: tests/labs/base.nix).
+  usersUnit = m.systemd.services.nixlab-git-users;
+  secretsOf = l: l.nixidyEnv.config.nixlab.appSecrets;
+  renovateUnit = m.systemd.services.nixlab-git-renovate;
+  # Renovate off.
+  noRenovate = mkTestLab {
+    overrides = lib.recursiveUpdate overrides { gitServer.renovate.enable = false; };
+  };
+  nr = noRenovate.nixosConfigurations.tmaster.config;
+  # Single sign-on, natively (no Kubernetes: the provider on the node too).
+  withSso = mkTestLab {
+    overrides = lib.recursiveUpdate overrides {
+      kubernetes.enable = false;
+      sso.enable = true;
+    };
+  };
+  s = withSso.nixosConfigurations.tmaster.config;
+
+  # Forgejo's steps for the users, run for real through the contract's sync
+  # (three deploys: alice and bob; bob removed; bob back), against a
+  # stand-in API and CLI that log what they're asked.
+  usersRun =
+    let
+      contract = (import ../nixlab-deps.nix { inherit lib; }).nixlab.catalog.users;
+      people = names: lib.filterAttrs (n: _: lib.elem n names) parts.users.people;
+      syncFor = names: ''
+        ${contract.sync (people names) parts.users.userSteps}
+      '';
+    in
+    pkgs.runCommand "test-git-server-users" { nativeBuildInputs = [ pkgs.jq ]; } ''
+      set -euo pipefail
+      export CREDENTIALS_DIRECTORY=$PWD/creds
+      mkdir creds && echo alice-pw >creds/user-alice && echo bob-pw >creds/user-bob
+      touch made log
+      api=http://forgejo/api/v1
+      nixlab_users_state=$PWD/state/.nixlab-users
+      # GET <api>/users/<name>: whether it exists; -X <method> ... <url>: logged.
+      call() {
+        if [ "$1" = -X ]; then
+          echo "$2 ''${*: -1} $(jq -c .)" >>log
+        else
+          grep -qx "''${1##*/}" made
+        fi
+      }
+      nixlab-git-forgejo() {
+        echo "create $*" >>log
+        echo "$5" >>made
+      }
+      none() { ! grep -q "$1" log; }
+
+      ${syncFor [
+        "alice"
+        "bob"
+      ]}
+      grep -q 'create admin user create --username alice --email alice@example.org --password alice-pw' log
+      grep -q 'create admin user create --username bob' log
+      grep -qF 'PATCH http://forgejo/api/v1/admin/users/alice {"login_name":"alice","source_id":0,"admin":true,"prohibit_login":false}' log
+      grep -qF 'PATCH http://forgejo/api/v1/admin/users/bob {"login_name":"bob","source_id":0,"admin":false,"prohibit_login":false}' log
+      none '"prohibit_login":true'
+
+      : >log
+      ${syncFor [ "alice" ]}
+      none create
+      grep -qF 'PATCH http://forgejo/api/v1/admin/users/bob {"login_name":"bob","source_id":0,"admin":false,"prohibit_login":true}' log
+      none DELETE
+
+      : >log
+      ${syncFor [
+        "alice"
+        "bob"
+      ]}
+      none create
+      grep -qF 'admin/users/bob {"login_name":"bob","source_id":0,"admin":false,"prohibit_login":false}' log
+      touch $out
+    '';
 in
 {
+  # Removing a user disables their account in it, never deletes it.
+  git-server-users = usersRun;
+
   git-server = expect "git-server" [
+    (is
+      (
+        let
+          sec = secretsOf lab;
+        in
+        sec.nixlab-git-user-alice.namespace == "nixlab-git"
+        && sec.nixlab-git-user-alice.keys.password.generate == 24
+        && sec.nixlab-git-user-alice.keys.password.name == "nixlab_git_user_alice_password"
+        && sec ? nixlab-git-user-bob
+        && sec.nixlab-git-renovate.keys.password.generate == 24
+        && m.sops.secrets.nixlab-nixlab-git-user-alice-password.key == "stringData/password"
+        && lib.hasSuffix "/nixlab-git/nixlab-git-user-alice.yaml" (
+          toString m.sops.secrets.nixlab-nixlab-git-user-alice-password.sopsFile
+        )
+      )
+      "each user's first password, and Renovate's account's, are generated Secrets (sops), read on its node"
+    )
+    (is
+      (
+        lib.hasInfix "name='alice'" usersUnit.script
+        && lib.hasInfix "admin=true" usersUnit.script
+        && lib.hasInfix "name='bob'" usersUnit.script
+        && lib.hasInfix "admin=false" usersUnit.script
+        && lib.hasInfix "/admin/users/$name" usersUnit.script
+        && lib.elem "user-alice:/run/secrets/nixlab-nixlab-git-user-alice-password" usersUnit.serviceConfig.LoadCredential
+        && usersUnit.serviceConfig.User == "nixlab-git"
+        && lib.elem "nixlab-git-repository.service" usersUnit.after
+        && parts.users.people.alice.admin
+        && !parts.users.people.bob.admin
+      )
+      "every user gets an account in it (alice, an admin, a Forgejo admin; bob not), through the users' contract"
+    )
+    (is (
+      let
+        o = mkTestLab {
+          inherit overrides;
+          replace.users = { inherit (baseVars.users) alice; };
+        };
+        u = o.nixosConfigurations.tmaster.config.systemd.services.nixlab-git-users;
+      in
+      !(lib.hasInfix "name='bob'" u.script)
+      && lib.hasInfix "/.nixlab-users" u.script
+      && !((secretsOf o) ? nixlab-git-user-bob)
+    ) "bob removed: no account made for him, his kept listed to be disabled (git-server-users runs it)")
+    (is (
+      lib.hasInfix "user create --username \"$name\"" usersUnit.script
+      && lib.hasInfix "collaborators/$name" usersUnit.script
+      && lib.hasInfix "name=renovate" usersUnit.script
+      && lib.elem "renovate:/run/secrets/nixlab-nixlab-git-renovate-password" usersUnit.serviceConfig.LoadCredential
+    ) "Renovate's own account, with its generated password, may push to the repository")
+    (is
+      (
+        renovateUnit.environment.RENOVATE_PLATFORM == "forgejo"
+        && renovateUnit.environment.RENOVATE_ENDPOINT == "http://127.0.0.1:3030/api/v1/"
+        && renovateUnit.environment.RENOVATE_REPOSITORIES == "homelab/lab"
+        && renovateUnit.environment.RENOVATE_GIT_URL == "endpoint"
+        && renovateUnit.environment.RENOVATE_REQUIRE_CONFIG == "required"
+        && renovateUnit.environment.RENOVATE_PLATFORM_AUTOMERGE == "false"
+        && renovateUnit.environment.RENOVATE_BRANCH_PREFIX == "renovate/"
+        && !(renovateUnit.environment ? RENOVATE_TOKEN)
+      )
+      "Renovate: platform forgejo, against its own API, the lab's repository and its own renovate.json5"
+    )
+    (is
+      (
+        renovateUnit.serviceConfig.LoadCredential
+        == "renovate:/run/secrets/nixlab-nixlab-git-renovate-password"
+        && lib.hasInfix "RENOVATE_TOKEN=$token exec renovate" renovateUnit.script
+        && lib.hasInfix "/users/$account/tokens" renovateUnit.script
+        && lib.hasInfix "-K <(auth)" renovateUnit.script
+      )
+      "its token: made for each run from its generated password (a credential, never on a command line or in the repo)"
+    )
+    (is (
+      m.systemd.timers.nixlab-git-renovate.timerConfig.OnCalendar == "*-*-* 03:00:00"
+      && m.systemd.timers.nixlab-git-renovate.timerConfig.Persistent
+      && renovateUnit.serviceConfig.Nice == 19
+      && renovateUnit.serviceConfig.IOSchedulingClass == "idle"
+      && renovateUnit.serviceConfig.MemoryMax == "2G"
+      && renovateUnit.serviceConfig.TimeoutStartSec == "60min"
+      && renovateUnit.serviceConfig.User == "nixlab-git-renovate"
+      && lib.elem "nixlab-git-renovate" m.nix.settings.allowed-users
+    ) "on its schedule, niced, idle I/O, under renovate.memoryMax and its timeout")
+    (is (
+      lib.hasInfix ''branches: [main, "renovate/**"]'' parts.workflow.text
+      && lib.hasInfix "NIXLAB_BRANCH" parts.workflow.text
+      && lib.hasInfix ''run "path:$PWD#fix"'' run
+      && lib.hasInfix "nothing is published" run
+    ) "its branches: what follows from their pins, then the check, nothing published")
+    (is (
+      !(nr.systemd.services ? nixlab-git-renovate)
+      && !(nr.systemd.timers ? nixlab-git-renovate)
+      && !((secretsOf noRenovate) ? nixlab-git-renovate)
+      && lib.hasInfix "branches: [main]" nr.modules.gitServer.parts.workflow.text
+      && nr.systemd.services ? nixlab-git-users
+    ) "renovate.enable = false: no Renovate, no account or Secret of its own, main only")
+    (is (saysIn "that's the lab's git server's Renovate account" (
+      errorsOf (
+        lib.recursiveUpdate overrides {
+          users.renovate = {
+            email = "r@example.org";
+            displayName = "R";
+          };
+        }
+      )
+    )) "a user named like Renovate's account: refused")
+    (is (
+      withSso.nixidyEnv.config.nixlab.sso.clients.nixlab-git.redirectURIs == [
+        "https://git.${baseVars.domain}/user/oauth2/sso/callback"
+      ]
+      && s.systemd.services ? nixlab-git-sso
+      && lib.hasInfix "--key nixlab-git" s.systemd.services.nixlab-git-sso.script
+      && lib.hasInfix "/.well-known/openid-configuration" s.systemd.services.nixlab-git-sso.script
+      && lib.hasSuffix "/nixlab-git/sso-nixlab-git.yaml" (
+        toString s.sops.secrets.nixlab-nixlab-git-sso-client-secret.sopsFile
+      )
+      && !(m.systemd.services ? nixlab-git-sso)
+      && !(lab.nixidyEnv.config.nixlab.sso.clients ? nixlab-git)
+    ) "with single sign-on (its provider on the node): an OIDC client and Forgejo's login through it")
     (is (
       lab.vars._nixlab.derived.gitRepository == url && lab.vars.gitRepository == baseVars.gitRepository
     ) "the nodes and the cluster read Forgejo on the first master; gitRepository stays what it was")

@@ -58,6 +58,10 @@ An app with single sign-on doesn't need this: its accounts are made at the first
 
 For a catalog entry of your own: `labSettings.users = { native = app: ...; kubernetes = app: ...; };`, the same shape as the other [settings for every app](./configuration.md#settings-for-every-app). `app.users.people` lists the users with their password files, and `app.users.sync { state; create; enable; disable; }` writes the shell that runs your app's own steps for each one, and the disable step for each user gone (`catalog/jellyfin.nix` is the example).
 
+## The lab's git server
+
+With the repository on the lab itself ([Without GitHub](./without-github.md#who-signs-in), `gitServer.enable`), its Forgejo makes an account for each user the same way: admins are Forgejo admins and push to the repository, the others read it. Each first password is `nixlab secrets get nixlab_git_user_<name>_password`; a user no longer declared is disabled there, never deleted.
+
 ## The NAS
 
 A share names its users (`nas.shares.<share>.users`, `readOnlyUsers`), each one of `users`. Each gets an account on the NAS, its password `nas_password_<name>` (generated: `nixlab secrets get nas_password_<name>`). Removing a user from every share (or from `users`) removes their NAS account: their files stay, and their login is refused.
