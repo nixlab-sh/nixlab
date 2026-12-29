@@ -67,10 +67,12 @@ let
     c:
     lib.filter (lib.hasPrefix "nixlab: os.") c.warnings
     ++ lib.filter (lib.hasPrefix "nixlab: nodes.") c.warnings;
+  # (Only the failed ones' messages: NixOS's own are lazy, some only
+  # evaluate when their assertion fails.)
   argsRefused =
     c:
-    lib.any (a: !a.assertion) (
-      lib.filter (a: lib.hasInfix "reads module arguments of its own" a.message) c.assertions
+    lib.any (a: lib.hasInfix "reads module arguments of its own" a.message) (
+      lib.filter (a: !a.assertion) c.assertions
     );
 in
 {
