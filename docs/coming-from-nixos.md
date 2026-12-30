@@ -135,7 +135,7 @@ Your flake imports the node as one NixOS module, `nixosModules.<name>` of the la
 - **Its nixpkgs is nixlab's** (`nixlab.inputs.nixpkgs`), the one nixlab is tested against. With your own, make it follow nixlab's (`inputs.nixpkgs.follows = "nixlab/nixpkgs";`). nixlab sets `nixpkgs.config.allowUnfree` and an overlay, so a configuration with `nixpkgs.pkgs` set from outside doesn't take it.
 - **The machine gets the age key** at `/persist/etc/sops-nix/keys.txt` (root, mode 0400) before the first switch: sops-nix decrypts the lab's secrets with it. `/persist` is a plain directory here; nothing wipes it.
 - **Switch with `nixos-rebuild switch --flake .#box`.** `nixlab install` refuses a node with `ownsDisks` off, and the lab's own `nixosConfigurations`/`colmena` (what `nixlab deploy` builds) don't have your `configuration.nix`.
-- **Module arguments:** the node module reads arguments of its own (`hostname`, `username`, `userVars`, `nodeVars`, `nixlab`, ...). Your `nixosSystem`'s `specialArgs` win over them, so one of the same name replaces nixlab's: rename yours (a different `hostname` or `username` is refused at evaluation).
+- **Module arguments:** the node module takes none: it reads the lab from its own option (`nixlab.top`, set by the module itself), so your `nixosSystem`'s `specialArgs` are yours alone, whatever their names. (Your own modules on the node don't get nixlab's `hostname`, `username`, `userVars`, ... as arguments either: read `config.networking.hostName`, or the lab's settings from `config.nixlab.top.lab.settings`.)
 
 ### The warnings and refusals
 

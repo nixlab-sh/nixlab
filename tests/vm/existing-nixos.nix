@@ -46,8 +46,8 @@ let
   host = "whoami.yourdomain.example.com";
   dataDir = "/var/lib/nixlab/whoami/data";
 in
-# (No lab: the node gets nixlab's module arguments from nixosModules
-# itself, as _module.args, not from the test's specialArgs.)
+# (No lab: nixosModules.tmaster takes no module arguments at all; it reads
+# the lab from nixlab.top, which it sets itself.)
 mkVmTest {
   name = "nixlab-existing-nixos";
   node = {

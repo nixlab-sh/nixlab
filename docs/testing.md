@@ -148,7 +148,6 @@ Add `desc = "..."` to any step for a readable log line. A VM test, e.g. checking
 testLib.mkVmTest {
   name = "my-test";
   nodeName = "tmaster";
-  specialArgs = lab.specialArgsFor "tmaster";
   # The lab's node as a VM (labs.nix: memory, its /persist disk, preloaded images).
   node.imports = [ (vmNode lab "tmaster" { memory = 4096; }) ];
   subtests = [

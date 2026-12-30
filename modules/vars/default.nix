@@ -51,8 +51,7 @@ let
   # _file: a wrong type is reported as "In `vars.nix'", not an unknown file.
   evaluate =
     config:
-    lib.evalModules {
-      specialArgs = { inherit nixlabCatalog nixlab; };
+    (import ./lib.nix { inherit lib nixlab; }).evalModules {
       modules = [
         ./options.nix
         ./derived
