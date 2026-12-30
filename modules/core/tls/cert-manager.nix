@@ -1,11 +1,16 @@
 {
+  config,
   lib,
   charts,
-  vars,
   ...
 }:
 
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through extraSpecialArgs.
+  topLab = config.nixlab.top.lab;
+  vars = topLab.settings._nixlab.derived;
   # Create a function to generate ACME issuers with shared config
   mkAcmeIssuer =
     { name, server }:

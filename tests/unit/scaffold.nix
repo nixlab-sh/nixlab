@@ -45,7 +45,6 @@ let
   # unfinished platform service.
   renderImports = ''
     (import ./modules/k8s/nixidy.nix {
-      inherit lib;
       vars = typed._nixlab.derived;
       # The catalog's apps, as mkNixlab gives them (nixlab.catalogApps).
       nixlab.catalogApps = import ./modules/apps/catalog.nix {
@@ -60,9 +59,8 @@ let
       # The core services (nixlab.core), as mkNixlab gives it too: the
       # GitOps aspect (its engines, which nixidy.nix reads).
       nixlab.core = nlCore;
-      config = { };
       appsDir = null;
-    }).imports'';
+    } { inherit lib; config = { }; }).imports'';
   # pins/default.nix in its one layout (the pins-layout check's logic).
   pinsLayout = ''
     nix eval --raw --impure --expr 'let lib = import ${pkgs.path}/lib; in (import ./lib/pins.nix { inherit lib; }).format (import ./pins/default.nix)' | nixfmt > ../canonical.nix

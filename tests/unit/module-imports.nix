@@ -56,17 +56,21 @@ let
       config = { };
     }).imports;
   nixidyImports =
-    (import ../../modules/k8s/nixidy.nix {
-      inherit lib;
-      vars = null;
-      config = { };
-      appsDir = null;
-      nixlab = {
-        inherit modulesIn core;
-        unfinished = [ ];
-        catalogApps.modules = [ ];
-      };
-    }).imports;
+    (import ../../modules/k8s/nixidy.nix
+      {
+        vars = null;
+        appsDir = null;
+        nixlab = {
+          inherit modulesIn core;
+          unfinished = [ ];
+          catalogApps.modules = [ ];
+        };
+      }
+      {
+        inherit lib;
+        config = { };
+      }
+    ).imports;
 
   # How many of `imports` (path values; a non-path entry, like the
   # `throwIf` wrapper, compares false to every path and never matches) are
