@@ -12,15 +12,14 @@
 {
   lib,
   config,
-  # The catalog's entries (yours included): each app's own settings
-  # (modules/vars/default.nix passes them).
-  nixlabCatalog,
-  # The shared library (lib/).
-  nixlab,
   ...
 }:
 
 let
+  # The shared library: the settings evaluation's own `lib`
+  # (lib.nixlab: modules/vars/default.nix), not a module argument.
+  inherit (lib) nixlab;
+  nixlabCatalog = lib.nixlab.catalog.entries;
   inherit (nixlab) net;
   nodesLib = nixlab.nodes;
 

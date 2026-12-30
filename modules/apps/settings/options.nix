@@ -6,8 +6,8 @@
 # shared library: nixlab.catalog.appSettings), not repeated here.
 {
   nixlab.modules.vars.appSettings =
-    { nixlab, ... }:
+    { lib, ... }:
     {
-      options = nixlab.catalog.appSettings.labOptions;
+      options = lib.nixlab.catalog.appSettings.labOptions;
     };
 }

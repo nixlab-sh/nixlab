@@ -15,11 +15,13 @@
       lib,
       config,
       options,
-      nixlab,
       ...
     }:
 
     let
+      # The shared library: the settings evaluation's own `lib`
+      # (lib.nixlab: modules/vars/default.nix), not a module argument.
+      inherit (lib) nixlab;
       inherit (lib) mkOption types literalExpression;
       inherit (nixlab) names;
       cfg = config.gitServer;
@@ -66,7 +68,7 @@
             owner = mkOption {
               type = types.str;
               default = "homelab";
-              description = "The organization the repository is in (made by itself, owned by its admin, \"nixlab\": its password is in the node's /var/lib/nixlab-git/admin-password).";
+              description = "The organization the repository is in (made by itself, owned by its admin, \"nixlab\", for break-glass only: its password is in the node's /var/lib/nixlab-git/admin-password; the lab's users get accounts of their own, docs: Without GitHub).";
             };
             name = mkOption {
               type = types.str;
@@ -95,6 +97,34 @@
               };
               default = { };
               description = "The check every push to main goes through on the node (Forgejo Actions, at the lowest CPU and disk priority; docs: Without GitHub).";
+            };
+            renovate = mkOption {
+              type = types.submodule {
+                options = {
+                  enable = mkOption {
+                    type = types.bool;
+                    default = true;
+                    description = "Run Renovate on the node, against it: the update pull requests GitHub's Renovate would open (nixlab's preset, your renovate.json5: what merges by itself once its check passes and what waits for you stays the same), opened in it and checked by Forgejo Actions like any push. It needs the internet (the updates' sources); a repository without renovate.json5 is left alone. Docs: Without GitHub.";
+                  };
+                  schedule = mkOption {
+                    type = types.str;
+                    default = "*-*-* 03:00:00";
+                    description = "When it runs (systemd's OnCalendar; a run missed while the node was off happens at its next boot).";
+                  };
+                  memoryMax = mkOption {
+                    type = types.str;
+                    default = "2G";
+                    description = "The most memory a run may use (systemd's MemoryMax): beyond it the run fails, the node's apps don't.";
+                  };
+                  timeoutMinutes = mkOption {
+                    type = types.ints.positive;
+                    default = 60;
+                    description = "How long a run may take before it's stopped (the next one carries on).";
+                  };
+                };
+              };
+              default = { };
+              description = "Renovate against the lab's git server, on its node, at the lowest CPU and disk priority (docs: Without GitHub).";
             };
           };
         };
@@ -137,6 +167,12 @@
                 cfg.checkedBranch
               ];
               message = "gitServer: owner, name and checkedBranch must be lowercase letters, digits and - (like \"homelab\", \"lab\", \"checked\").";
+            }
+            {
+              # Renovate's account is no person's (its admin's name is
+              # reserved for every app: sso.reservedUsers).
+              assertion = !(cfg.renovate.enable && config.users ? ${gs.renovate.account});
+              message = "users.${gs.renovate.account}: that's the lab's git server's Renovate account (gitServer.renovate): give the user another name.";
             }
             {
               # Side by side with the catalog's Forgejo, never in its way.

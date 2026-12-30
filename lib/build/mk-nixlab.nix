@@ -67,7 +67,7 @@ let
         # Every aspect's enum (dns.provider, sso.provider, gitops.engine,
         # network.stack) and the checks across them (modules/vars/derived/
         # assertions.nix, platform.nix) read nixlab.core directly, the
-        # same object nixidyEnv's and specialArgsFor's own `nixlab` gets
+        # same object the render's and the nodes' library has
         # below - not nixlab.interfaces, the second loader only ever read
         # for docs generation (docs/architecture-direction.md).
         nixlab = nixlabLib // {
@@ -229,7 +229,14 @@ let
           library = renderLib;
           settings = allVars;
           render = nixidyEnv.config;
-          inherit secretsDir;
+          inherit
+            secretsDir
+            secretsFile
+            nixidyEnv
+            inputs
+            extraSecrets
+            allowUnencryptedSecrets
+            ;
         };
       }
     ];
@@ -238,16 +245,14 @@ let
   nixidyEnvs = builtins.mapAttrs (_: checked) (
     inputs.nixidy.lib.mkEnvs {
       inherit pkgs;
+      # An app module's arguments (apps/, the catalog's, nixlab's own built
+      # with the app helpers: `{ nixlab, vars, userVars, ... }:
+      # nixlab.webApp ...`), their public interface - by design the one
+      # thing still handed in this way: a module built by a library
+      # function can't read its inputs from `config` (its own attribute
+      # names would depend on config). Every other module of the render
+      # reads the lab from the top-level evaluation (nixlab.top).
       extraSpecialArgs = {
-        inherit
-          inputs
-          appsDir
-          extraAppModules
-          secretsDir
-          extraSecrets
-          allowUnencryptedSecrets
-          extraCatalog
-          ;
         userVars = allVars;
         # What nixlab derives from them (modules/vars/derived.nix), as the
         # nixidy modules read it: vars.layers.metallb, vars.exposure.of, ...
@@ -256,7 +261,12 @@ let
         nixlab = renderLib;
       };
       envs.homelab.modules = [
-        ../../modules/k8s/nixidy.nix
+        # The render's own module, given what its imports are made of.
+        (import ../../modules/k8s/nixidy.nix {
+          inherit appsDir extraAppModules;
+          nixlab = renderLib;
+          vars = allVars._nixlab.derived;
+        })
         # Helm charts, pinned in pins/default.nix (their hashes in
         # pins/lock.json): nixlab's, and yours (pinsDir; before it, chartsDir:
         # one file each) over them. Yours win on a clash, so you can also hold
@@ -301,36 +311,6 @@ let
       }"
     else
       n;
-
-  specialArgsFor = hostname: {
-    inherit
-      inputs
-      hostname
-      nixidyEnv
-      secretsFile
-      secretsDir
-      ;
-    # With the catalog's apps (catalogApps), for the modules' config only:
-    # VM tests set these as _module.args, which imports can't use.
-    nixlab = nixlabLib // {
-      inherit
-        catalogApps
-        network
-        core
-        handover
-        ;
-      # The top-level configuration, for modulesFor's bridge to nixlab.top
-      # (below): here, not set there directly, so a VM test that points a
-      # node at another lab (its _module.args, from that lab's
-      # specialArgsFor) points its nixlab.top there too.
-      top = top.config.nixlab;
-    };
-    userVars = allVars;
-    # What nixlab derives from them (modules/vars/derived.nix).
-    inherit (allVars._nixlab) derived;
-    nodeVars = nodeByHostname hostname;
-    inherit (allVars) username;
-  };
 
   # Each node's platform: allVars.nodes.<name>.system, x86_64-linux by default.
   nodeSystem = hostname: (nodeByHostname hostname).system or "x86_64-linux";
@@ -418,10 +398,8 @@ let
       # writer of an order-sensitive option (`lines`:
       # networking.firewall.extraInputRules, a systemd service's preStart;
       # the lists systemd.tmpfiles.rules and environment.systemPackages):
-      # a config option, not the `nixlab` module argument, since
-      # VM tests give extra nodes theirs only as _module.args, which a
-      # module reached through `imports` can't use for a function argument
-      # (specialArgsFor below); `config` doesn't have that restriction.
+      # a config option, like everything a node's modules read of the lab
+      # (nixlab.top, below).
       {
         options.nixlab.order = lib.mkOption {
           # The `lines` bands, and the systemd.tmpfiles.rules and
@@ -434,18 +412,11 @@ let
         };
       }
       ../../modules/nixos/base/node.nix
-      # The top-level configuration (top, above), for the modules it
-      # collected (next): they read the lab from this option, not from
-      # specialArgs. Set from the `nixlab` argument for now - the bridge
-      # (specialArgsFor's nixlab.top) - so VM tests that switch a node to
-      # another lab through _module.args keep switching it whole; once no
-      # feature reads specialArgs any more, they set nixlab.top instead.
-      (
-        { nixlab, ... }:
-        {
-          config.nixlab.top = nixlab.top;
-        }
-      )
+      # The top-level configuration (top, above): every module of the
+      # node reads the lab from this option, never a module argument. A VM
+      # test that switches a node to another lab sets it (lib.mkForce
+      # otherLab.top.config.nixlab).
+      { config.nixlab.top = top.config.nixlab; }
     ]
     # Every converted feature's NixOS modules (nixlab.modules.nixos).
     ++ lib.attrValues top.config.nixlab.modules.nixos
@@ -488,33 +459,14 @@ let
   # flake's nixosSystem, on a NixOS machine nixlab didn't install:
   # docs/coming-from-nixos.md, "Use nixlab inside your existing flake or
   # machine"): its modules without its hardware-configuration.nix (the
-  # machine's own configuration has that), their arguments (specialArgsFor)
-  # as _module.args. With os.ownsDisks or os.wipesOnBoot still on for it,
+  # machine's own configuration has that). It takes no module arguments
+  # (it reads the lab from nixlab.top), so your nixosSystem's specialArgs
+  # are yours alone. With os.ownsDisks or os.wipesOnBoot still on for it,
   # it warns (nixlab.os.imported: modules/os/nixos.nix).
-  nixosModuleFor =
-    name: node:
-    let
-      own = specialArgsFor node.hostname;
-    in
-    {
-      imports = nodeModules false node.hostname ++ [
-        # Your nixosSystem's specialArgs win over _module.args: one of the
-        # same name would replace nixlab's.
-        (
-          { hostname, username, ... }:
-          {
-            assertions = [
-              {
-                assertion = hostname == own.hostname && username == own.username;
-                message = "nixlab's nixosModules.${name} reads module arguments of its own (${lib.concatStringsSep ", " (lib.attrNames own)}): your nixosSystem's specialArgs has one of the same name (hostname or username: here ${toString hostname} and ${toString username}, not ${own.hostname} and ${own.username}), which replaces nixlab's. Rename yours.";
-              }
-            ];
-          }
-        )
-      ];
-      _module.args = own;
-      nixlab.os.imported = true;
-    };
+  nixosModuleFor = _name: node: {
+    imports = nodeModules false node.hostname;
+    nixlab.os.imported = true;
+  };
 
   # Linux machines nixlab doesn't own (vars.nix hosts): the native apps whose
   # node is a host, through system-manager (modules/hosts), with nixpkgs for
@@ -568,8 +520,8 @@ in
   vars = allVars;
   # The typed options, for docs/options/.
   varsOptions = varsEval.options;
-  # A node's modules and special arguments, e.g. to boot it in a NixOS VM test.
-  inherit modulesFor specialArgsFor;
+  # A node's modules, e.g. to boot it in a NixOS VM test.
+  inherit modulesFor;
   # The top-level evaluation, given this lab (modules/top-level.nix).
   inherit top;
 
@@ -577,7 +529,6 @@ in
     _: node:
     checked (
       nixpkgs.lib.nixosSystem {
-        specialArgs = specialArgsFor node.hostname;
         modules = modulesFor node.hostname;
       }
     )
@@ -590,7 +541,6 @@ in
   colmena = {
     meta = {
       nixpkgs = pkgs;
-      nodeSpecialArgs = builtins.mapAttrs (_: node: specialArgsFor node.hostname) allVars.nodes;
     };
   }
   // builtins.mapAttrs (_: node: {

@@ -22,7 +22,7 @@ Every lab runs these already: a swappable provider of a core service (its own se
 
 | Part | What it is | How it's chosen |
 |---|---|---|
-| [Lab git server (Forgejo)](https://forgejo.org) | Your lab's own repository on one of its nodes, instead of GitHub: Forgejo with Actions checking and rendering every push, the nodes following only what passed. Not the catalog's Forgejo, which stays yours for anything else. | Turned on with `gitServer.enable`. |
+| [Lab git server (Forgejo)](https://forgejo.org) | Your lab's own repository on one of its nodes, instead of GitHub: Forgejo with Actions checking and rendering every push, the nodes following only what passed, an account for each of the lab's users and Renovate's update pull requests. Not the catalog's Forgejo, which stays yours for anything else. | Turned on with `gitServer.enable`. |
 
 ### Gateway
 
