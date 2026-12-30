@@ -80,9 +80,9 @@
     },
     "prometheus-community/kube-prometheus-stack": {
       "chart": "kube-prometheus-stack",
-      "hash": "sha256-rWeWzLcyzLiIDKzsAd4BHqPqOV57P1wFTLb+KrSVM28=",
+      "hash": "sha256-DrGMGJGS2vl/Mzf6+UF2ihrI3dot3eu9XxKNxiT2V9w=",
       "repo": "https://prometheus-community.github.io/helm-charts/",
-      "version": "96.11.2"
+      "version": "96.13.1"
     },
     "prometheus-community/prometheus": {
       "chart": "prometheus",
