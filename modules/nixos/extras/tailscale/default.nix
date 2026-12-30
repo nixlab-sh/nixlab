@@ -6,13 +6,17 @@
 {
   config,
   lib,
-  nixlab,
-  hostname,
-  userVars,
   ...
 }:
 
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  hostname = config.networking.hostName;
+  nixlab = topLab.library;
   vars = userVars;
   # Typed, with their defaults (modules/vars/options.nix); loginServer left
   # null is absent.

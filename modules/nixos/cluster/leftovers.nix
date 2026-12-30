@@ -15,15 +15,19 @@
   config,
   lib,
   pkgs,
-  nixlab,
-  hostname,
-  nixidyEnv,
-  userVars,
-  derived,
   ...
 }:
 
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  hostname = config.networking.hostName;
+  inherit (topLab.settings._nixlab) derived;
+  nixlab = topLab.library;
+  inherit (topLab) nixidyEnv;
   b = derived.backups;
   inherit (userVars) cleanup;
   apps = removeAttrs nixidyEnv.config.applications [ "__bootstrap" ];

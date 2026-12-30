@@ -229,7 +229,12 @@ let
           library = renderLib;
           settings = allVars;
           render = nixidyEnv.config;
-          inherit secretsDir;
+          inherit
+            secretsDir
+            secretsFile
+            nixidyEnv
+            inputs
+            ;
         };
       }
     ];
