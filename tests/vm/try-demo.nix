@@ -148,7 +148,7 @@ testLib.mkVmTest {
       imports = [
         # labs.native, not labs.initial: a lab's native modules are baked
         # into its own modulesFor at this point, not reachable later by
-        # extendModules' _module.args (which only userVars/derived read
+        # extendModules' nixlab.top (which only the lab's settings read
         # dynamically) -- like catalog-vaultwarden.nix, Vaultwarden's
         # native module is imported either way, off below at boot, on in
         # the pre-built alternate.
@@ -173,6 +173,10 @@ testLib.mkVmTest {
         default = false;
       };
       config = {
+        # It boots as labs.initial (its modules are labs.native's, above):
+        # stronger than the node's own nixlab.top (labs.native's), weaker
+        # than the pre-built alternate's lib.mkForce (below).
+        nixlab.top = lib.mkOverride 60 labs.initial.top.config.nixlab;
         # Boots with it off (labs.initial/labs.kubernetes never run it
         # natively); mkIf, not a plain mkForce, so the pre-built
         # alternate (nixlabTest.alt) isn't stuck with this definition too.
