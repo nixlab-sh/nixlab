@@ -1,13 +1,23 @@
-{
+moduleArgs@{
   config,
   lib,
   pkgs,
-  inputs,
-  username,
-  userVars,
   ...
-}@args:
+}:
 
+let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  inherit (topLab) inputs;
+  inherit (topLab.settings) username;
+  userVars = topLab.settings;
+  # Its parts take the same `args` they always did.
+  args = moduleArgs // {
+    inherit inputs username userVars;
+  };
+in
 {
   imports = [
     ./packages

@@ -2,9 +2,6 @@
   config,
   lib,
   pkgs,
-  hostname,
-  userVars,
-  nixlab,
   ...
 }:
 
@@ -24,6 +21,13 @@
 #   its last good system, staggered (masters first, staggerSeconds apart).
 #   No reboots: a new kernel waits for the next one.
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  hostname = config.networking.hostName;
+  nixlab = topLab.library;
   vars = userVars;
   # Typed, with their defaults (modules/vars/options.nix).
   cfg = vars.autoUpgrade;

@@ -71,6 +71,9 @@ lib.evalModules {
           settings = bridge "The typed settings (vars.nix through modules/vars), with what nixlab derives from them under _nixlab.derived.";
           render = bridge "The nixidy render's evaluated configuration (what a native module reads off the cluster's routes).";
           secretsDir = bridge "The cluster's Secrets directory (mkNixlab's secretsDir), or null.";
+          secretsFile = bridge "The nodes' SOPS secrets file (mkNixlab's secretsFile).";
+          nixidyEnv = bridge "The nixidy env itself (render is its configuration): what the master applies, its environmentPackage.";
+          inputs = bridge "The lab flake's inputs (mkNixlab's inputs: nixpkgs, nixlab, ...).";
         };
       };
       # Every reader class's own nixlab.top: this configuration's nixlab
