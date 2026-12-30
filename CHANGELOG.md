@@ -4,6 +4,94 @@ Every nixlab release, newest first. Each one ends with **Upgrading**: what to do
 
 Releases before 0.31.1 were numbered 1.x; they were renumbered to 0.x on the same commits.
 
+## v0.44.0: Your own git server, apps on any Linux
+
+*Released 2026-12-30.*
+
+### New
+- **The lab's git server signs in the lab's users and runs Renovate.**
+With `gitServer.enable`, see [Without GitHub](docs/without-github.md):
+  - every user in `users.<name>` gets an account in its Forgejo
+    (admins are Forgejo admins and push), their first password
+    generated into your secrets (`nixlab secrets get
+    nixlab_git_user_<name>_password`); a user removed is disabled,
+    never deleted; with single sign-on (a provider on the node), its
+    login page offers the lab's provider too. The node's own admin
+    stays for break-glass only;
+  - Renovate runs on the node daily (`gitServer.renovate`, niced,
+    with a memory limit and a timeout) with your `renovate.json5`:
+    its pull requests appear in the web UI, Forgejo Actions checks
+    them (after `nix run .#fix`), and the ones nixlab's preset lets
+    merge by themselves do so once their check passed. Its token is
+    made from a generated password in your secrets, never in the
+    repository;
+  - VM-tested (`vm-git-server`): a declared admin pushes with their
+    own password, a regular user can't; Renovate's settings are
+    unit-tested (a real run needs the internet).
+- **Without GitHub: the lab's own git server, with one setting.**
+`gitServer.enable = true` in `vars.nix`, pushed as usual: at that
+deploy a node (the first master by default) runs a Forgejo of the
+lab's own (a core service at `https://git.<domain>`, not the catalog's
+Forgejo) and copies the repository from `gitRepository` into it by
+itself, branches and history included. No account anywhere, nothing
+leaves your network. See [Without GitHub](docs/without-github.md). Also:
+  - every push to `main` is checked by Forgejo Actions on the node (the
+    leak guard, the generated Secrets, every node's configuration, the
+    render), niced, with a memory limit and a timeout; only a commit
+    that passed moves the rendered branch and the branch the nodes
+    upgrade from;
+  - the next `nixlab` command notices your clone's `origin` still points
+    elsewhere and offers to repoint it (`nixlab remote` on its own);
+    turning it off goes back the same way;
+  - it runs side by side with `apps.forgejo` (its own user, data, port,
+    address, admin and backup), and is backed up with per-app backups;
+  - no Renovate yet: updates come with `nixlab update`, by hand;
+  - VM-tested (`vm-git-server`): turned on, the node copies the
+    repository, checks it and deploys from it; a failing push is taken
+    but never deployed; turned off, it goes back.
+
+### Under the hood
+- **drv-proof explains doc edits by itself**: the checks that run
+`nixlab-mcp` (`cli`, `tool-commit`, `tool-mcp`, `tools`), whose source
+bundles every `docs/*.md`, are marked as reading the whole tree
+(`testLib.markWholeTree`), so a pull request editing a doc no longer
+needs a dispatched proof to allow them. Nothing you write or deploy
+changes.
+- **The node's own NixOS modules read the lab from the top-level
+evaluation** (step F of `docs/architecture-direction.md`): the base
+(configuration, node, sops, encryption, upgrades), the cluster's (k3s,
+the bootstrap, leftovers, isolation drops) and the extras (NAS, power,
+Tailscale, the tunnel) read `config.nixlab.top.lab.*` instead of module
+arguments threaded in through `specialArgs`. Nothing you write or
+deploy changes:
+  - they stay where they are in the import graph, so nothing reorders;
+  - `specialArgs` still carries `hostname`, `username` and the rest,
+    for your own modules on a nixlab node.
+- **The apps' runtime is on nixlab's top-level evaluation too** (step F
+of `docs/architecture-direction.md`): the native apps' NixOS module and
+its Kubernetes side (the native apps' Services and routes, the runtime
+switch) are deferred modules under `nixlab.modules.<class>.apps`
+(`modules/apps/default.nix`), and nothing imports their files by name
+any more. Nothing you write or deploy changes:
+  - they read the lab from the top-level configuration (`nixlab.top`)
+    instead of module arguments threaded in through `specialArgs` (all
+    11 they read);
+  - the catalog stays a plain function mkNixlab applies, and app
+    modules keep their `nixlab` argument.
+- **Backups and storage are on nixlab's top-level evaluation too** (step
+F of `docs/architecture-direction.md`): their settings, their node
+modules (the backups' etcd snapshots and maintenance, Longhorn's gated
+sync) and their Kubernetes modules (Longhorn's and per-app backups,
+Longhorn itself) are deferred modules under
+`nixlab.modules.<class>.{backups,storage}`, and nothing imports their
+files by name any more. Nothing you write or deploy changes:
+  - their modules read the lab from the top-level configuration
+    (`nixlab.top`) instead of module arguments threaded in through
+    `specialArgs` (all of them: the backups' 9, storage's 6);
+  - their Kubernetes modules moved into each feature's folder:
+    `modules/core/backups/volumes.nix` and `apps.nix`,
+    `modules/core/storage/longhorn.nix`.
+
 ## v0.43.0: Your people, your old box, your own cluster: users, external routes, eject
 
 *Released 2026-12-29.*
