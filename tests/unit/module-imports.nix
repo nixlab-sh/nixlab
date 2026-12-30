@@ -53,9 +53,7 @@ let
   nodeImports =
     (import ../../modules/nixos/base/node.nix {
       inherit lib;
-      hostname = null;
-      userVars = null;
-      nodeVars = null;
+      config = { };
     }).imports;
   nixidyImports =
     (import ../../modules/k8s/nixidy.nix {
