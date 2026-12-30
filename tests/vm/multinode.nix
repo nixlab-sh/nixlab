@@ -79,7 +79,6 @@ let
         images = builtins.attrValues images.vm-multinode;
       })
     ];
-    _module.args = lab.specialArgsFor name;
     modules.autoUpgrade.testOverrides = stubs;
     systemd.tmpfiles.rules = [ "L+ /run/test-built - - - - /run/booted-system" ];
   };

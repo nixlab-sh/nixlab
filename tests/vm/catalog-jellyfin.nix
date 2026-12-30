@@ -155,7 +155,6 @@ testLib.mkVmTest {
         default = "native";
       };
       config = {
-        _module.args = lib.mapAttrs (_: lib.mkDefault) (labs.native.specialArgsFor "tmaster");
         # Preloaded images keep only their tag (no internet to resolve digests).
         modules.k8s.stripImageDigests = true;
         system.switch.enable = true;
@@ -173,7 +172,7 @@ testLib.mkVmTest {
               modules = [
                 {
                   nixlabTest.runtime = "kubernetes";
-                  _module.args = lib.mapAttrs (_: lib.mkForce) (labs.kubernetes.specialArgsFor "tmaster");
+                  nixlab.top = lib.mkForce labs.kubernetes.top.config.nixlab;
                   services.jellyfin.enable = lib.mkForce false;
                 }
               ];

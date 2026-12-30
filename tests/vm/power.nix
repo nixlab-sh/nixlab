@@ -33,7 +33,6 @@ let
         persist = 1024;
       })
     ];
-    _module.args = lab.specialArgsFor name;
     # Not under test here.
     services.k3s.enable = lib.mkForce false;
   };

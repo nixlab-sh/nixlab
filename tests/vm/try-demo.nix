@@ -173,7 +173,6 @@ testLib.mkVmTest {
         default = false;
       };
       config = {
-        _module.args = lib.mapAttrs (_: lib.mkDefault) (labs.initial.specialArgsFor "tmaster");
         # Boots with it off (labs.initial/labs.kubernetes never run it
         # natively); mkIf, not a plain mkForce, so the pre-built
         # alternate (nixlabTest.alt) isn't stuck with this definition too.
@@ -200,7 +199,7 @@ testLib.mkVmTest {
               modules = [
                 {
                   nixlabTest.alt = true;
-                  _module.args = lib.mapAttrs (_: lib.mkForce) (labs.native.specialArgsFor "tmaster");
+                  nixlab.top = lib.mkForce labs.native.top.config.nixlab;
                 }
               ];
             }).config.system.build.toplevel;

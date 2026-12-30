@@ -114,14 +114,13 @@ let
         default = value;
       };
       config = {
-        _module.args = lib.mapAttrs (_: lib.mkDefault) (lab.specialArgsFor name);
         environment.etc."nixlab-test-${etc}" = lib.mkIf (config.nixlabTest.${option} == value) {
           source =
             (extendModules {
               modules = [
                 {
                   nixlabTest.${option} = to.value;
-                  _module.args = lib.mapAttrs (_: lib.mkForce) (to.lab.specialArgsFor name);
+                  nixlab.top = lib.mkForce to.lab.top.config.nixlab;
                 }
               ]
               ++ extraModules;

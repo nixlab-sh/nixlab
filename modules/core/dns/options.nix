@@ -15,11 +15,13 @@
     {
       lib,
       config,
-      nixlab,
       ...
     }:
 
     let
+      # The shared library: the settings evaluation's own `lib`
+      # (lib.nixlab: modules/vars/default.nix), not a module argument.
+      inherit (lib) nixlab;
       inherit (lib) mkOption types literalExpression;
       inherit (nixlab) net;
       # (Not on a cluster of yours: kubernetes.external.)
