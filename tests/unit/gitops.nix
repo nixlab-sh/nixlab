@@ -53,18 +53,22 @@
       top = (import ../../modules/core { inherit lib; }).top.config.nixlab;
       under = p: builtins.isPath p && lib.hasPrefix (toString dir) (toString p);
       nixidyImports =
-        (import ../../modules/k8s/nixidy.nix {
-          inherit lib;
-          vars = null;
-          config = { };
-          appsDir = null;
-          nixlab = {
-            modulesIn = import ../../lib/helpers/modules-in.nix { inherit lib; };
-            core = import ../../modules/core { inherit lib; };
-            unfinished = [ ];
-            catalogApps.modules = [ ];
-          };
-        }).imports;
+        (import ../../modules/k8s/nixidy.nix
+          {
+            vars = null;
+            appsDir = null;
+            nixlab = {
+              modulesIn = import ../../lib/helpers/modules-in.nix { inherit lib; };
+              core = import ../../modules/core { inherit lib; };
+              unfinished = [ ];
+              catalogApps.modules = [ ];
+            };
+          }
+          {
+            inherit lib;
+            config = { };
+          }
+        ).imports;
     in
     expect "gitops-top-level" (
       [

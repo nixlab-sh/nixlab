@@ -9,14 +9,23 @@
 # - every edge.tcp port is forwarded as raw TCP.
 # The gateway gets each client's real address with the PROXY protocol.
 # (The module's own `config` is args.config: `config` below is HAProxy's.)
-{
+moduleArgs@{
+  config,
   lib,
-  vars,
-  nixlab,
   ...
-}@args:
+}:
 
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through extraSpecialArgs.
+  topLab = config.nixlab.top.lab;
+  vars = topLab.settings._nixlab.derived;
+  nixlab = topLab.library;
+  # Its parts take the same `args` they always did.
+  args = moduleArgs // {
+    inherit vars nixlab;
+  };
   inherit (nixlab) images;
   namespace = vars.namespaces.gateway;
   # The gateway (Traefik), which takes the PROXY protocol from us.

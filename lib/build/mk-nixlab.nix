@@ -234,6 +234,8 @@ let
             secretsFile
             nixidyEnv
             inputs
+            extraSecrets
+            allowUnencryptedSecrets
             ;
         };
       }
@@ -243,16 +245,14 @@ let
   nixidyEnvs = builtins.mapAttrs (_: checked) (
     inputs.nixidy.lib.mkEnvs {
       inherit pkgs;
+      # An app module's arguments (apps/, the catalog's, nixlab's own built
+      # with the app helpers: `{ nixlab, vars, userVars, ... }:
+      # nixlab.webApp ...`), their public interface - by design the one
+      # thing still handed in this way: a module built by a library
+      # function can't read its inputs from `config` (its own attribute
+      # names would depend on config). Every other module of the render
+      # reads the lab from the top-level evaluation (nixlab.top).
       extraSpecialArgs = {
-        inherit
-          inputs
-          appsDir
-          extraAppModules
-          secretsDir
-          extraSecrets
-          allowUnencryptedSecrets
-          extraCatalog
-          ;
         userVars = allVars;
         # What nixlab derives from them (modules/vars/derived.nix), as the
         # nixidy modules read it: vars.layers.metallb, vars.exposure.of, ...
@@ -261,7 +261,12 @@ let
         nixlab = renderLib;
       };
       envs.homelab.modules = [
-        ../../modules/k8s/nixidy.nix
+        # The render's own module, given what its imports are made of.
+        (import ../../modules/k8s/nixidy.nix {
+          inherit appsDir extraAppModules;
+          nixlab = renderLib;
+          vars = allVars._nixlab.derived;
+        })
         # Helm charts, pinned in pins/default.nix (their hashes in
         # pins/lock.json): nixlab's, and yours (pinsDir; before it, chartsDir:
         # one file each) over them. Yours win on a clash, so you can also hold
