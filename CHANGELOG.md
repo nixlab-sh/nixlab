@@ -4,7 +4,7 @@ Every nixlab release, newest first. Each one ends with **Upgrading**: what to do
 
 Releases before 0.31.1 were numbered 1.x; they were renumbered to 0.x on the same commits.
 
-## v0.44.0: Your own git server, apps on any Linux
+## v0.44.0: Your own git server, without GitHub
 
 *Released 2026-12-30.*
 
