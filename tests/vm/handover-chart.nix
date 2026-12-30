@@ -281,6 +281,7 @@ mkVmTest {
             done=$(date -d "$(${k} -n notes get jobs -l nixlab.dev/handover=take-over -o jsonpath='{.items[0].status.completionTime}')" +%s)
             made=$(date -d "$(${k} -n notes get deploy notes -o jsonpath='{.metadata.creationTimestamp}')" +%s)
             echo "takeover done $done, workload made $made" >&2
+            : probe-2026-12-30
             [ "$made" -ge "$done" ]
           '';
         }
