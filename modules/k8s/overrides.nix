@@ -9,12 +9,16 @@
 {
   lib,
   config,
-  userVars,
-  nixlab,
   ...
 }:
 
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through extraSpecialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  nixlab = topLab.library;
   inherit (nixlab.priorities) deepForce;
   apps = removeAttrs userVars.overrides [ "nixos" ];
   releasesOf = app: o: (o.releases or { }) // lib.optionalAttrs (o ? values) { ${app} = o.values; };

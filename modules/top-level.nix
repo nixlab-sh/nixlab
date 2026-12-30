@@ -74,6 +74,8 @@ lib.evalModules {
           secretsFile = bridge "The nodes' SOPS secrets file (mkNixlab's secretsFile).";
           nixidyEnv = bridge "The nixidy env itself (render is its configuration): what the master applies, its environmentPackage.";
           inputs = bridge "The lab flake's inputs (mkNixlab's inputs: nixpkgs, nixlab, ...).";
+          extraSecrets = bridge "More Kubernetes Secrets (mkNixlab's extraSecrets).";
+          allowUnencryptedSecrets = bridge "Tests only: plaintext Kubernetes Secrets may be rendered (mkNixlab's allowUnencryptedSecrets).";
         };
       };
       # Every reader class's own nixlab.top: this configuration's nixlab

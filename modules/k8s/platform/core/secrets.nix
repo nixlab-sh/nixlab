@@ -22,16 +22,20 @@
   lib,
   pkgs,
   config,
-  vars,
-  nixlab,
-  userVars,
-  secretsDir ? null,
-  extraSecrets ? [ ],
-  allowUnencryptedSecrets ? false,
   ...
 }:
 
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through extraSpecialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  vars = topLab.settings._nixlab.derived;
+  nixlab = topLab.library;
+  inherit (topLab) secretsDir;
+  inherit (topLab) extraSecrets;
+  inherit (topLab) allowUnencryptedSecrets;
   # The GitOps engine in use (gitops/): nixlab's own, or yours on your own
   # cluster (kubernetes.external); null: the master applies them.
   engine = (import ../../backends/gitops { inherit lib; }).selected vars;

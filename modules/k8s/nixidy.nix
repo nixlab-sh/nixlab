@@ -1,15 +1,19 @@
-# Special arguments (from mkNixlab, lib/build/mk-nixlab.nix): vars (what
-# nixlab derives from vars.nix: modules/vars/derived.nix), nixlab (lib/, with
-# the catalog's apps: catalogApps, and the platform services `nix run .#new`
-# left to fill in: unfinished), appsDir (apps/), extraAppModules (more app
-# modules, e.g. tests).
+# The render's own module, applied by mkNixlab (lib/build/mk-nixlab.nix)
+# to what its `imports` are made of - not module arguments threaded in
+# through extraSpecialArgs, since a module's imports can't read `config`:
+# vars (what nixlab derives from vars.nix: modules/vars/derived.nix),
+# nixlab (lib/, with the catalog's apps: catalogApps, and the platform
+# services `nix run .#new` left to fill in: unfinished), appsDir (apps/),
+# extraAppModules (more app modules, e.g. tests).
 {
-  lib,
   vars,
   nixlab,
-  config,
   appsDir,
   extraAppModules ? [ ],
+}:
+{
+  lib,
+  config,
   ...
 }:
 
