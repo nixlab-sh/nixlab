@@ -1,3 +1,4 @@
+# probe: does this test flake on main (2026-12-30)? Not for merging.
 # NixOS VM test of the runtime switch for an app from a Helm chart, the same
 # handover as an image's (modules/apps/handover): a test-only entry
 # (tests/catalog/notes.nix, through extraCatalog) whose chart mounts the
