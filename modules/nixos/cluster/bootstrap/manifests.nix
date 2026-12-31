@@ -63,6 +63,9 @@ mkMerge [
               sleep 10
             done
             ln -sfn ${manifest} ${manifestDir}/nixlab-${name}.yaml
+            # Its retire.running Job from a time it ran natively, if any
+            # (runningGated, below): a switch back runs a new one.
+            kubectl -n ${escapeShellArg job.namespace} delete job -l nixlab.dev/app=${escapeShellArg name},nixlab.dev/handover=running --ignore-not-found
             echo "${name}'s data is taken over: its manifest is in place"
           '';
         }
@@ -97,8 +100,8 @@ mkMerge [
       # first, while k3s still has the manifest it had (the app's workload
       # on Kubernetes still up, for the hook to reach), then its own
       # manifest, which prunes the workload (Argo CD's sync wave, without
-      # it). Its namespace not there yet (nothing ran there): no workload
-      # to wait for, its manifest at once. Done (Complete) or not (Failed:
+      # it). No manifest of the app's there yet, or its namespace not
+      # (nothing ran there): no workload to wait for, its manifest at once. Done (Complete) or not (Failed:
       # its one chance, as with Argo CD), the app goes on.
       // mapAttrs' (
         name: app:
@@ -130,7 +133,8 @@ mkMerge [
           };
           script = ''
             until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 5; done
-            if kubectl get namespace ${ns} >/dev/null 2>&1; then
+            current=${manifestDir}/nixlab-${name}.yaml
+            if [ -e "$current" ] && [ "$(readlink -f "$current")" != ${manifest} ] && kubectl get namespace ${ns} >/dev/null 2>&1; then
               # (Server-side, as k3s applies its manifest after.)
               until kubectl apply --server-side --field-manager=nixlab-handover --force-conflicts -f ${running} >/dev/null; do sleep 10; done
               until kubectl -n ${ns} get job ${escapeShellArg job.metadata.name} -o jsonpath='{.status.conditions[?(@.status=="True")].type}' 2>/dev/null | grep -qwE 'Complete|Failed'; do
