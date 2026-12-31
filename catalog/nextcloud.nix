@@ -168,7 +168,7 @@ in
     category = "Files";
     title = "Nextcloud";
     icon = "nextcloud";
-    description = "Files, calendar and contacts (Nextcloud), with its PostgreSQL and Redis inside the app. Its admin account (the lab's firstAdmin, \"admin\" by default) is for emergencies (single sign-on signs VPN users in): its password is `nixlab secrets get nextcloud_admin_account_password`.";
+    description = "Files, calendar and contacts (Nextcloud), with its PostgreSQL and Redis inside the app. Its admin account (the lab's firstAdmin, \"admin\" by default) is for emergencies (single sign-on signs your users in): its password is `nixlab secrets get nextcloud_admin_account_password`.";
     homepage = "https://nextcloud.com";
     # Its page in docs/: signing in, backups, moving from the built-in one.
     guide = "./nextcloud.md";

@@ -36,7 +36,7 @@ At every start Nextcloud's admin password is set to it if it isn't (an install f
 
 ### Single sign-on
 
-With [`sso.enable`](./sso.md) (on Kubernetes), Nextcloud gets [user_oidc](https://github.com/nextcloud/user_oidc) and a [provider](./glossary.md#provider) named `VPN` against Dex, set up (or updated) at every start: its login page has "Log in with VPN", which signs VPN users in without a password. A VPN user's first login makes their account:
+With [`sso.enable`](./sso.md) (on Kubernetes, or natively with Authelia or Kanidm), Nextcloud gets [user_oidc](https://github.com/nextcloud/user_oidc) and a [provider](./glossary.md#provider) named `VPN` against the lab's single sign-on provider (`sso.provider`), set up (or updated) at every start: its login page has "Log in with VPN", which signs the lab's users in (with Dex, VPN users without a password). A VPN user's first login makes their account:
 
 - Its user id is a hash of the provider and their VPN user name (user_oidc's `unique-uid`), shown with their name. It's never an existing account's id, so no VPN user can sign in as `admin` (or any local account) by being named like it.
 - The admin account keeps its password login (Nextcloud's login page still has the form).

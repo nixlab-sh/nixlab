@@ -195,9 +195,9 @@ in
   | `apps.<name>.kubernetes` | For an app with a Kubernetes side of its own (`chart` or `image` in the Runs column): your Helm values, or `nixlab.webApp` arguments (`env`, `args`, ...), over the entry's. |
   | `apps.<name>.exposure` | Who can reach it: `"public"` (anyone), `"lan"` (your LAN and the VPN), `"vpn"` (only VPN users, through the VPN: needs `vpn.enable`) or `"none"` (no route). Default: the app's own (the "Reached by" column below), or `"public"` for a host under one of `edge.domains`. See [Who can reach an app](./adding-charts.md#who-can-reach-an-app-exposure). |
   | `apps.<name>.vpnGroups` | With `exposure = "vpn"`: only these VPN groups' users (`[ "family" ]`); default every VPN user. |
-  | `apps.<name>.auth` | `true`: a login page in front ([vars.nix `auth`](./adding-charts.md#requiring-a-login)), on Kubernetes. For apps without a login of their own, reached only from a browser. |
+  | `apps.<name>.auth` | `true`: a login page in front ([vars.nix `auth`](./adding-charts.md#requiring-a-login)), on Kubernetes or natively (not for an app from a Helm chart yet). For apps without a login of their own, reached only from a browser. |
   | `apps.<name>.mail`, `.signups`, `.timeZone`, `.firstAdmin` | Its own, over the lab-wide [settings for every app](./configuration.md#settings-for-every-app) (`mail`, `signups`, `timeZone`, `firstAdmin`): for the apps taking them (the Lab-wide column: `signups` with the modes it has, `firstAdmin` with its own default name). A lab-wide one an app doesn't take is warned about at build time; one of its own is refused. |
-  | `apps.<name>.sso` | For the apps with "yes" in the SSO column: with [single sign-on](./sso.md) (`sso.enable`), on Kubernetes, the app signs VPN users in through the selected provider, set up by nixlab (its client registered, its secret generated). On by default there; `false` turns it off. |
+  | `apps.<name>.sso` | For the apps with "yes" in the SSO column: with [single sign-on](./sso.md) (`sso.enable`), on Kubernetes (or natively, in a lab without Kubernetes, with Authelia or Kanidm), the app signs your users in through the selected provider, set up by nixlab (its client registered, its secret generated). On by default there; `false` turns it off. |
 
   ### Changing anything else
 

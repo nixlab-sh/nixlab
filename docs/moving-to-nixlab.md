@@ -30,4 +30,4 @@ You don't have to do this all at once, or on separate hardware: nixlab's gateway
 | Kubernetes with Helm (Flux or Argo CD) | [Coming From Kubernetes](./coming-from-kubernetes.md), or keep your cluster: [Running nixlab's Apps on Your Own Cluster](./running-apps-on-your-cluster.md) |
 | A Linux machine that stays Ubuntu or Debian | [Running nixlab apps on Ubuntu, Debian and other Linux](./other-linux-hosts.md): nixlab runs apps on it as a host, without reinstalling it |
 
-Commands that do the copying and mapping for you (importing an app's data, a Compose file, secrets and DNS records) are on the [roadmap](./roadmap.md). Until then, these pages show the manual way, step by step.
+`nixlab import data` copies a catalog app's existing data in ([Bringing Your Data](./importing-data.md)). Commands for the rest of the mapping (a Compose file split into apps, secrets and DNS records) are on the [roadmap](./roadmap.md). Until then, these pages show the manual way, step by step.

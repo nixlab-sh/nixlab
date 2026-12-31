@@ -33,7 +33,7 @@ Liked it? `sh nixlab.sh try --keep mylab` turns the demo into your own, real lab
 - **A machine for the lab:** a mini PC, an old laptop, or a server. A PC (Intel or AMD) or an ARM machine, either way booting UEFI, with 4 GB of RAM or more. **Its disk is erased** (see [Before you install](#before-you-install) below). Connect it to your network with a cable if you can.
 - **A way to start nixlab's installer on the machine:** a USB stick (2 GB or more); or, on Linux, another machine on the same network to boot it over the network; or, if the machine already runs Linux with SSH, no stick at all. `nixlab start` asks which, before downloading anything.
 - **Some comfort with a terminal and git.** You'll type commands and save changes with git (a tool that keeps the history of your lab's configuration). If that's new to you, ask a friend who knows them to help with the first setup.
-- **A GitHub account** (free): your machine upgrades itself from your lab's repository there. With [GitHub's `gh` command](https://cli.github.com) signed in, the wizard creates the repository for you.
+- **A GitHub account** (free): your machine upgrades itself from your lab's repository there. Or none: the lab's own git server holds the repository instead ([Without GitHub](./without-github.md)). With [GitHub's `gh` command](https://cli.github.com) signed in, the wizard creates the repository for you.
 - **Nothing for DNS:** your lab runs its own DNS server (Pi-hole by default, or Blocky, AdGuard Home or Technitium: one setting, see [DNS provider](./choices.md#dns-provider-pi-hole-blocky-adguard-home-or-technitium-dns-server)). It isn't an app you turn on; it's part of the core.
 - **Optional, a domain on Cloudflare** (about $10 a year), for real certificates. Without one, nixlab runs its own certificate authority, which your devices trust once.
 
@@ -166,7 +166,7 @@ nixlab doctor --fix
 
 It commits what it made and pushes it. The problems it lists but can't fix, like the example domain or having no nodes yet, are the next step.
 
-For one machine, it suggests no Kubernetes: lighter, with apps running natively behind Caddy, and Pi-hole, the VPN, monitoring and the status page natively too. You give up single sign-on, `webApp` and Helm charts. See [Without Kubernetes](./without-kubernetes.md); switching later is one setting.
+For one machine, it suggests no Kubernetes: lighter, with apps running natively behind Caddy, and Pi-hole, the VPN, monitoring and the status page natively too. You give up Dex, Grafana, `webApp` and Helm charts (single sign-on runs natively with Authelia or Kanidm). See [Without Kubernetes](./without-kubernetes.md); switching later is one setting.
 
 ### Step 3: Fill in vars.nix
 

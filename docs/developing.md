@@ -30,7 +30,7 @@ nixlab render                                    # in the lab's dev shell: the m
 | `modules/k8s/` | the Kubernetes render, as nixidy modules: the platform (`platform/`), the built-in apps (`apps/`), the GitOps engines, network stacks and gateways (`backends/`), the Secrets' declarations (`secrets/`) |
 | `modules/apps/` | the app wiring that isn't tied to one runtime: the catalog's wiring (`catalog.nix`) and the runtime switch (`handover/`: the names and scripts in `default.nix`, given to every part as `nixlab.handover`; the platform's side in `app.nix`) |
 | `pins/` | every version nixlab pins, in two files like `flake.nix` and `flake.lock`: `default.nix`, what to run (images by tag and digest, read as `nixlab.images.<name>`; Helm charts by version, named `"<repo>/<chart>"`, read as `charts.<repo>.<chart>`; the charts' own images; the VM tests' fixtures; the Gateway API release), and `lock.json`, what follows from it (chart and release hashes, the VM tests' preloaded images by digest), written by `nix run .#fix`. The Gateway API's `standard-install.yaml` isn't here: it's fetched by `lock.json`'s hash wherever it's parsed (the render needs its CRDs), never committed |
-| `modules/vars/` | the typed `vars.nix` settings (`options.nix`), the settings derived from them for both sides, and the checks across settings (`derived.nix`) and the Settings Reference generator |
+| `modules/vars/` | the typed `vars.nix` settings (`options.nix`), the settings derived from them for both sides, and the checks across settings (`derived/`) and the Settings Reference generator |
 | `catalog/` | the app catalog: one data file per app, and the page generator |
 | `tools/` | the `nixlab` commands (one `writeShellApplication` each, grouped by area: `nodes/`, `install/`, `secrets/`, `data/`, `ops/`, `dev/`, `ci/`), `nixlab.sh`, the `nixlab` command itself (`cli.nix`) and the local VM (`install/local-vm.nix`) |
 | `template/` | the starter lab repo users get from `nix flake init` |
@@ -46,7 +46,7 @@ A lab is assembled in one place: `lib/build/mk-nixlab.nix` evaluates the user's 
 ## Adding a setting
 
 1. Declare it in `modules/vars/options.nix` with its type, default and a `description` written for someone who doesn't know Nix. Defaults that follow other settings use `defaultText`.
-2. Read it where it's used. Kubernetes modules get the values derived in `modules/vars/derived.nix` as `vars` (`vars.features.*` for what's on); NixOS modules get the typed settings as `userVars` and the derived values as `derived`.
+2. Read it where it's used. Kubernetes modules get the values derived in `modules/vars/derived/` as `vars` (`vars.features.*` for what's on); NixOS modules read the typed settings from `config.nixlab.top.lab.settings` (no module arguments) and the derived values from its `_nixlab.derived`.
 3. If a combination can't work, add an assertion with a message that says what to do, and a case in the `validation` check.
 4. Add a test configuration to `variants` in `tests/labs.nix` that turns it on: it gets evaluation and render checks for free. Then a few assertions in its area's check (`tests/unit/<area>.nix`, e.g. `monitoring` in `monitoring.nix`; `features` in `features.nix` for a switch of no particular area). See [Testing & CI](./testing.md#where-tests-live) for where the other kinds of test go.
 5. Regenerate the Settings Reference (a check fails until you do):
@@ -55,7 +55,7 @@ A lab is assembled in one place: `lib/build/mk-nixlab.nix` evaluates the user's 
    rm -r docs/options && cp -r "$(nix build --print-out-paths .#options-doc)" docs/options && chmod -R u+w docs/options
    ```
 
-6. If it changes what nixlab derives (`modules/vars/derived.nix`), or you added a test lab, regenerate the derived-values snapshot (the `derived-snapshot` check fails until you do) and review its diff:
+6. If it changes what nixlab derives (`modules/vars/derived/`), or you added a test lab, regenerate the derived-values snapshot (the `derived-snapshot` check fails until you do) and review its diff:
 
    ```bash
    rm -r tests/snapshots/derived && cp -r "$(nix build --print-out-paths .#checks.x86_64-linux.derived-snapshot.generated)" tests/snapshots/derived && chmod -R u+w tests/snapshots/derived

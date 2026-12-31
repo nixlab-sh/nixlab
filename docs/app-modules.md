@@ -197,7 +197,7 @@ In the app's namespace, the app reaches it (pods of the same namespace always do
 
 When no helper fits, write the nixidy module directly. A module defines one or more Argo CD applications under `applications.<name>`; each becomes its own app (and directory in the rendered branch). Modules receive:
 
-- `vars`: the settings nixlab derives from your `vars.nix` (its `modules/vars/derived.nix`) (see the table below)
+- `vars`: the settings nixlab derives from your `vars.nix` (its `modules/vars/derived/`) (see the table below)
 - `charts`: the Helm charts pinned in nixlab and in your `pins/default.nix`, as `charts.<repo>.<chart>` (see [Helm chart](#helm-chart))
 - `lib`: nixpkgs' lib
 - `nixlab`: the helpers above
@@ -378,11 +378,11 @@ nixlab's own apps (the platform, the status page, ...) live in nixlab, not in yo
 | `vars.ipPools.gateway` | `vars.gateway.address` | `"192.168.1.193"` (`null` when not set: it's needed only with the gateway on) |
 | `vars.ipPools.dns` / `vars.dns.address` | `vars.dns.address` | `"192.168.1.250"` (`null` when not set: it's needed only with DNS on) |
 | `vars.ipPools.wireguard` | `vars.vpn.address` | `"192.168.1.194"` (`null` when not set: it's needed only with the VPN on) |
-| `vars.namespaces.<name>` | `vars/derived.nix` | `"monitoring"` |
-| `vars.tls.defaultIssuer` | `vars/derived.nix` | `"letsencrypt-prod"` (`"homelab-ca"` without Cloudflare) |
-| `vars.tls.stagingIssuer` | `vars/derived.nix` | `"letsencrypt-staging"` |
-| `vars.versions.pihole` | `vars/derived.nix` | `"2025.11.1"` |
-| `vars.defaultReplicas` | `vars/derived.nix` | `1` |
+| `vars.namespaces.<name>` | `vars/derived/` | `"monitoring"` |
+| `vars.tls.defaultIssuer` | `vars/derived/` | `"letsencrypt-prod"` (`"homelab-ca"` without Cloudflare) |
+| `vars.tls.stagingIssuer` | `vars/derived/` | `"letsencrypt-staging"` |
+| `vars.versions.pihole` | `vars/derived/` | `"2025.11.1"` |
+| `vars.defaultReplicas` | `vars/derived/` | `1` |
 
 ## Debugging
 

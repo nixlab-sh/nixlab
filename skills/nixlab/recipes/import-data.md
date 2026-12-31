@@ -62,8 +62,8 @@ These change or destroy real machines or data. Explain what will happen and
 wait for explicit confirmation before running any of them:
 
 - **Commands that wipe a disk or a machine:** `nixlab install`,
-  `nixlab add-node`, `nixlab replace-node`, `nixlab remove-node`,
-  `nixlab reinstall`.
+  `nixlab add-node`, `nixlab grow`, `nixlab shrink`,
+  `nixlab replace-node`, `nixlab remove-node`, `nixlab reinstall`.
 - **Commands that delete or replace data/volumes:** `nixlab restore`,
   `nixlab import data` (especially with `--apply`).
 - **Setting `fresh = true`** on an app (`apps.<name>.fresh`): its data is

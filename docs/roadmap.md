@@ -4,20 +4,29 @@ This page is for anyone deciding whether nixlab fits their plans. It shows what'
 
 The order follows one idea: first make what you already run safer and easier to change, then add what you'll want to run next.
 
-## Now
+## Done
 
-These are built and tested on `main`, on their way to you:
+Already in a release:
 
 - **Immich.** Back up and browse your photos and videos, with face recognition and search.
 - **Home Assistant.** Your smart home's dashboard and automations.
 - **Navidrome and Audiobookshelf.** Stream your music library and your audiobooks.
-- **Authelia, a second way to sign in.** Its own login, with a password of your own and a second factor (one-time codes or passkeys), alongside nixlab's original sign-on.
+- **Authelia and Kanidm, more ways to sign in.** Their own login, with a password of your own and a second factor (one-time codes or passkeys). Authelia is the default; Dex, nixlab's original sign-on, is still a choice.
 - **A page for every app, and an Apps page on the website.** What each app is, how to turn it on, and its own settings, all in one place; browse and filter them on [nixlab.sh](https://nixlab.sh).
+- **What every lab runs, on the Apps page.** The built-in parts (DNS server, gateway, sign-on, certificates, storage, monitoring, backups, VPN) shown next to the apps, with how to choose each one.
+- **Guides for each starting point.** Docker Compose, Unraid, TrueNAS, Synology, CasaOS, Umbrel, YunoHost, Proxmox, Kubernetes and your own NixOS flake, step by step.
+- **Grow and shrink without reinstalling.** `nixlab grow` turns one machine into a cluster and `nixlab shrink` a cluster back into one machine, every app's data carried along (tested in VMs).
+- **Independence from GitHub.** Your lab's code, checks and updates hosted on the lab itself (`gitServer.enable`), with GitHub as an optional mirror.
+
+## Now
+
+These are built and tested on `main`, on their way to you:
+
+- **A simpler inside.** Every feature, sign-on, storage, networking, and so on, lives in one folder of nixlab's own code, read through one top-level evaluation, making it easier to extend.
+- **Apps on Ubuntu, Debian and other Linux.** A machine nixlab doesn't own runs nixlab apps as a host, with their Secrets and backups, without reinstalling it.
 
 ## Next
 
-- **A simpler inside.** Every feature, sign-on, storage, networking, and so on, moves into one folder of nixlab's own code, making it easier to extend.
-- **What every lab runs, on the Apps page.** The built-in parts (DNS server, gateway, sign-on, certificates, storage, monitoring, backups, VPN) shown next to the apps, with how to choose each one.
 - **Checked updates.** Image signatures verified before an update merges by itself, where the upstream project signs its images.
 
 ### Running alongside a hypervisor
@@ -27,12 +36,11 @@ These are built and tested on `main`, on their way to you:
 
 ### Moving to nixlab from elsewhere
 
-- **Guides for each starting point.** Docker Compose, Unraid, TrueNAS, CasaOS, Umbrel, YunoHost, Proxmox and Kubernetes, step by step.
-- **Commands that do the moving.** Import an app's data, turn a Compose file into apps, bring secrets over (from agenix or `.env` files), and import DNS records and proxy routes, with a dry run first that shows what maps where.
+- **Commands that do the moving.** Beyond `nixlab import data` (an app's data) and a Compose file run as one app: turn a Compose file into separate apps, bring secrets over (from agenix or `.env` files), and import DNS records and proxy routes, with a dry run first that shows what maps where.
 
 ### More ways to sign in
 
-- **Pocket ID, Authentik and Kanidm.** More sign-on providers to choose from, alongside Dex and Authelia.
+- **Pocket ID and Authentik.** More sign-on providers to choose from, alongside Dex, Authelia and Kanidm.
 
 ### More apps
 
@@ -62,7 +70,6 @@ Roughly in this order, picked from real usage data (self-hosting surveys and oth
 - **The fediverse, and nixlab's own chat room.** GoToSocial, Lemmy, Mastodon, PeerTube and more, plus a Matrix chat room for the nixlab community.
 - **More hardening.** Central logs, protection for public apps, scanning running images for known vulnerabilities, and scheduled test restores of your backups.
 - **Changing big decisions after install.** Storage (including an existing NAS for your apps' data), the size of your lab, and its network, switchable with your data kept.
-- **Independence from GitHub.** Your lab's code, checks and updates hosted on the lab itself, with GitHub as an optional mirror.
 - **nixlab for everyone.** A guided installer (on Windows too) and simpler day-to-day tools, for people who don't use a terminal. Once the base is stable.
 
 ## Road to 1.0
@@ -72,7 +79,7 @@ nixlab stays 0.x, where a release may still rename settings, until all of these 
 - **Stable settings and catalog format.** `vars.nix` and the catalog entry format stop changing shape, and any later rename comes with `nixlab doctor --fix` or written migration steps.
 - **Proven on real hardware.** Both ways to run (one box without Kubernetes, and a cluster) validated on real machines: the maintainer's and a few outside labs.
 - **Verified images.** Container images checked against their signatures (cosign) before they run.
-- **Grow and shrink without reinstalling.** One machine becomes a cluster, and a cluster becomes one machine, with every app's data carried along.
+- **Grow and shrink without reinstalling.** One machine becomes a cluster, and a cluster becomes one machine, with every app's data carried along. Done in VMs (`nixlab grow`, `nixlab shrink`); real hardware is the point above.
 - **Launched, and listened to.** The public launch has happened, and the first round of outside feedback is addressed.
 
 ## Always

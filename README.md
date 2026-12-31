@@ -74,7 +74,7 @@ Catalog apps are one line (`apps.jellyfin.enable = true;`); your own app (an ima
 
 ### Tested like infrastructure
 
-35 VM tests boot real machines in QEMU on every code change, offline. They check what a homelab actually goes through:
+Over 90 VM tests boot real machines in QEMU, offline: every code change runs the ones it can affect. They check what a homelab actually goes through:
 
 - a master powered off in a three-master cluster
 - installs onto blank disks with the real `nixlab install`
@@ -188,7 +188,7 @@ The docs come in two levels.
 
 ## Status
 
-nixlab is in **beta** (0.x). It runs its author's three-node lab every day, and the test suite boots real clusters in VMs for every change. It's young: run it, [share your lab](https://github.com/nixlab-sh/nixlab/discussions), and help shape it. Some parts are newer than others: running without Kubernetes, the App Catalog and continuous deploys arrived in late 2026. A minor release may still ask something of you. Its release notes say so under **Upgrading**. See [nixlab's own versions](https://nixlab.sh/docs/updates.html#nixlabs-own-versions).
+nixlab is in **beta** (0.x). The test suite boots real clusters in VMs for every change, but this release isn't proven on real hardware yet: that's on the [road to 1.0](https://nixlab.sh/docs/roadmap.html#road-to-10). It's young: run it, [share your lab](https://github.com/nixlab-sh/nixlab/discussions), and help shape it. Some parts are newer than others: running without Kubernetes, the App Catalog and continuous deploys arrived in late 2026. A minor release may still ask something of you. Its release notes say so under **Upgrading**. See [nixlab's own versions](https://nixlab.sh/docs/updates.html#nixlabs-own-versions).
 
 ## What it costs
 
@@ -196,7 +196,7 @@ The software is free (MIT). What you need:
 
 - **Machines**: anything that runs NixOS, from one Raspberry Pi 4/5 or mini PC (`profile = "single"`, with or without Kubernetes) to a few for high availability.
 - **A domain** (about $10 a year) if you use Cloudflare for real certificates, public DNS and the Signal proxy. Without Cloudflare everything works with a name like `home.arpa`, but your devices have to trust nixlab's internal certificate authority once.
-- **GitHub** for the repo and its Actions (rendering, builds, updates). Free for a public repo. A private one uses your plan's Actions minutes.
+- **GitHub** for the repo and its Actions (rendering, builds, updates). Free for a public repo. A private one uses your plan's Actions minutes. Or no GitHub at all: [the lab's own git server](https://nixlab.sh/docs/without-github.html).
 - Optional: S3 storage for off-site backups, Tailscale for remote access.
 
 ## Community
