@@ -131,6 +131,8 @@ Apps from nixlab's catalog (docs: App Catalog), each on with apps.&lt;name&gt;.e
 - **`apps.signal-proxy`**: signal-proxy from the catalog: its own settings.
 <a id="apps.telegram-proxy"></a>
 - **`apps.telegram-proxy`**: telegram-proxy from the catalog: its own settings.
+<a id="apps.umami"></a>
+- **`apps.umami`**: umami from the catalog: its own settings.
 <a id="apps.uptime-kuma"></a>
 - **`apps.uptime-kuma`**: uptime-kuma from the catalog: its own settings.
 <a id="apps.vaultwarden"></a>
