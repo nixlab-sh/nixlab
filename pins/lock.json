@@ -240,10 +240,6 @@
       "hash": "sha256-LCEeWGdakEIg72MhskbpPtYGH8p46l5xDjnfHqOGtZ0=",
       "image": "docker.io/longhornio/longhorn-manager:v1.13.1"
     },
-    "sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa": {
-      "hash": "sha256-nGYDzB275WczO3CvxyFsYaJ1T/oRIBluvNQ3oRvhmwc=",
-      "image": "docker.io/louislam/uptime-kuma:2.5.13-slim"
-    },
     "sha256:41d4b184a81d499ecd2fbb5cd3e268a7c93d7c0a4398c26133e1efada4766cd4": {
       "hash": "sha256-P7ab5AjwNgZzQnCNN0u8Q5t8n6PFYQKqtfHiJrMoxHI=",
       "image": "docker.io/library/haproxy:3.5-alpine"
@@ -287,6 +283,10 @@
     "sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab": {
       "hash": "sha256-uUGhiWW3VTyIXgV48EgQm9sdLA/PvVGw8xOFNUWcTac=",
       "image": "ghcr.io/dexidp/dex:v2.46.1"
+    },
+    "sha256:6ac8eceb49528f1497052c4e019aa73723e0b2da45e4f56f67c7a68f94836a65": {
+      "hash": "sha256-CmYlYwn5q3XpbSZlrjPxjJ7C9X2gsf4nS2fYWqdtJUg=",
+      "image": "docker.io/louislam/uptime-kuma:2.5.14-slim"
     },
     "sha256:6f3b8b7ead4fb2d146b89503b5d244ee51dfa58316badee0fabbbca78c141438": {
       "hash": "sha256-ZTmop87D+8QTSjD11kIocevV1jSzo/J8760pdqj4cko=",
@@ -445,11 +445,11 @@
     "uptime-kuma": {
       "sources": {
         "uptime-kuma": {
-          "npmDeps": "sha256-zwTMcKE9H6uQYtBhsPgjoi00NQ4rzj2o3DRtVI3OQbo=",
-          "src": "sha256-4pmSkrEa4YdIyNuxfY1umt1QKYqpQX3O7ZUEqH1f6ws="
+          "npmDeps": "sha256-N7Cdjd72Cv2UGB7Sy6a4oCKjl4UmPk4M9Djk4aaZXNs=",
+          "src": "sha256-roh4Acy6CDA1DU1Ryg8gIkGYZ44OEGJX/KG+v/n2bTE="
         }
       },
-      "version": "2.5.13"
+      "version": "2.5.14"
     }
   },
   "releases": {
@@ -558,7 +558,7 @@
     "vm-catalog-uptime-kuma": {
       "alpine": "docker.io/library/alpine:3.22@sha256:2e0b81d60597f449baa56dc25d355367869d2dca4cd57e866f1e2b52af3eb55f",
       "snapshot-controller": "registry.k8s.io/sig-storage/snapshot-controller:v8.7.1@sha256:d3c3893704c86f0fe428a6429c705b7103a653bea151db0fc5ab0fdb25bb2290",
-      "uptime-kuma": "docker.io/louislam/uptime-kuma:2.5.13-slim@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa",
+      "uptime-kuma": "docker.io/louislam/uptime-kuma:2.5.14-slim@sha256:6ac8eceb49528f1497052c4e019aa73723e0b2da45e4f56f67c7a68f94836a65",
       "volsync": "quay.io/backube/volsync:0.17.0@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd"
     },
     "vm-catalog-vaultwarden": {
