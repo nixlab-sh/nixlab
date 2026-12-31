@@ -11,15 +11,19 @@
 {
   config,
   lib,
-  nixlab,
   pkgs,
-  hostname,
-  userVars,
-  nodeVars,
   ...
 }:
 
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  hostname = config.networking.hostName;
+  nodeVars = topLab.library.nodes.byHostname topLab.settings config.networking.hostName;
+  nixlab = topLab.library;
   vars = userVars;
   node = nodeVars;
   # Typed, with their defaults (modules/vars/options.nix); a setting left

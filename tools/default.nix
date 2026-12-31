@@ -423,6 +423,12 @@ let
         details = "Each node builds main of your repository and switches, one at a time, masters first. Push your changes first. With continuous deploys, comin is asked to fetch main now, and waited for until it has deployed it; with autoUpgrade off, the node switches to main without a reboot. --force: upgrade even when the rollout is held (a node before it failed).";
       }
       {
+        name = "remote";
+        usage = "nixlab remote [--yes]";
+        about = "Where your lab's repository lives, and your origin following it";
+        details = "gitServer.enable moves the repository onto the lab at its next deploy (docs: Without GitHub), and off again back to gitRepository; your clone's origin is the one thing a deploy can't move. Every nixlab command checks it first and offers to point origin at the right one (with what it lacks pushed there); this is that check on its own. --yes: without asking.";
+      }
+      {
         name = "deploy-host";
         usage = "nixlab deploy-host <host> [--yes] [--dry-run]";
         about = "Run a host's apps (Ubuntu, Debian, ...): build and activate them there";
@@ -595,6 +601,7 @@ else
       restore = import ./data/restore.nix args;
       import = import ./data/import.nix args;
       upgrade = import ./ops/upgrade.nix args;
+      remote = import ./ops/remote.nix args;
       deploy-host = import ./nodes/deploy-host.nix args;
       routes = import ./ops/routes.nix args;
       mcp = import ./ops/mcp.nix (
@@ -663,5 +670,7 @@ else
     nixlab = (import ./cli.nix { inherit pkgs; }).mkCli {
       where = "your homelab repository";
       commands = cliCommands tools;
+      # Your clone's origin following gitServer.enable (tools/ops/remote.nix).
+      preStep = "remote";
     };
   }

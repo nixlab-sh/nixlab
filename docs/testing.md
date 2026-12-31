@@ -4,7 +4,7 @@ There are two sets of checks: the ones that test **nixlab itself** (in the nixla
 
 ## Your repo
 
-`nix flake init -t github:nixlab-sh/nixlab/v0.43.0` gives your repo these workflows in `.github/workflows/`:
+`nix flake init -t github:nixlab-sh/nixlab/v0.44.0` gives your repo these workflows in `.github/workflows/`:
 
 | Workflow | Runs | Does |
 |---|---|---|
@@ -148,7 +148,6 @@ Add `desc = "..."` to any step for a readable log line. A VM test, e.g. checking
 testLib.mkVmTest {
   name = "my-test";
   nodeName = "tmaster";
-  specialArgs = lab.specialArgsFor "tmaster";
   # The lab's node as a VM (labs.nix: memory, its /persist disk, preloaded images).
   node.imports = [ (vmNode lab "tmaster" { memory = 4096; }) ];
   subtests = [

@@ -8,16 +8,20 @@
 # (nixlab secrets get tunnel_token).
 {
   lib,
-  nixlab,
   config,
-  hostname,
-  userVars,
-  derived,
-  secretsDir ? null,
   ...
 }:
 
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  hostname = config.networking.hostName;
+  inherit (topLab.settings._nixlab) derived;
+  nixlab = topLab.library;
+  inherit (topLab) secretsDir;
   cfg = userVars.tunnel;
   masters = nixlab.nodes.masters userVars;
   # With Kubernetes, on the first master; without, on the gateway's node

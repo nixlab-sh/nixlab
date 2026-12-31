@@ -1,17 +1,11 @@
 # nixidyEnv and userVars are special arguments from mkNixlab
 # (lib/build/mk-nixlab.nix).
-{
+moduleArgs@{
   config,
   lib,
   pkgs,
-  nixidyEnv,
-  userVars,
-  derived,
-  secretsFile,
-  # The shared library (lib/).
-  nixlab,
   ...
-}@args:
+}:
 
 # Workloads are deployed by Argo CD from the rendered branch (see
 # modules/k8s/nixidy.nix), their Secrets included (decrypted in the cluster,
@@ -21,6 +15,25 @@
 # manifests itself.
 with lib;
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  inherit (topLab.settings._nixlab) derived;
+  nixlab = topLab.library;
+  inherit (topLab) nixidyEnv;
+  inherit (topLab) secretsFile;
+  # Its parts take the same `args` they always did.
+  args = moduleArgs // {
+    inherit
+      userVars
+      derived
+      nixlab
+      nixidyEnv
+      secretsFile
+      ;
+  };
   cfg = config.modules.k8s;
   gitops = import ../../../k8s/backends/gitops { inherit lib; };
   engine = gitops.selected derived;

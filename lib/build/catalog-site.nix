@@ -175,11 +175,35 @@ let
     ) platformServices.services
   );
 
+  # nixlab's own core services besides those (lib/cluster/core-cards.nix):
+  # the lab's git server.
+  coreCards = import ../cluster/core-cards.nix;
+  coreCardEntries = lib.mapAttrsToList (name: c: {
+    name = "platform-${name}";
+    kind = "core";
+    inherit (c)
+      title
+      description
+      homepage
+      category
+      guide
+      ;
+    icon = "icons/${c.icon}.svg";
+    settings = null;
+    tier = null;
+    enable = "${c.switch} = true;";
+    alternatives = [ ];
+    note = null;
+    choice = "Turned on with `${c.switch}`.";
+  }) coreCards;
+
   usedAppIcons = lib.unique (
     lib.filter (i: i != null) (map (n: entries.${n}.meta.icon or null) names)
   );
   usedCoreIcons = lib.unique (
-    map (e: lib.removeSuffix ".svg" (lib.removePrefix "icons/" e.icon)) coreProviderEntries
+    map (e: lib.removeSuffix ".svg" (lib.removePrefix "icons/" e.icon)) (
+      coreProviderEntries ++ coreCardEntries
+    )
     ++ lib.concatMap (
       name:
       lib.optional (
@@ -217,7 +241,7 @@ let
       runtimes = catalog.runtimesOf entries.${n};
     };
   sorted = lib.sort (a: b: a.category < b.category || (a.category == b.category && a.name < b.name)) (
-    map entryOf names ++ coreProviderEntries ++ platformCoreEntries
+    map entryOf names ++ coreProviderEntries ++ platformCoreEntries ++ coreCardEntries
   );
   catalogJson = pkgs.writeText "catalog.json" (builtins.toJSON sorted);
 in

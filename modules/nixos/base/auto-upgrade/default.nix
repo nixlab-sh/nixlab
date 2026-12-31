@@ -2,9 +2,6 @@
   config,
   lib,
   pkgs,
-  hostname,
-  userVars,
-  nixlab,
   ...
 }:
 
@@ -24,6 +21,13 @@
 #   its last good system, staggered (masters first, staggerSeconds apart).
 #   No reboots: a new kernel waits for the next one.
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  hostname = config.networking.hostName;
+  nixlab = topLab.library;
   vars = userVars;
   # Typed, with their defaults (modules/vars/options.nix).
   cfg = vars.autoUpgrade;
@@ -43,8 +47,12 @@ let
     lib.attrNames vars.nodes
   );
 
-  # gitRepository is the https URL Argo CD uses; Nix fetches it as a git flake.
-  flake = "git+${vars.gitRepository}?ref=main#${configName}";
+  # The repository Argo CD uses (gitRepository, or the lab-hosted copy:
+  # modules/core/git-server); Nix fetches it as a git flake.
+  repository = vars._nixlab.derived.gitRepository;
+  # main, or with gitServer.enable the branch only checked commits reach.
+  branch = vars._nixlab.derived.upgradeBranch;
+  flake = "git+${repository}?ref=${branch}#${configName}";
 
   nightly = cfg.enable && cfg.mode == "nightly";
   continuous = cfg.enable && cfg.mode == "continuous";
@@ -79,7 +87,8 @@ let
       writeMetrics
       ;
     inherit (cfg) allowReboot rebootWindow;
-    repo = "git+${vars.gitRepository}";
+    repo = "git+${repository}";
+    inherit branch;
     earlier = map (n: n.hostname) (lib.take position order);
     drain = lib.length order > 1;
     waitSeconds = cfg.waitMinutes * 60;
@@ -150,8 +159,8 @@ in
     remotes = [
       {
         name = "origin";
-        url = vars.gitRepository;
-        branches.main.name = "main";
+        url = repository;
+        branches.main.name = branch;
         poller.period = cfg.pollSeconds;
       }
     ];

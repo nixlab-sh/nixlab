@@ -46,8 +46,9 @@ let
       done
       echo "the takeover in ${ns} didn't finish in 30 minutes" >&2; $k logs $sel -c nixlab-handover --tail=40 >&2; exit 1
     '';
-    # testLib.mkVmTest with tmaster as the main machine and, given lab, its
-    # specialArgs for tmaster.
+    # testLib.mkVmTest with tmaster as the main machine (`lab`, which some
+    # tests still pass, is only documentation now: a node reads its lab
+    # from nixlab.top, set by its own modules).
     mkVmTest =
       {
         lab ? null,
@@ -57,7 +58,6 @@ let
         {
           nodeName = "tmaster";
         }
-        // lib.optionalAttrs (lab != null) { specialArgs = lab.specialArgsFor "tmaster"; }
         // removeAttrs args [ "lab" ]
       );
     # A module for a machine that switches between two labs' systems: its
@@ -81,14 +81,13 @@ let
           default = value;
         };
         config = {
-          _module.args = lib.mapAttrs (_: lib.mkDefault) (lab.specialArgsFor name);
           environment.etc."nixlab-test-${etc}" = lib.mkIf (config.nixlabTest.${option} == value) {
             source =
               (extendModules {
                 modules = [
                   {
                     nixlabTest.${option} = to.value;
-                    _module.args = lib.mapAttrs (_: lib.mkForce) (to.lab.specialArgsFor name);
+                    nixlab.top = lib.mkForce to.lab.top.config.nixlab;
                   }
                 ]
                 ++ extraModules;
@@ -186,6 +185,9 @@ in
   # tests/vm/routes-native.nix).
   vm-routes = callTest ./routes.nix { };
   vm-routes-native = callTest ./routes-native.nix { };
+  # The lab-hosted repository: a push checked, refused or taken, and the
+  # node deploying it (tests/vm/git-server.nix).
+  vm-git-server = callTest ./git-server.nix { };
   vm-native-app = callTest ./native-app.nix { };
   # A host (vars.nix hosts) on Ubuntu itself: its apps through
   # system-manager (modules/hosts).

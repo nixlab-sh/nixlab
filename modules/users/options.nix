@@ -6,8 +6,8 @@
 # nixlab.catalog.users), not repeated here.
 {
   nixlab.modules.vars.users =
-    { nixlab, ... }:
+    { lib, ... }:
     {
-      options.users = nixlab.catalog.users.option;
+      options.users = lib.nixlab.catalog.users.option;
     };
 }

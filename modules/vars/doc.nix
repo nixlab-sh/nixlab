@@ -66,6 +66,7 @@ let
         "gitops"
         "gitRepository"
         "renderedBranch"
+        "gitServer"
         "metallb"
         "storage"
         "ingress"
@@ -123,6 +124,7 @@ let
     edge = "../services.md";
     routes = "../coming-from-docker-compose.md#keep-your-docker-box-put-nixlab-in-front-of-it";
     gitops = "../architecture.md#kubernetes-deployment-gitops";
+    gitServer = "../without-github.md";
     sso = "../sso.md";
     mail = "../configuration.md#settings-for-every-app";
     signups = "../configuration.md#settings-for-every-app";

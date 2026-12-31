@@ -193,7 +193,6 @@ mkVmTest {
           images = preloaded;
         })
       ];
-      _module.args = labs.cluster.specialArgsFor "tworker";
       modules.k8s.stripImageDigests = true;
     };
     # The S3 target (s3.nix), up and set up before tmaster boots.

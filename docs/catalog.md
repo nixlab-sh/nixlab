@@ -18,6 +18,12 @@ Every lab runs these already: a swappable provider of a core service (its own se
 | [Pi-hole](https://pi-hole.net/) | Network-wide DNS and ad blocking with a web UI and query log; the lab's default DNS server. | dns.provider = "pihole"; Alternatives: AdGuard Home, Blocky, Technitium DNS Server. |
 | [Technitium DNS Server](https://technitium.com/dns/) | A DNS server with a web UI and query log, configured entirely through its own HTTP API. | dns.provider = "technitium"; Alternatives: AdGuard Home, Blocky, Pi-hole. |
 
+### Development
+
+| Part | What it is | How it's chosen |
+|---|---|---|
+| [Lab git server (Forgejo)](https://forgejo.org) | Your lab's own repository on one of its nodes, instead of GitHub: Forgejo with Actions checking and rendering every push, the nodes following only what passed, an account for each of the lab's users and Renovate's update pull requests. Not the catalog's Forgejo, which stays yours for anything else. | Turned on with `gitServer.enable`. |
+
 ### Gateway
 
 | Part | What it is | How it's chosen |

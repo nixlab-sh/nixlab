@@ -12,15 +12,14 @@
 {
   lib,
   config,
-  # The catalog's entries (yours included): each app's own settings
-  # (modules/vars/default.nix passes them).
-  nixlabCatalog,
-  # The shared library (lib/).
-  nixlab,
   ...
 }:
 
 let
+  # The shared library: the settings evaluation's own `lib`
+  # (lib.nixlab: modules/vars/default.nix), not a module argument.
+  inherit (lib) nixlab;
+  nixlabCatalog = lib.nixlab.catalog.entries;
   inherit (nixlab) net;
   nodesLib = nixlab.nodes;
 
@@ -473,8 +472,9 @@ in
     };
 
     gitRepository = mkOption {
-      type = types.str;
-      description = "This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from.";
+      type = types.nullOr types.str;
+      default = null;
+      description = "This repository's URL: CI renders the manifests into renderedBranch, which the cluster syncs from. With gitServer.enable, the nodes and the cluster read the lab-hosted copy instead, mirrored from here (it may then be left out: a lab that never had one).";
     };
     renderedBranch = str "The branch the rendered manifests are committed to." "k8s-rendered";
 

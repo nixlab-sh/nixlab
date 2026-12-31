@@ -39,7 +39,11 @@ let
   nixBin = "/nix/var/nix/profiles/default/bin";
   profile = "/nix/var/nix/profiles/system-manager-profiles";
   installer = "https://channels.nixos.org/nix-latest/nix-installer";
-  flake = name: "git+${vars.gitRepository}?ref=main#systemConfigs.${name}";
+  # The repository and branch the nodes read (gitRepository, or the
+  # lab-hosted copy and its checked branch: modules/core/git-server).
+  flake =
+    name:
+    "git+${vars._nixlab.derived.gitRepository}?ref=${vars._nixlab.derived.upgradeBranch}#systemConfigs.${name}";
 in
 mkTool {
   name = "deploy-host";

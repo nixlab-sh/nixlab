@@ -39,11 +39,7 @@ let
   # mkNixlab, no catalog beyond nixlab's own): just their declarations.
   options =
     removeAttrs
-      (lib.evalModules {
-        specialArgs = {
-          inherit nixlab;
-          nixlabCatalog = nixlab.catalog.entries;
-        };
+      ((import ../../modules/vars/lib.nix { inherit lib nixlab; }).evalModules {
         modules = [ ../../modules/vars/options.nix ];
       }).options
       [
@@ -183,6 +179,14 @@ let
           enable = true;
           node = "tmaster";
         };
+      };
+    };
+    # The lab-hosted repository's node needs its fixed address.
+    "gitServer-enable" = {
+      value = true;
+      override = {
+        gitServer.enable = true;
+        nodes.tmaster.address = "192.168.1.10";
       };
     };
     "storage-longhorn-ui-exposure".value = "lan";

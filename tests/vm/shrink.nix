@@ -176,7 +176,7 @@ let
       modules = [
         {
           nixlabTest.phase = phase;
-          _module.args = lib.mapAttrs (_: lib.mkForce) (phases.${phase}.specialArgsFor "tmaster");
+          nixlab.top = lib.mkForce phases.${phase}.top.config.nixlab;
           nixlab.size = {
             switchAction = "test";
             transitionSystem = lib.mkIf (phases ? "${phase}-transition") (
@@ -208,7 +208,6 @@ mkVmTest {
         default = "cluster";
       };
       config = {
-        _module.args = lib.mapAttrs (_: lib.mkDefault) (labs.cluster.specialArgsFor "tmaster");
         # Preloaded images keep only their tag (no internet to resolve digests).
         modules.k8s.stripImageDigests = true;
         system.switch.enable = true;
@@ -233,7 +232,6 @@ mkVmTest {
           images = preloaded;
         })
       ];
-      _module.args = labs.cluster.specialArgsFor "tworker";
       modules.k8s.stripImageDigests = true;
     };
     # The S3 target (s3.nix), up and set up before tmaster boots.

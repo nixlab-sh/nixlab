@@ -1,18 +1,21 @@
 {
   pkgs,
   lib,
-  nixlab,
   config,
-  username,
-  hostname,
-  userVars,
-  derived,
-  nodeVars,
   ...
 }:
 
 with lib;
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  hostname = config.networking.hostName;
+  nodeVars = topLab.library.nodes.byHostname topLab.settings config.networking.hostName;
+  inherit (topLab.settings._nixlab) derived;
+  nixlab = topLab.library;
   cfg = config.modules.k3s;
   vars = userVars;
   # Opt-in (vars.nix lan.restrictClusterPorts): the template's lan.subnet is

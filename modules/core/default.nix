@@ -25,10 +25,14 @@ let
   aspects = {
     # Settings for every catalog app (mail, signups, timeZone, firstAdmin).
     appSettings = import ../apps/settings { inherit lib; };
+    # The apps' runtime: native apps and the runtime switch.
+    apps = import ../apps { inherit lib; };
     backups = import ./backups { inherit lib; };
     dns = import ./dns { inherit lib; };
     external = import ../k8s/external { inherit lib; };
     gateway = import ./gateway { inherit lib; };
+    # The lab-hosted repository (gitServer.*): GitHub-free mode.
+    gitServer = import ./git-server { inherit lib; };
     gitops = import ../k8s/backends/gitops { inherit lib; };
     monitoring = import ./monitoring { inherit lib; };
     network = import ../k8s/backends/network { inherit lib; };

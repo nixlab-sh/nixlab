@@ -21,7 +21,6 @@
 }:
 
 let
-  inherit (pkgs) lib;
   whoamiImage = images.vm-native-app.whoami;
   lab = mkVmLab {
     overrides = {
@@ -77,7 +76,6 @@ let
         persist = 1024;
       })
     ];
-    _module.args = lib.mapAttrs (_: lib.mkDefault) (lab.specialArgsFor name);
     virtualisation.oci-containers.containers =
       if name == "tmaster" then
         { whoami.imageFile = whoamiImage; }
