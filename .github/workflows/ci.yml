@@ -534,6 +534,14 @@ jobs:
           bash tools/ci/build-site.sh "$RUNNER_TEMP/site" v0.0.0
           nix shell --inputs-from . nixpkgs#lychee -c lychee --offline --include-fragments --no-progress \
             --root-dir "$RUNNER_TEMP/site" "$RUNNER_TEMP/site/**/*.html"
+      # Analytics (tools/ci/build-site.sh) is off by default: this build
+      # above gave it no ANALYTICS_UMAMI_URL/ANALYTICS_UMAMI_SITE_ID, so no
+      # page should carry Umami's tracker, its marker comments, or either
+      # placeholder unfilled.
+      - name: Analytics is off without ANALYTICS_UMAMI_URL/ANALYTICS_UMAMI_SITE_ID
+        run: |
+          ! grep -rl -e 'data-do-not-track' -e 'analytics:start' -e '@ANALYTICS_UMAMI_' \
+            --include='*.html' "$RUNNER_TEMP/site"
       # Every icon the site build above fetched (even if lychee then found
       # a broken link elsewhere): so next time, any PR's lint substitutes
       # them from the cache instead of the icon CDN, mirrors and retries

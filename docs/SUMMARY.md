@@ -24,6 +24,7 @@
       - [Nextcloud Guide](./nextcloud.md)
     - [Signal Proxy](./apps/signal-proxy.md)
     - [Telegram Proxy](./apps/telegram-proxy.md)
+    - [Umami](./apps/umami.md)
     - [Uptime Kuma](./apps/uptime-kuma.md)
     - [Vaultwarden](./apps/vaultwarden.md)
     <!-- END nixlab apps -->
