@@ -9,7 +9,10 @@
 { lib, ... }:
 
 let
-  port = 3000;
+  # Not its own default (3000): already catalog/forgejo.nix's, and the
+  # generic VM test can pack two native apps onto the same node (tests/
+  # generate/catalog.nix), where two native apps can't share a port.
+  port = 3300;
   # nixpkgs' module runs Umami with serviceConfig.DynamicUser = true (an
   # ephemeral user, no fixed uid): refused for a NixOS image, which can't
   # make one (no mount namespace: docs/catalog-entries-writing.md, "The
