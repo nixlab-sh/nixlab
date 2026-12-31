@@ -283,7 +283,7 @@
       ref = "docker.io/traefik/whoami:v1.11.0";
     };
     traefik = "docker.io/library/traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09";
-    uptime-kuma = "docker.io/louislam/uptime-kuma:2.5.13-slim@sha256:4028be66c425621731407e992343d486f7b74e4e28956de032ce85552285beaa";
+    uptime-kuma = "docker.io/louislam/uptime-kuma:2.5.14-slim@sha256:6ac8eceb49528f1497052c4e019aa73723e0b2da45e4f56f67c7a68f94836a65";
     vaultwarden = "docker.io/vaultwarden/server:1.38.0@sha256:56a42f2a8c00a9cdc4ba9e4bcbbe752799d2fa602544b380aa487ca1013ff950";
     volsync = "quay.io/backube/volsync:0.17.0@sha256:bbc884d4fa108534260025bf1255a1010ebb6bb8dac9ba4f4a77f437ca7f8fbd";
     wireguard = "lscr.io/linuxserver/wireguard:1.0.20260223-r0-ls128@sha256:b677c3f46d524921c8a7c91873479eb7bab190d098fddbbd887ce333ec078c90";
