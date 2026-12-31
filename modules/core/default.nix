@@ -41,6 +41,8 @@ let
     sso = import ./sso { inherit lib; };
     status = import ./status { inherit lib; };
     storage = import ./storage { inherit lib; };
+    # The lab's size following vars.nix: growing and shrinking (modules/size).
+    size = import ../size { inherit lib; };
     # The lab's people (users.<name>).
     users = import ../users { inherit lib; };
     vpn = import ./vpn { inherit lib; };

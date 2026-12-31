@@ -190,12 +190,12 @@ mkTool {
     [[ ''${#masters[@]} -gt 0 ]] || { echo "No masters in vars.nix: set master = true on a node (nodes.<name>.master)." >&2; exit 1; }
 
     # --json (online): one object on stdout at the very end (version 1:
-    # nodes, apps, core, health, handovers); everything else moves to
+    # nodes, apps, core, health, handovers, size); everything else moves to
     # stderr (progress), the same information as the human view. nodes and
     # handovers are collected alongside the SSH calls below; apps/core come
     # from the render (onlineExtras, the same source --offline uses); health
     # from a master's kubectl.
-    nodesArr=() handoversArr=()
+    nodesArr=() handoversArr=() sizeArr=()
     if [[ $json == 1 ]]; then exec 3>&1 1>&2; fi
 
     ${lib.optionalString (catalogLines != [ ]) ''
@@ -215,8 +215,8 @@ mkTool {
     }    printf '%-14s %-16s %-11s %-30s %s\n' NODE ADDRESS REACHABLE "LAST UPGRADE" "FAILED UNITS"
     ${lib.concatMapStrings (n: ''
       ${lib.optionalString (lib.hasInfix "awk" dropsCommand) "# shellcheck disable=SC2016 # the node's awk's $NF
-"}if out=$(on ${lib.escapeShellArg (addressOf n)} 'systemctl show nixos-upgrade -p Result -p ExecMainExitTimestamp --value | paste -sd" "; systemctl --failed --no-legend --plain | wc -l; { readlink /nix/var/nix/profiles/system || echo "?"; readlink /run/current-system || echo "?"; nixos-version || echo "?"; } 2>/dev/null | paste -sd" "; cat /var/lib/nixlab/deployed 2>/dev/null || true; cat /run/nixlab/handover/* 2>/dev/null | sed "s/^/handover /" || true${dropsCommand}' 2>/dev/null); then
-        upgrade=$(sed -n 1p <<<"$out"); failed=$(sed -n 2p <<<"$out"); generation=$(sed -n 3p <<<"$out"); deployed=$(sed -n '4{/^\(handover\|blocked\) /!p}' <<<"$out"); blocked=$(sed -n 's/^blocked //p' <<<"$out")
+"}if out=$(on ${lib.escapeShellArg (addressOf n)} 'systemctl show nixos-upgrade -p Result -p ExecMainExitTimestamp --value | paste -sd" "; systemctl --failed --no-legend --plain | wc -l; { readlink /nix/var/nix/profiles/system || echo "?"; readlink /run/current-system || echo "?"; nixos-version || echo "?"; } 2>/dev/null | paste -sd" "; cat /var/lib/nixlab/deployed 2>/dev/null || true; cat /run/nixlab/handover/* 2>/dev/null | sed "s/^/handover /" || true; sed "s/^/size /" /var/lib/nixlab/size/status 2>/dev/null || true${dropsCommand}' 2>/dev/null); then
+        upgrade=$(sed -n 1p <<<"$out"); failed=$(sed -n 2p <<<"$out"); generation=$(sed -n 3p <<<"$out"); deployed=$(sed -n '4{/^\(handover\|size\|blocked\) /!p}' <<<"$out"); blocked=$(sed -n 's/^blocked //p' <<<"$out")
         gen="" version="" current="" sha="" result=""
         printf '%-14s %-16s %-11s %-30s %s\n' ${lib.escapeShellArg n.hostname} ${lib.escapeShellArg (addressOf n)} yes "''${upgrade:--}" "$failed"
         # Its NixOS generation: the system profile's generation number, the
@@ -246,6 +246,18 @@ mkTool {
             fi
           fi
         done < <(grep '^handover ' <<<"$out" || true)
+        # The lab's size against vars.nix, from its controller on the first
+        # master (modules/size): its phase, what it waits for or holds on.
+        while read -r _ kind detail; do
+          case "$kind" in
+            phase) [[ "$detail" == steady ]] || printf '%-14s size: %s\n' "" "$detail" ;;
+            time | "") ;;
+            *) printf '%-14s size %s: %s\n' "" "$kind" "$detail" ;;
+          esac
+          if [[ $json == 1 && -n "$kind" && "$kind" != time ]]; then
+            sizeArr+=("$(jq -n --arg node ${lib.escapeShellArg n.hostname} --arg kind "$kind" --arg detail "$detail" '{node: $node, kind: $kind, detail: $detail}')")
+          fi
+        done < <(grep '^size ' <<<"$out" || true)
         if [[ $json == 1 ]]; then
           nodesArr+=("$(jq -n \
             --arg hostname ${lib.escapeShellArg n.hostname} \
@@ -330,7 +342,8 @@ mkTool {
           --argjson health "$health" \
           --argjson nodeHandovers "$(printf '%s\n' "''${handoversArr[@]}" | jq -s .)" \
           --argjson clusterHandovers "$clusterHandovers" \
-          '{version: 1, nodes: $nodes, apps: $apps, core: $core, health: $health, handovers: ($nodeHandovers + $clusterHandovers)}' >&3
+          --argjson size "$(printf '%s\n' "''${sizeArr[@]}" | jq -s .)" \
+          '{version: 1, nodes: $nodes, apps: $apps, core: $core, health: $health, handovers: ($nodeHandovers + $clusterHandovers), size: $size}' >&3
         exit $rc
       fi
       on "$m" 'bash -s' <<'REMOTE'

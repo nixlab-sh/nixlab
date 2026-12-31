@@ -81,6 +81,33 @@ let
     in
     head (sort lessThan (if takeovers != [ ] then takeovers else inNs));
   gated = filterAttrs (n: _: renderedApps ? "${n}-handover") renderedApps;
+  # An app with a retire.running hook (its Job labelled
+  # nixlab.dev/handover=running: modules/apps/handover/app.nix), running
+  # natively: the hook has to run while the app's workload on Kubernetes is
+  # still up. Argo CD's sync wave does that; k3s applies a manifest whole
+  # (the Job created as the workload is pruned), so its manifest is written
+  # by nixlab-handover-running-gate-<app> once the Job is done
+  # (./manifests.nix), without the Job, which the gate applies itself
+  # (runningManifestOf).
+  runningJobOf =
+    name:
+    findFirst (
+      o: o.kind == "Job" && (o.metadata.labels or { })."nixlab.dev/handover" or null == "running"
+    ) null renderedApps.${name}.objects;
+  runningGated = filterAttrs (
+    n: _:
+    !(gated ? ${n})
+    && (nixidyEnv.config.nixlab.handovers.${n}.runtime or null) == "native"
+    && runningJobOf n != null
+  ) renderedApps;
+  # Its retire.running Job alone, as the app's manifest has it.
+  runningManifestOf =
+    name:
+    pkgs.runCommand "nixlab-${name}-running.yaml" { } ''
+      cp ${nixidyEnv.environmentPackage}/${name}/Job-${(runningJobOf name).metadata.name}.yaml $out
+      chmod u+w $out
+      ${optionalString cfg.stripImageDigests "sed -i -E 's/@sha256:[0-9a-f]{64}//' $out"}
+    '';
   # Every Namespace a deployed app declares as an object (nixlab-secrets',
   # with VolSync's privileged-movers annotation, say): evaluated straight
   # from the render's own objects (nixidy.nix's declaredNamespaces does the
@@ -117,15 +144,25 @@ let
           case "$f" in */CustomResourceDefinition-*) continue ;; esac
           # Charts' test hooks (helm test): Argo CD skips them, so does this.
           grep -q 'helm.sh/hook: test' "$f" && continue
+          ${optionalString (runningGated ? ${name}) ''
+            # Its retire.running Job: its gate applies it, k3s never does
+            # (k3s would replace the Job it didn't make, running it again
+            # once the workload's gone).
+            [ "$f" = "$dir/Job-${(runningJobOf name).metadata.name}.yaml" ] && continue
+          ''}
           echo ---; cat "$f"
         done
       } > $out
       ${optionalString cfg.stripImageDigests "sed -i -E 's/@sha256:[0-9a-f]{64}//' $out"}
     '';
   # (nixidy's own entries, the app-of-apps and its bootstrap, aren't apps.)
-  appManifests = mapAttrs' (
-    name: app: nameValuePair "nixlab-${name}" { source = manifestOf name app; }
-  ) (removeAttrs renderedApps (attrNames gated ++ map (n: "${n}-handover") (attrNames gated)));
+  appManifests =
+    mapAttrs' (name: app: nameValuePair "nixlab-${name}" { source = manifestOf name app; })
+      (
+        removeAttrs renderedApps (
+          attrNames gated ++ map (n: "${n}-handover") (attrNames gated) ++ attrNames runningGated
+        )
+      );
   manifestDir = "/var/lib/rancher/k3s/server/manifests";
   # A gated app's takeover Job (its <app>-handover app's).
   restoreJobOf =
@@ -212,6 +249,9 @@ let
       deployed
       ownerOf
       gated
+      runningGated
+      runningJobOf
+      runningManifestOf
       declaredNamespaces
       manifestOf
       appManifests

@@ -1,5 +1,6 @@
 # NixOS VM test of growing one machine into a cluster without reinstalling
-# it (docs/adding-nodes.md, "From one machine to a cluster"; nixlab grow):
+# it, by changing vars.nix alone (docs/adding-nodes.md, "From one machine
+# to a cluster"; nixlab grow is a helper for the change):
 # one box (profile = "single", Kubernetes off) runs a catalog app natively
 # (tests/catalog/whoami.nix, through extraCatalog: /var/lib/whoami
 # natively, /data in its image) with per-app backups to S3 (an S3 target on
@@ -11,8 +12,9 @@
 #   lives (the handover marker): what lets it come along later
 # - the box becomes the cluster's first master in place: k3s starts on it,
 #   founding the cluster with etcd (not SQLite), and the new machine joins
-#   it; MetalLB, on by the cluster's defaults, hands out addresses from
-#   metallbPool
+#   it by itself (the box's size controller sees every machine in vars.nix
+#   in the cluster); MetalLB, on by the cluster's defaults, hands out
+#   addresses from metallbPool
 # - the app moves onto Kubernetes with its data: the box's retire step
 #   hands it over, the pod's takeover restores it before the app starts, and
 #   the box keeps its copy, stamped
@@ -241,15 +243,14 @@ mkVmTest {
           timeout = 300;
         }
         {
-          on = "tworker";
-          desc = "the new machine joins it (k3s restarted: it waited for the box)";
-          succeed = "systemctl restart k3s.service";
-          timeout = 600;
+          desc = "the new machine joins it by itself (its k3s kept trying while the box had none): both nodes are Ready";
+          waitUntil = "[ \"$(${k} get nodes --no-headers | grep -cw Ready)\" = 2 ]";
+          timeout = 1200;
         }
         {
-          desc = "both nodes are Ready";
-          waitUntil = "[ \"$(${k} get nodes --no-headers | grep -cw Ready)\" = 2 ]";
-          timeout = 900;
+          desc = "the box's size controller finds every machine in vars.nix in the cluster";
+          waitUntil = "grep -cx 'done every machine in vars.nix is in the cluster' /var/lib/nixlab/size/status >/dev/null";
+          timeout = 600;
         }
         {
           desc = "the box is a control-plane node with etcd";
@@ -308,6 +309,7 @@ mkVmTest {
   ];
 
   onFailure = [
+    "cat /var/lib/nixlab/size/status 2>&1; journalctl -u nixlab-size --no-pager | tail -30"
     "journalctl -u nixlab-handover-whoami -u nixlab-handover-retire-whoami -u whoami --no-pager | tail -60"
     "${k} get nodes -o wide; ${k} get pods -A -o wide"
     "${k} -n whoami get all,pvc,jobs -o wide 2>&1; ${k} -n whoami describe pods | tail -60"

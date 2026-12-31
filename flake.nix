@@ -116,6 +116,7 @@
           appsData ? null,
           extraCatalog ? null, # your catalog entries (mkFlake's)
           catalogApps ? null, # the lab's catalog, evaluated (mkNixlab's catalogApps)
+          size ? null, # the lab's size against vars.nix (mkNixlab's size: modules/size/plan.nix)
         }:
         let
           typed = import ./modules/vars {
@@ -134,6 +135,7 @@
             appsData
             extraCatalog
             catalogApps
+            size
             ;
           inherit (typed) vars;
         };

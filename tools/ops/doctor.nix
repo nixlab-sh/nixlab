@@ -40,6 +40,8 @@
   # Reaching the nodes and the cluster (tools/nodes/cluster.nix, built once
   # by tools/default.nix: shared with status, logs, backup, restore and ca).
   cluster,
+  # The lab's size against vars.nix (mkNixlab's size: modules/size/plan.nix).
+  size ? null,
   ...
 }:
 
@@ -269,6 +271,45 @@ mkTool {
           else note "${n.hostname}: not reachable at ${addressOf n} (fine before it's installed: nixlab install ${n.hostname} root@<its IP>; asleep: nixlab wake ${n.hostname})"; fi
         '') (lib.attrValues vars.nodes)
     }
+    ${
+      let
+        first = nixlab.nodes.firstMaster vars;
+        at = lib.escapeShellArg (addressOf first);
+        one = !vars.kubernetes.enable && lib.length (lib.attrNames vars.nodes) == 1;
+      in
+      lib.optionalString (first != null && one) (
+        ''
+          step "Size"
+        ''
+        + (
+          if vars.kubernetes.retire then
+            ''
+              if on ${at} 'grep -q "^done the shrink finished" /var/lib/nixlab/size/status' 2>/dev/null; then
+                bad "the shrink to one machine finished: kubernetes.retire = true is left in ${varsPath}, so every build still carries the lab's last cluster step and CI renders it" "remove that line" retire
+              else
+            ''
+            + (
+              if size != null && size.transition == "held" then
+                lib.concatMapStrings (h: ''
+                  bad ${lib.escapeShellArg "the shrink to one machine holds, nothing moved: ${h}"} "fix that in ${varsPath} and push: the lab goes on by itself (docs/adding-nodes.md)"
+                '') size.holds
+              else
+                ''
+                  note "the lab shrinks to one machine (kubernetes.retire): while k3s still holds the cluster on ${first.hostname}, it goes through its last cluster step, the apps back natively with their data, the machines that left drained out, then Kubernetes off. nixlab status shows each step"
+                ''
+            )
+            + ''
+              fi
+            ''
+          else
+            ''
+              if on ${at} 'systemctl is-active --quiet k3s.service' 2>/dev/null; then
+                bad "k3s still runs on ${first.hostname}, but ${varsPath} says one machine without Kubernetes, without kubernetes.retire = true: the machine refuses to switch while k3s holds apps' data" "add kubernetes.retire = true to ${varsPath} and push: the lab hands the apps back and turns Kubernetes off by itself (docs/adding-nodes.md)"
+              fi
+            ''
+        )
+      )
+    }
 
     if [[ $fix == 1 && ''${#fixes[@]} -gt 0 ]]; then
       step "Fixing"
@@ -279,6 +320,17 @@ mkTool {
       fixed() { ok "$1"; done_list+=("$2"); problems=$((problems - ''${fixing[$3]})); }
       for f in "''${fixes[@]}"; do
         case $f in
+          retire)
+            answer=y
+            if [[ -t 0 ]]; then read -r -p "Remove kubernetes.retire = true from ${varsPath} (the shrink finished)? [y/N] " answer; fi
+            if [[ "$answer" != [yY]* ]]; then
+              echo "  · left kubernetes.retire = true in ${varsPath}"
+            elif grep -qE '^  kubernetes\.retire = true;' ${varsPath} && sed -i '/^  kubernetes\.retire = true;/d' ${varsPath} \
+              && [[ "$(nix-instantiate --eval -E "((import $PWD/${varsPath}).kubernetes or { }).retire or false" 2>/dev/null)" == false ]]; then
+              fixed "removed kubernetes.retire = true from ${varsPath}: the shrink finished" "kubernetes.retire" retire
+            else
+              echo "  · couldn't remove kubernetes.retire = true from ${varsPath} safely: remove it by hand"
+            fi ;;
           init)
             if [[ ! -f ${secretsPath} && ! -t 0 ]]; then
               echo "  · keys and secrets: creating them asks for your nodes' password, so it needs a terminal: run nixlab doctor --fix in one"

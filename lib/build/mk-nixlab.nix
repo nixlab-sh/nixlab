@@ -3,7 +3,7 @@
 # Builds a whole nixlab from a set of vars: the Kubernetes render (nixidy),
 # the NixOS configurations and the Colmena hive. flake.nix calls it with your
 # vars.nix; the tests (tests/) call it with fake setups.
-{
+args@{
   vars, # contents of vars.nix
   extraVarsModules ? [ ], # modules adding settings of your own (options), checked like nixlab's
   secretsFile, # SOPS secrets file for the nodes
@@ -17,6 +17,9 @@
   extraSecrets ? [ ], # more Kubernetes Secrets (format: modules/k8s/secrets/default.nix)
   allowUnencryptedSecrets ? false, # tests only: plaintext Kubernetes Secrets may be rendered
   extraCatalog ? null, # your catalog entries (a directory or an attrset), over nixlab's: catalog/default.nix
+  # Internal: this lab is the transition step of a lab shrinking to one
+  # machine ({ phase = "shrinking" or "held"; holds; }: modules/size/plan.nix).
+  sizeStep ? null,
 }:
 
 let
@@ -60,7 +63,8 @@ let
       ;
     userPinsDir = pinsDir;
   };
-  varsEval =
+  evalVars =
+    v:
     import ../../modules/vars
       {
         inherit lib;
@@ -75,8 +79,109 @@ let
         };
       }
       {
-        inherit vars extraVarsModules;
+        vars = v;
+        inherit extraVarsModules;
       };
+  # The lab's size (modules/size/plan.nix). vars.nix is always built as
+  # written. A lab written as one machine without Kubernetes with
+  # kubernetes.retire (it was a cluster) also gets its transition:
+  # the same lab as a cluster (k3s on), its apps natively and their data
+  # handed back (shrinking), or, when something can't come along, the apps
+  # where they are (held). Each node picks one of the two from its live
+  # state (modules/size/nixos.nix): the build can't see where data is.
+  sizePlan = core.size.plan;
+  varsEval = evalVars vars;
+  transitionOf =
+    stay: holds:
+    import ./mk-nixlab.nix { inherit inputs; } (
+      args
+      // {
+        vars = sizePlan.during vars stay;
+        sizeStep = {
+          phase = if stay then "held" else "shrinking";
+          inherit holds;
+        };
+      }
+    );
+  shrinkable = sizeStep == null && sizePlan.shrinkable varsEval.vars;
+  moving = transitionOf false [ ];
+  sizeHolds = lib.optionals shrinkable (
+    sizePlan.holds {
+      inherit (moving) vars catalogApps;
+      first = nixlabLib.nodes.firstMaster varsEval.vars;
+    }
+  );
+  transitionLab =
+    if !shrinkable then
+      null
+    else if sizeHolds == [ ] then
+      moving
+    else
+      transitionOf true sizeHolds;
+  # What the size controller, nixlab status and the tools read
+  # (modules/top-level.nix nixlab.lab.size).
+  size = {
+    phase =
+      if sizeStep != null then
+        sizeStep.phase
+      else if transitionLab != null then
+        "final"
+      else
+        "steady";
+    holds = if sizeStep != null then sizeStep.holds else sizeHolds;
+    # The transition's own phase (shrinking, held), or null.
+    transition = if transitionLab == null then null else transitionLab.size.phase;
+    movers = sizePlan.movers {
+      vars = allVars;
+      inherit catalogApps;
+    };
+    # The nodes' hostnames (hosts.* aren't nodes: never in the cluster).
+    nodes = lib.catAttrs "hostname" (lib.attrValues allVars.nodes);
+    longhorn = allVars._nixlab.derived.layers.storage;
+    inherit transitionLab;
+    # A node's transition system (null: none).
+    transitionFor =
+      hostname:
+      if transitionLab == null then
+        null
+      else
+        let
+          key = lib.findFirst (k: transitionLab.vars.nodes.${k}.hostname == hostname) null (
+            lib.attrNames transitionLab.vars.nodes
+          );
+        in
+        if key == null then null else transitionLab.nixosConfigurations.${key}.config.system.build.toplevel;
+    # nixlab shrink's plan: this lab as one machine, its first master
+    # (keep), without Kubernetes, as it would go (transition, holds,
+    # movers).
+    preview.shrink =
+      let
+        first = nixlabLib.nodes.firstMaster varsEval.vars;
+        keep = lib.findFirst (k: varsEval.vars.nodes.${k}.hostname == first.hostname) null (
+          lib.attrNames varsEval.vars.nodes
+        );
+        shrunk = import ./mk-nixlab.nix { inherit inputs; } (
+          args
+          // {
+            vars =
+              lib.recursiveUpdate vars {
+                kubernetes = {
+                  enable = false;
+                  retire = true;
+                };
+                profile = "single";
+              }
+              // {
+                nodes = lib.filterAttrs (k: _: k == keep) vars.nodes;
+              };
+          }
+        );
+      in
+      {
+        inherit keep;
+        inherit (shrunk.size) transition holds movers;
+      };
+  };
   allVars = varsEval.vars;
   # The runtime switch's platform side (modules/apps/handover/app.nix), this
   # lab's vars (allVars) given once instead of lib/apps building its own.
@@ -106,7 +211,14 @@ let
         catalogErrors'.value
       else
         [ ]
-    );
+    )
+    # kubernetes.retire (modules/size): meant for a shrink, and the lab's
+    # last cluster step evaluates.
+    ++ sizePlan.retireErrors allVars
+    ++ map (
+      e:
+      "kubernetes.retire: the lab's last cluster step (this lab as a cluster, Kubernetes on) doesn't evaluate: ${e}"
+    ) (lib.optionals (shrinkable && settingsErrors == [ ]) moving.errors);
   # The catalog (catalog/, vars.nix apps): names it has, and somewhere to run.
   catalogErrors =
     let
@@ -236,6 +348,7 @@ let
             inputs
             extraSecrets
             allowUnencryptedSecrets
+            size
             ;
         };
       }
@@ -519,62 +632,87 @@ let
       }"
     else
       checked (hostFor name host).system;
-in
-{
-  inherit nixidyEnvs nixidyEnv extraCatalog;
-  # Each node as one NixOS module (nixosModuleFor), by its name in nodes.
-  nixosModules = builtins.mapAttrs nixosModuleFor allVars.nodes;
-  # The shared library as this lab has it (its catalog with your entries,
-  # your pins over nixlab's).
-  inherit nixlabLib;
-  # The catalog's apps, evaluated once (the tools' app data: apps-data.nix).
-  inherit catalogApps;
-  # Every vars.nix mistake, as the build lists them (for the tests: each
-  # says how to fix it).
-  inherit errors;
-  # The typed settings, as the modules get them (userVars).
-  vars = allVars;
-  # The typed options, for docs/options/.
-  varsOptions = varsEval.options;
-  # A node's modules, e.g. to boot it in a NixOS VM test.
-  inherit modulesFor;
-  # The top-level evaluation, given this lab (modules/top-level.nix).
-  inherit top;
+  own = {
+    inherit nixidyEnvs nixidyEnv extraCatalog;
+    # Each node as one NixOS module (nixosModuleFor), by its name in nodes.
+    nixosModules = builtins.mapAttrs nixosModuleFor allVars.nodes;
+    # The shared library as this lab has it (its catalog with your entries,
+    # your pins over nixlab's).
+    inherit nixlabLib;
+    # The catalog's apps, evaluated once (the tools' app data: apps-data.nix).
+    inherit catalogApps;
+    # Every vars.nix mistake, as the build lists them (for the tests: each
+    # says how to fix it).
+    inherit errors;
+    # The typed settings, as the modules get them (userVars): while the lab
+    # shrinks, the step it's on (size).
+    vars = allVars;
+    # The lab's size against vars.nix (modules/size/plan.nix): its phase,
+    # its transition (size.transitionLab), what holds it, the apps it hands
+    # back.
+    inherit size;
+    # The typed options, for docs/options/.
+    varsOptions = varsEval.options;
+    # A node's modules, e.g. to boot it in a NixOS VM test.
+    inherit modulesFor;
+    # The top-level evaluation, given this lab (modules/top-level.nix).
+    inherit top;
 
-  nixosConfigurations = builtins.mapAttrs (
-    _: node:
-    checked (
-      nixpkgs.lib.nixosSystem {
-        modules = modulesFor node.hostname;
+    nixosConfigurations = builtins.mapAttrs (
+      _: node:
+      checked (
+        nixpkgs.lib.nixosSystem {
+          modules = modulesFor node.hostname;
+        }
+      )
+    ) allVars.nodes;
+
+    # Each host's system (system-manager's): nixlab deploy-host <name>
+    # activates it there.
+    systemConfigs = builtins.mapAttrs hostSystem (allVars.hosts or { });
+    # Each host's apps' Secrets (<namespace>/<name>.yaml): nixlab secrets
+    # sync-hosts copies them for it (mkFlake bakes this into the tool).
+    hostSecrets = builtins.mapAttrs (name: host: (hostFor name host).secretFiles) (
+      allVars.hosts or { }
+    );
+
+    colmena = {
+      meta = {
+        nixpkgs = pkgs;
+      };
+    }
+    // builtins.mapAttrs (_: node: {
+      imports = modulesFor node.hostname;
+      deployment = {
+        # Its fixed address, else its mDNS name.
+        targetHost = nixlabLib.nodes.sshAddress node;
+        targetUser = allVars.username;
+        privilegeEscalationCommand = [
+          "sudo"
+          "-S"
+        ];
+        inherit (node) tags;
+      };
+    }) allVars.nodes;
+  };
+  # A lab with a transition (modules/size): CI renders the transition
+  # (nixidyEnvs: the cluster it still is while k3s holds it, GitOps keeps
+  # syncing that, the apps handed back from there); held, the nodes run it
+  # too, nothing moved (the lab as written isn't reached until it goes on).
+  viaTransition =
+    if size.transitionLab == null then
+      { }
+    else
+      {
+        inherit (size.transitionLab) nixidyEnvs;
       }
-    )
-  ) allVars.nodes;
-
-  # Each host's system (system-manager's): nixlab deploy-host <name>
-  # activates it there.
-  systemConfigs = builtins.mapAttrs hostSystem (allVars.hosts or { });
-  # Each host's apps' Secrets (<namespace>/<name>.yaml): nixlab secrets
-  # sync-hosts copies them for it (mkFlake bakes this into the tool).
-  hostSecrets = builtins.mapAttrs (name: host: (hostFor name host).secretFiles) (
-    allVars.hosts or { }
-  );
-
-  colmena = {
-    meta = {
-      nixpkgs = pkgs;
-    };
-  }
-  // builtins.mapAttrs (_: node: {
-    imports = modulesFor node.hostname;
-    deployment = {
-      # Its fixed address, else its mDNS name.
-      targetHost = nixlabLib.nodes.sshAddress node;
-      targetUser = allVars.username;
-      privilegeEscalationCommand = [
-        "sudo"
-        "-S"
-      ];
-      inherit (node) tags;
-    };
-  }) allVars.nodes;
-}
+      // lib.optionalAttrs (size.transition == "held") {
+        inherit (size.transitionLab)
+          nixosModules
+          modulesFor
+          nixosConfigurations
+          colmena
+          ;
+      };
+in
+own // viaTransition

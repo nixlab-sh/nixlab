@@ -336,8 +336,9 @@ mkVmTest {
           # retire.running has no claim to write to there (its container
           # mounts none): its own Job's pod logs are the evidence, and its
           # sync wave (ahead of everything else in the app) means it ran
-          # (and Argo CD/k3s waited for it) before the chart's workload
-          # was pruned, while it could still answer.
+          # (and Argo CD waited for it; without GitOps, as here, the
+          # node's nixlab-handover-running-gate-notes) before the chart's
+          # workload was pruned, while it could still answer.
           desc = "retire.running ran (its own Job, ahead of the rest) while the chart's pod was still up";
           waitUntil = "[ \"$(${k} -n notes get jobs -l nixlab.dev/handover=running -o jsonpath='{.items[0].status.succeeded}')\" = 1 ]";
           timeout = 900;
@@ -396,5 +397,11 @@ mkVmTest {
     "cat ${nodeLog}; cat ${runningLog}"
     "${k} -n notes get all,pvc,jobs -o wide 2>&1; ${k} -n notes describe pods | tail -80"
     "${k} -n notes logs -l nixlab.dev/handover --all-containers --tail=80 2>&1"
+    # Every handover Job and its pods (a pod gone before its logs were
+    # read shows here), described, and each Job's logs by the Job.
+    "${k} get jobs,pods -A -l nixlab.dev/handover -o wide 2>&1"
+    "${k} describe jobs -A -l nixlab.dev/handover 2>&1 | tail -120"
+    "for j in $(${k} -n notes get jobs -l nixlab.dev/handover -o name); do echo \"== $j\"; ${k} -n notes logs $j --all-containers --tail=40 2>&1; done"
+    "journalctl -u nixlab-handover-running-gate-notes -u nixlab-handover-gate-notes -u nixlab-handover-ungate-notes --no-pager | tail -40"
   ];
 }

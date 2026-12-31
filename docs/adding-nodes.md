@@ -11,40 +11,69 @@ nixlab add-node box root@192.168.1.30 --master --disk /dev/nvme0n1
 
 `add-node` adds the node to `vars.nix` (with the address you reach it at as its fixed `address`), then installs it like Step 3 below: boot the machine into any Linux with SSH first (Step 2). `--dry-run` shows the entry without changing anything. Once it's installed, it commits `vars.nix` and `hosts/<name>/` and pushes them (`--no-commit`: you do). The steps below are the same, by hand.
 
+## Size follows vars.nix
+
+Whether your lab is one machine or a cluster is three settings in `vars.nix`: `profile`, `kubernetes.enable` and `nodes`. Change them and push: the lab converges by itself, without reinstalling the machines that stay, and each app takes its data along through its [handover](./glossary.md#handover) (with [per-app backups](./backups.md#per-app-backups) to S3). A size controller on the first master orders the steps and holds when something can't come along: `nixlab status` (and `--json`: `size`) shows what it does, waits for or holds on, `nixlab doctor` says why it holds. `nixlab grow` and `nixlab shrink` are helpers that make the same change for you: they show the plan (`--dry-run`), what would block it, and commit and push once you say so.
+
+What a push can't do, stated plainly:
+- **a brand-new machine needs one install action:** the USB stick, or `nixlab add-node` (which also adds it to `nodes`). After that it joins by itself.
+- **a machine that left can't power itself off:** it stops its k3s once it's out of the cluster (until its next boot); power it off or wipe it.
+- **shrinking takes a while after the upgrade:** one push, but k3s stays on until every app is back with its data and the machines that left are drained out (minutes to hours, with the data's size), then turns off by itself.
+
 ## From one machine to a cluster
 
-A lab on one machine (`profile = "single"`, with or without Kubernetes) grows into a cluster without reinstalling it:
+A lab on one machine (`profile = "single"`, with or without Kubernetes) grows into a cluster without reinstalling it. Change these lines and push:
 
-```bash
-nixlab grow box2 root@192.168.1.31 --dry-run   # the plan
-nixlab grow box2 root@192.168.1.31
+```nix
+# vars.nix
+profile = "cluster";
+kubernetes.enable = true;
+nodes.box2 = { hostname = "box2"; master = false; address = "192.168.1.31"; };  # then install it
 ```
 
-It sets `profile = "cluster"` and `kubernetes.enable = true` in `vars.nix`, commits and pushes that, then adds the new machine with `add-node` (a worker; `--master`, `--disk` and `--address` as for `add-node`). At its next upgrade (tonight, or now: `nixlab upgrade`), your machine becomes the cluster's first master in place, keeping its disk and its data: k3s starts on it and founds the cluster with etcd (with Kubernetes already on, k3s moves its own state from SQLite to etcd itself), and MetalLB and Longhorn come on by the cluster's defaults. The new machine joins it. The whole lab follows `kubernetes.enable`: every app without a `runtime` of its own moves onto Kubernetes (one you set `runtime = "native"` on stays on your machine), and each takes its data along through the [handover](./glossary.md#handover): your machine hands it over through the app's [per-app backups](./backups.md#per-app-backups) once the app has stopped there, and the app starts on Kubernetes only once its data is back. `nixlab status` shows each handover until it's done. VM-tested (`vm-grow`): an app's data written on one machine without Kubernetes, then that machine a master with a second one joined, and the app on Kubernetes with the same data.
+or let the helper make the change and install the new machine:
 
-It refuses, before changing anything:
-- **an app that would move without a way to carry its data:** turn on [per-app backups to S3](./backups.md#per-app-backups) first, push, and run it again (or keep that app native: `apps.<name>.runtime = "native"`);
-- **an app that can't carry its data** to Kubernetes (its catalog page says why): keep it native, or let it start fresh there (`apps.<name>.fresh = true`);
-- **a service without an address of its own:** on a cluster, the gateway, DNS and the VPN leave your machine's address for their own, from `metallbPool` (`gateway.address`, `dns.address`, `vpn.address`). Once it's grown, point your router there: its DNS server, and the VPN's port forward.
+```bash
+nixlab grow box2 root@192.168.1.31 --dry-run   # the plan, and what would block it
+nixlab grow box2 root@192.168.1.31             # asks, commits and pushes, then add-node
+```
+
+At its next upgrade (tonight, or now: `nixlab upgrade`), your machine becomes the cluster's first master in place, keeping its disk and its data: k3s starts on it and founds the cluster with etcd (with Kubernetes already on, k3s moves its own state from SQLite to etcd itself), and MetalLB and Longhorn come on by the cluster's defaults. The new machine joins it by itself once it's installed (`nixlab add-node`, or [by hand](#step-2-boot-the-machine-into-any-linux-with-ssh)): its k3s keeps trying until the first master answers, and `nixlab status` says which machines in `nodes` haven't joined yet. The whole lab follows `kubernetes.enable`: every app without a `runtime` of its own moves onto Kubernetes (one you set `runtime = "native"` on stays on your machine), and each takes its data along through the handover: your machine hands it over through the app's per-app backups once the app has stopped there, and the app starts on Kubernetes only once its data is back. `nixlab status` shows each handover until it's done. VM-tested (`vm-grow`): an app's data written on one machine without Kubernetes, then that machine switched to the grown lab's system and nothing else done, a second machine joining by itself, and the app on Kubernetes with the same data.
+
+Check before you push (`nixlab grow --dry-run` does, and refuses to make the change otherwise):
+- **every app that moves can carry its data:** turn on [per-app backups to S3](./backups.md#per-app-backups) first (or keep that app native: `apps.<name>.runtime = "native"`); an app that can't carry its data to Kubernetes (its catalog page says why): keep it native, or let it start fresh there (`apps.<name>.fresh = true`). Without that, the app starts on Kubernetes without its data (its copy stays on your machine's disk);
+- **every service has an address of its own:** on a cluster, the gateway, DNS and the VPN leave your machine's address for their own, from `metallbPool` (`gateway.address`, `dns.address`, `vpn.address`: `vars.nix` refuses to build without them). Once it's grown, point your router there: its DNS server, and the VPN's port forward.
 
 With Kubernetes already on, apps' volumes stay on k3s' local storage until you move them to Longhorn: the `VolumeStorageClassChanged` alert lists them, and `nixlab restore --storage-class longhorn <app>` moves each one ([Command line](./cli.md)). That case (one machine already running Kubernetes, `profile = "single"` with `kubernetes.enable = true`) relies on k3s converting its own SQLite datastore to etcd when it restarts with `--cluster-init`, a k3s feature nixlab's VM tests don't exercise yet: `vm-grow` starts from one machine without Kubernetes. Take a backup first (`nixlab backup --all`).
 
 ## From a cluster to one machine
 
-A cluster with Kubernetes becomes one machine without reinstalling the one that stays (the first master: the apps come back there), in two runs of one command:
+A cluster with Kubernetes becomes one machine without reinstalling the one that stays (the first master: the apps come back there). Write the lab as it ends, in one push:
 
-```bash
-nixlab shrink master --dry-run   # the plan
-nixlab shrink master             # step 1
-# ... nixlab upgrade, and wait until nixlab status shows each app running on master
-nixlab shrink master             # step 2
+```nix
+# vars.nix
+profile = "single";
+kubernetes.enable = false;
+kubernetes.retire = true;        # it was a cluster: hand the apps back first (remove once it's done)
+nodes = { master = { ... }; };   # only the first master left (and hosts/<hostname>/ of the others gone)
 ```
 
-**Step 1** sets `kubernetes.runsApps = false` in `vars.nix` and commits and pushes it. The whole lab follows it: every app without a `runtime` of its own leaves Kubernetes for the first master, natively, each with its data through the [handover](./glossary.md#handover): a Job on Kubernetes hands the volume over through the app's [per-app backups](./backups.md#per-app-backups), and the machine restores it before the app starts there. So the data on Longhorn (or k3s' local storage) comes back to the machine's own disk through the handover, not by moving the volumes.
+or let the helper make that change:
 
-**Step 2** first checks, over SSH, that every app's handover on that machine is done; until then it changes nothing. Then it turns Kubernetes off (`kubernetes.enable = false`), removes the other machines (`nixlab remove-node`: with Kubernetes off there's nothing to drain; `--poweroff` powers them off), and sets `profile = "single"`, each committed and pushed. At its next upgrade the machine stops k3s: Longhorn, MetalLB, Argo CD and the cluster's etcd go with it (their state stays on its disk, unused), and the gateway, DNS and the VPN come back on its own address: point your router there. VM-tested (`vm-shrink`): an app's data written on Kubernetes, the app moved to the first master with it, the other machine gone and Kubernetes off, the app still running with the same data.
+```bash
+nixlab shrink master --dry-run   # the plan, in order, and what would hold it
+nixlab shrink master             # asks, commits and pushes
+```
 
-It refuses, before changing anything: an app that can't run without Kubernetes (turn it off), an app that would leave its data behind (no per-app backups to S3; or one that can't carry it: start it fresh natively with `apps.<name>.fresh = true`), an app set to `runtime = "kubernetes"`, another machine than the first master, and a first master without a fixed `address` or with the edge proxy on. Your own apps (`nixlab.app`, charts) on Kubernetes aren't the catalog's: switch each to `runtime = "native"` with a `node` first. What only the cluster kept (Longhorn's own backups, monitoring's history) isn't carried.
+The build can't see where your apps' data is, so `kubernetes.retire = true` says the lab was a cluster. While that line is there (and only then: a lab that never was a cluster builds nothing of one), the lab is built twice: as written, and as its **last cluster step** (`size-transition`, a specialisation of the system: the same lab as a cluster, k3s on). CI renders that step for the cluster while it lasts. The machine picks one at every switch and boot from its live state: while its k3s still holds the cluster, the last cluster step; once that's done, the lab as written, for good. From its next upgrade (`nixlab status` shows each step):
+1. **k3s stays on**, and every app without a `runtime` of its own leaves Kubernetes for the first master, natively, each with its data through the handover: a Job on Kubernetes hands the volume over through the app's per-app backups, and the machine restores it before the app starts there. So the data on Longhorn (or k3s' local storage) comes back to the machine's own disk through the handover, not by moving the volumes.
+2. **once every app runs there with its data**, the machines no longer in `nodes` leave the cluster, one at a time: cordoned, their Longhorn replicas moved to the other nodes first (the volumes healthy again), drained, a master taken out of etcd, then each stops its own k3s and is deleted from the cluster.
+3. **then Kubernetes turns off on the first master** (k3s, Longhorn, MetalLB, Argo CD and the cluster's etcd; their state stays on its disk, unused) and it switches to the lab as written: one machine. The gateway, DNS and the VPN come back on its own address: point your router there. Later upgrades go straight there.
+4. **yours:** power the machines that left off, or wipe them, and once `nixlab status` says the shrink finished, remove `kubernetes.retire = true` (`nixlab doctor --fix` does, asking first): from then on the lab carries nothing of the cluster, and CI stops rendering it.
+
+It holds in place, nothing moved (the machine runs the last cluster step with k3s, the apps and the other machines where they are), and `nixlab status` and `nixlab doctor` say why, when: an app can't run without Kubernetes (turn it off), an app would leave its data behind (no per-app backups to S3; or one that can't carry it: start it fresh natively with `apps.<name>.fresh = true`), an app is set to `runtime = "kubernetes"`, or the first master has no fixed `address`. Fix that in `vars.nix` and push: it goes on by itself. Later on it waits rather than half-doing a step: a handover that failed, a machine that won't drain (a PodDisruptionBudget) or a down machine whose Longhorn volumes have no healthy replica elsewhere hold it there, said in `nixlab status`. Without `kubernetes.retire`, turning Kubernetes off while k3s still holds an app's data is refused on the machine before it switches, and `nixlab doctor` tells you to add the line: no data is left behind either way. With it, the lab's settings must still evaluate as the cluster it was (`vars.nix` says what doesn't). Your own apps (`nixlab.app`, charts) on Kubernetes aren't the catalog's: switch each to `runtime = "native"` with a `node` first. What only the cluster kept (Longhorn's own backups, monitoring's history) isn't carried. VM-tested (`vm-shrink`), by switching the first master to the system that one `vars.nix` change evaluates to and nothing else: an app's data written on Kubernetes; an app set to Kubernetes holding it with the reason; then the lab as written going through its last cluster step by itself, the app back on the first master with its data, the other machine drained out (stopping its own k3s), Kubernetes off and the lab as written for good.
+
+Taking out a machine while keeping the cluster is the same: remove it from `nodes` and push, and the size controller drains it out (Longhorn's replicas first; without Longhorn, a volume on its own disk holds it). `nixlab remove-node` does it at once from your machine.
 
 ## Step 1: Add the node to vars.nix
 

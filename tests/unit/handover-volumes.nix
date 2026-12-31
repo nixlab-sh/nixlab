@@ -81,6 +81,14 @@ let
     };
     overrides.gitops.enable = false;
   };
+  # The same with a retire.running hook (its Job in the retire step's).
+  noneNativeRunning = labWith {
+    apps.notes = notes // {
+      runtime = "native";
+      handover.hooks.retire.running = "true";
+    };
+    overrides.gitops.enable = false;
+  };
   native = labWith {
     apps.notes = notes // {
       runtime = "native";
@@ -321,6 +329,19 @@ in
         && !(node.systemd.services ? nixlab-handover-gate-notes)
       )
       "back natively: the app's manifest is the retire step's, and the old takeover goes (a switch back runs a new one)"
+    )
+    (is
+      (
+        let
+          node = master noneNativeRunning;
+          gate = node.systemd.services.nixlab-handover-running-gate-notes.script or "";
+        in
+        !(node.services.k3s.manifests ? nixlab-notes)
+        && lib.hasInfix "nixlab-notes-running.yaml" gate
+        && lib.hasInfix "ln -sfn" gate
+        && !((master noneNative).systemd.services ? nixlab-handover-running-gate-notes)
+      )
+      "without GitOps, with retire.running: its Job runs first, while the workload's still up, and the app's manifest (pruning it) only once it's done"
     )
     (is
       (

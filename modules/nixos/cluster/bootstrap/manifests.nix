@@ -8,6 +8,9 @@
   manifestDir,
   restoreJobOf,
   gated,
+  runningGated,
+  runningJobOf,
+  runningManifestOf,
   renderedApps,
   ...
 }:
@@ -60,6 +63,9 @@ mkMerge [
               sleep 10
             done
             ln -sfn ${manifest} ${manifestDir}/nixlab-${name}.yaml
+            # Its retire.running Job from a time it ran natively, if any
+            # (runningGated, below): a switch back runs a new one.
+            kubectl -n ${escapeShellArg job.namespace} delete job -l nixlab.dev/app=${escapeShellArg name},nixlab.dev/handover=running --ignore-not-found
             echo "${name}'s data is taken over: its manifest is in place"
           '';
         }
@@ -90,6 +96,55 @@ mkMerge [
           '';
         }
       ) (filterAttrs (_: e: e.runtime == "native") (nixidyEnv.config.nixlab.handovers or { }))
+      # An app now native with a retire.running hook (runningGated): its Job
+      # first, while k3s still has the manifest it had (the app's workload
+      # on Kubernetes still up, for the hook to reach), then its own
+      # manifest, which prunes the workload (Argo CD's sync wave, without
+      # it). No manifest of the app's there yet, or its namespace not
+      # (nothing ran there): no workload to wait for, its manifest at once. Done (Complete) or not (Failed:
+      # its one chance, as with Argo CD), the app goes on.
+      // mapAttrs' (
+        name: app:
+        let
+          job = runningJobOf name;
+          manifest = manifestOf name app;
+          running = runningManifestOf name;
+          ns = escapeShellArg job.metadata.namespace;
+        in
+        nameValuePair "nixlab-handover-running-gate-${name}" {
+          description = "nixlab: deploy ${name} once its retire.running hook ran on Kubernetes";
+          after = [ "k3s.service" ];
+          wants = [ "k3s.service" ];
+          wantedBy = [ "multi-user.target" ];
+          restartTriggers = [
+            manifest
+            running
+          ];
+          path = [
+            pkgs.kubectl
+            pkgs.gnugrep
+          ];
+          environment.KUBECONFIG = "/etc/rancher/k3s/k3s.yaml";
+          serviceConfig = {
+            Type = "simple";
+            RemainAfterExit = true;
+            Restart = "on-failure";
+            RestartSec = 30;
+          };
+          script = ''
+            until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 5; done
+            current=${manifestDir}/nixlab-${name}.yaml
+            if [ -e "$current" ] && [ "$(readlink -f "$current")" != ${manifest} ] && kubectl get namespace ${ns} >/dev/null 2>&1; then
+              until kubectl apply --server-side --field-manager=nixlab-handover --force-conflicts -f ${running} >/dev/null; do sleep 10; done
+              until kubectl -n ${ns} get job ${escapeShellArg job.metadata.name} -o jsonpath='{.status.conditions[?(@.status=="True")].type}' 2>/dev/null | grep -qwE 'Complete|Failed'; do
+                sleep 5
+              done
+            fi
+            ln -sfn ${manifest} ${manifestDir}/nixlab-${name}.yaml
+            echo "${name}'s retire.running hook ran: its manifest is in place"
+          '';
+        }
+      ) runningGated
     );
   }
 ]

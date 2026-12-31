@@ -158,6 +158,8 @@ let
       "\"cilium\" alone is refused: it needs network.stack = \"cilium\" too (assertion/ingress-cilium-needs-network)";
     "storage-longhorn-ui-login" = "needs sso.enable (assertion/storage-longhorn-ui-login-needs-sso)";
     "tunnel-enable" = "needs tunnel.server (assertion/tunnel-needs-server)";
+    "kubernetes-retire" =
+      "needs kubernetes.enable = false and one node: a shrink to one machine (tests/unit/size.nix)";
   };
 
   # A value chosen by hand, with its override, over a leaf's own generic

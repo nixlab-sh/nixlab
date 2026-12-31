@@ -2,9 +2,9 @@
 # a copy of the template made one machine without Kubernetes (as nixlab
 # start's "simple" makes it), each tool built from its own lab: it refuses
 # what a push can't carry (an app's data without per-app backups) changing
-# nothing, its dry run is the plan, and otherwise it turns vars.nix into a
-# cluster's, commits that, and hands the new machine to add-node (a
-# stand-in recording its call). A cluster already: it points at add-node.
+# nothing, its dry run is the plan, it asks first, and otherwise (--yes) it
+# turns vars.nix into a cluster's, commits that, and hands the new machine
+# to add-node (a stand-in recording its call). A cluster already: it points at add-node.
 {
   lib,
   pkgs,
@@ -91,6 +91,15 @@ in
           grep -c 'profile = "cluster"' plan.txt >/dev/null
           grep -c 'nixlab add-node w1 root@192.168.1.31' plan.txt >/dev/null
           grep -c 'whoami: each one moves onto Kubernetes' plan.txt >/dev/null
+          grep -c 'w1 joins it by itself once installed' plan.txt >/dev/null
+          git diff --quiet && [ ! -e "$HOME/add-node.log" ]
+        '';
+      }
+      {
+        desc = "it asks before changing anything: without a terminal or --yes, it stops";
+        succeed = ''
+          if ${grow} w1 root@192.168.1.31 </dev/null >out.txt 2>&1; then exit 1; fi
+          grep -c 'Add --yes' out.txt >/dev/null
           git diff --quiet && [ ! -e "$HOME/add-node.log" ]
         '';
       }

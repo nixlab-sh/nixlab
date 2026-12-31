@@ -1,19 +1,25 @@
 # nixlab grow <name> <root@IP> [--master] [--disk /dev/...] [--address IP]
 #   [--yes] [--dry-run] [--no-commit]: one machine (profile = "single")
-# becomes a cluster, without reinstalling it: vars.nix gets profile =
-# "cluster" and Kubernetes on, committed and pushed, then the new machine is
-# added (nixlab add-node). At its next upgrade the machine you have becomes
-# the cluster's first master in place (k3s with etcd, MetalLB and Longhorn
-# by the cluster's defaults), the new one joins it, and each app that now
-# runs on Kubernetes takes its data along through the runtime switch's
-# handover (modules/apps/handover: its per-app backups on S3).
+# becomes a cluster, without reinstalling it. A helper for the declarative
+# way (docs/adding-nodes.md, "From one machine to a cluster"): it makes the
+# change you'd make yourself in vars.nix (profile = "cluster", Kubernetes
+# on), shows what the lab then does by itself, in order, and what would
+# block it, commits and pushes that once you say so (--yes: without
+# asking), then installs the new machine (nixlab add-node: the one action a
+# new machine needs, which adds its entry to vars.nix). Nothing here
+# orchestrates: at its next upgrade the machine you have becomes the
+# cluster's first master in place (k3s with etcd, MetalLB and Longhorn by
+# the cluster's defaults), the new one joins it by itself once installed,
+# and each app that now runs on Kubernetes takes its data along through
+# the runtime switch's handover (modules/apps/handover: its per-app
+# backups on S3); the lab's size controller (modules/size) says in nixlab
+# status which machines haven't joined yet.
 #
-# What a push alone can't do: know which apps run natively now, with data
-# that has to come along. Built from the lab (appsData, catalogApps), it
-# refuses before changing anything when an app would move without a way to
-# carry its data (no per-app backups to S3), or can't carry it at all
-# (move.enable = false), and when a service has no address of its own yet
-# (on a cluster they leave the node's address for MetalLB's).
+# What would block it, from the lab (appsData, catalogApps), it refuses
+# before changing anything: an app that would move without a way to carry
+# its data (no per-app backups to S3), or can't carry it at all
+# (move.enable = false), and a service with no address of its own yet (on
+# a cluster they leave the node's address for MetalLB's).
 {
   pkgs,
   lib,
@@ -103,10 +109,11 @@ mkTool {
     name=''${1:-}; target=''${2:-}
     [[ -n "$name" && -n "$target" ]] || usage
     shift 2
-    pass=() dry=0 no_commit=0
+    pass=() dry=0 no_commit=0 yes=0
     while [[ $# -gt 0 ]]; do
       case "$1" in
-        --master | --yes | --wipe) pass+=("$1") ;;
+        --yes) yes=1; pass+=("$1") ;;
+        --master | --wipe) pass+=("$1") ;;
         --disk | --address) pass+=("$1" "''${2:?$1 needs a value}"); shift ;;
         --dry-run) dry=1 ;;
         --no-commit) no_commit=1; pass+=("$1") ;;
@@ -123,10 +130,11 @@ mkTool {
     '') (lib.attrNames vars.nodes ++ map (n: n.hostname) (lib.attrValues vars.nodes))}
 
     file=${varsPath}
-    echo "Growing into a cluster, without reinstalling ${box}:"
-    echo "  1. ${varsPath}: profile = \"cluster\", Kubernetes on; committed and pushed"
-    echo "  2. nixlab add-node $name $target ''${pass[*]}"
-    echo "  3. at its next upgrade (tonight, or now: nixlab upgrade ${box}), ${box} becomes the cluster's first master, keeping its data; $name joins it"
+    echo "Growing into a cluster, without reinstalling ${box}. In ${varsPath}: profile = \"cluster\", kubernetes.enable = true (committed and pushed), then:"
+    echo "  1. nixlab add-node $name $target ''${pass[*]}: installs it, and adds it to ${varsPath} (the one action a new machine needs)"
+    echo "Pushed, the lab does the rest by itself, in this order:"
+    echo "  2. at its next upgrade (tonight, or now: nixlab upgrade ${box}), ${box} becomes the cluster's first master, keeping its data"
+    echo "  3. $name joins it by itself once installed (nixlab status says which machines haven't joined yet)"
     ${lib.optionalString (movers != [ ]) ''
       echo "  4. ${list movers}: each one moves onto Kubernetes, its data handed over through its per-app backups (nixlab status shows the handovers)"
     ''}
@@ -135,6 +143,11 @@ mkTool {
     ''}
     [[ $dry == 0 ]] || exit 0
 
+    if [[ $yes == 0 ]]; then
+      [[ -t 0 ]] || die "Add --yes to make the change (or --dry-run to see the plan)."
+      read -r -p "Change ${varsPath}$([[ $no_commit == 1 ]] || echo ", commit and push it"), then install $name? [y/N] " ok
+      [[ "$ok" == [yY]* ]] || die "Stopped: nothing changed."
+    fi
     grep -qE '^  profile = "single";' "$file" || die "Can't find '  profile = \"single\";' in $file: set profile = \"cluster\" (and kubernetes.enable = true) by hand, push, then nixlab add-node $name $target."
     ${saveHelpers}
     save_check "$file"
