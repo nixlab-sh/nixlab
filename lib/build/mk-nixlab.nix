@@ -616,8 +616,6 @@ let
             ;
         }
       );
-in
-let
   own = {
     inherit nixidyEnvs nixidyEnv extraCatalog;
     # Each node as one NixOS module (nixosModuleFor), by its name in nodes.

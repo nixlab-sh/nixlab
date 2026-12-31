@@ -1,0 +1,7 @@
+kind: Fixed
+body: |-
+  Without GitOps, an app's `retire.running` hook on Kubernetes now runs
+  while the app is still up there: the master applies its Job first and
+  writes the app's new manifest (which removes its workload) once the Job
+  is done. Before, k3s applied both at once, so the hook often found the
+  app already gone.
