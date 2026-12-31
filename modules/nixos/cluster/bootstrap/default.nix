@@ -87,7 +87,8 @@ let
   # still up. Argo CD's sync wave does that; k3s applies a manifest whole
   # (the Job created as the workload is pruned), so its manifest is written
   # by nixlab-handover-running-gate-<app> once the Job is done
-  # (./manifests.nix), and neither is the Job's own (runningManifestOf).
+  # (./manifests.nix), without the Job, which the gate applies itself
+  # (runningManifestOf).
   runningJobOf =
     name:
     findFirst (
@@ -143,6 +144,12 @@ let
           case "$f" in */CustomResourceDefinition-*) continue ;; esac
           # Charts' test hooks (helm test): Argo CD skips them, so does this.
           grep -q 'helm.sh/hook: test' "$f" && continue
+          ${optionalString (runningGated ? ${name}) ''
+            # Its retire.running Job: its gate applies it, k3s never does
+            # (k3s would replace the Job it didn't make, running it again
+            # once the workload's gone).
+            [ "$f" = "$dir/Job-${(runningJobOf name).metadata.name}.yaml" ] && continue
+          ''}
           echo ---; cat "$f"
         done
       } > $out

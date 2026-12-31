@@ -135,7 +135,6 @@ mkMerge [
             until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 5; done
             current=${manifestDir}/nixlab-${name}.yaml
             if [ -e "$current" ] && [ "$(readlink -f "$current")" != ${manifest} ] && kubectl get namespace ${ns} >/dev/null 2>&1; then
-              # (Server-side, as k3s applies its manifest after.)
               until kubectl apply --server-side --field-manager=nixlab-handover --force-conflicts -f ${running} >/dev/null; do sleep 10; done
               until kubectl -n ${ns} get job ${escapeShellArg job.metadata.name} -o jsonpath='{.status.conditions[?(@.status=="True")].type}' 2>/dev/null | grep -qwE 'Complete|Failed'; do
                 sleep 5
