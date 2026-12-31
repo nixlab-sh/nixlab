@@ -58,12 +58,6 @@ let
       )
     ) capabilities
   );
-  # Catalog apps placed on a host (their node one of the hosts).
-  onHosts = lib.attrNames (
-    lib.filterAttrs (
-      _: a: a != null && (a.enable or false) && lib.elem (a.node or null) hostnames
-    ) config.apps
-  );
 in
 {
   options.hosts = mkOption {
@@ -86,10 +80,5 @@ in
       )
     ]
     ++ refusals;
-
-    warnings = lib.optional (config.backups.apps.enable && onHosts != [ ]) (
-      "${lib.concatMapStringsSep ", " (n: "apps.${n}") onHosts} run on a host: "
-      + "${capabilities.backups.what}. ${capabilities.backups.fix}."
-    );
   };
 }

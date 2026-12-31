@@ -54,18 +54,8 @@
     }:
 
     let
-      inherit (config.nixlab.top) lab;
-      args = moduleArgs // {
-        # common.nix (every sibling below, through its own `args`) reads
-        # these: the shared library (nativeState, nodes, handover, cron),
-        # this node, the render's native apps and handovers, the settings.
-        nixlab = lab.library;
-        hostname = config.networking.hostName;
-        nixidyEnv.config = lab.render;
-        userVars = lab.settings;
-        inherit (lab.settings._nixlab) derived;
-        inherit (lab) secretsDir;
-      };
+      # (./args.nix: as a host's system gets them too.)
+      args = import ./args.nix moduleArgs;
     in
     {
       config = lib.mkMerge [

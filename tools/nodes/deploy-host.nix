@@ -3,13 +3,17 @@
 # as hosts.<name>.user (else username), with sudo there:
 #   1. Nix: there, or (asked first; --yes answers for you) installed with
 #      NixOS's nix-installer, the installer system-manager is tested with;
-#   2. the host builds its system from main of gitRepository, like a node's
+#   2. its own age key, made there once (never yours), a recipient of its
+#      own copies of its apps' Secrets only (secrets/hosts/<name>/: nixlab
+#      secrets add-recipient --host, then sync-hosts each time, committed
+#      and pushed);
+#   3. the host builds its system from main of gitRepository, like a node's
 #      upgrade (push your changes first): systemConfigs.<name>, its
 #      native apps through system-manager;
-#   3. it's made system-manager's current generation (its profile: rolled
+#   4. it's made system-manager's current generation (its profile: rolled
 #      back with nix-env --rollback there, docs) and activated.
 # Never anything else on the host: no disk, user, SSH or firewall of its own
-# changes. Upgrades are this again (no timer on the host yet).
+# changes. Upgrades: nightly on the host itself (autoUpgrade), or this again.
 # --dry-run: what it would do, without connecting.
 {
   pkgs,
@@ -17,6 +21,8 @@
   vars,
   mkTool,
   remoteShell,
+  # nixlab secrets (tools/secrets/secrets.nix): add-recipient.
+  secretsTool,
   ...
 }:
 
@@ -36,20 +42,25 @@ let
         )
       ) hosts
     );
-  nixBin = "/nix/var/nix/profiles/default/bin";
-  profile = "/nix/var/nix/profiles/system-manager-profiles";
-  installer = "https://channels.nixos.org/nix-latest/nix-installer";
+  inherit (import ../../modules/hosts/paths.nix)
+    nixBin
+    profile
+    ageKey
+    installer
+    ;
+  nix = "${nixBin}/nix --extra-experimental-features 'nix-command flakes'";
   # The repository and branch the nodes read (gitRepository, or the
   # lab-hosted copy and its checked branch: modules/core/git-server).
-  flake =
-    name:
-    "git+${vars._nixlab.derived.gitRepository}?ref=${vars._nixlab.derived.upgradeBranch}#systemConfigs.${name}";
+  repo = "git+${vars._nixlab.derived.gitRepository}?ref=${vars._nixlab.derived.upgradeBranch}";
+  flake = name: "${repo}#systemConfigs.${name}";
 in
 mkTool {
   name = "deploy-host";
   runtimeInputs = with pkgs; [
     openssh
     coreutils
+    gnugrep
+    secretsTool
   ];
   text = ''
     ${remoteShell}
@@ -67,6 +78,8 @@ mkTool {
     declare -A addr=(${cases (_: h: h.address)} )
     declare -A login=(${cases (_: h: if h.user != null then h.user else vars.username)} )
     declare -A flake=(${cases (name: _: flake name)} )
+    declare -A key=(${cases (name: _: name)} )
+    declare -A agePkg=(${cases (_: h: "${repo}#legacyPackages.${h.system}.nixlabHost.age")} )
     if [[ -z "$target" ]]; then echo "$usage" >&2; exit 2; fi
     if [[ -z "''${addr[$target]:-}" ]]; then
       echo "No host \"$target\" in vars.nix hosts: ${
@@ -103,10 +116,31 @@ mkTool {
       echo "  (dry run) on $dest: if Nix isn't there, install it with ${installer} (asked first)"
     fi
 
-    # One command there: the store path it built is what it activates.
     f=''${flake[$target]}
+    # Its own age key, made there once with age as the host's system pins
+    # it; its public key back here.
+    a=''${agePkg[$target]} k=''${key[$target]}
+    keygen="age=\$(${nix} build --no-link --print-out-paths --refresh '$a') && { sudo test -f ${ageKey} || { sudo install -d -m 0700 ${dirOf ageKey} && sudo \"\$age/bin/age-keygen\" -o ${ageKey} 2>/dev/null; }; } && sudo \"\$age/bin/age-keygen\" -y ${ageKey}"
+    if [[ $dry == 1 ]]; then
+      echo "Its own age key, made there once (never yours), for its own apps' Secrets only..."
+      echo "  (dry run) on $dest: $keygen"
+      echo "  (dry run) here: nixlab secrets add-recipient <its public key> --host $k, if .sops.yaml doesn't have it yet, then nixlab secrets sync-hosts (committed and pushed)"
+    else
+      echo "Its own age key (made there once, never yours)..."
+      pub=$(there "$keygen" | tr -d '\r' | grep -E '^age1[0-9a-z]+$' | tail -1) || true
+      [[ -n "$pub" ]] || { echo "Couldn't make or read $target's age key (${ageKey})." >&2; exit 1; }
+      if ! grep -qF "$pub" .sops.yaml; then
+        echo "$target's key ($pub): a rule of its own, for its apps' Secrets only..."
+        nixlab-secrets add-recipient "$pub" --host "$k"
+      fi
+      # Its copies of its apps' Secrets, as they are now (an app moved off
+      # it takes its copies, and the key on them, along).
+      nixlab-secrets sync-hosts
+    fi
+
+    # One command there: the store path it built is what it activates.
     step "Building $target's system from main of your repository, there, and activating it (system-manager)..." \
-      "out=\$(${nixBin}/nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths --refresh '$f') && sudo ${nixBin}/nix-env -p ${profile} --set \"\$out\" && sudo \"\$out/bin/activate\""
+      "out=\$(${nix} build --no-link --print-out-paths --refresh '$f') && sudo ${nixBin}/nix-env -p ${profile} --set \"\$out\" && sudo \"\$out/bin/activate\""
     [[ $dry == 1 ]] || echo "$target is up to date with main."
   '';
 }

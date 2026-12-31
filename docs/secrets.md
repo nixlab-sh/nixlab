@@ -211,6 +211,8 @@ Adds (or removes) a key everywhere yours already is: every rule in `.sops.yaml`,
 
 Compromised, or the hardware's gone: `nixlab secrets remove-recipient <its public key>` takes it back out and rekeys everything so it no longer decrypts anything. It refuses to remove the key you're currently running it with, the cluster's own key, or the last recipient left on any file.
 
+**A host's key** ([other Linux hosts](./other-linux-hosts.md)) is not a second recipient: `nixlab secrets add-recipient <its key> --host <name>` (which `nixlab deploy-host` runs) gives it a `.sops.yaml` rule of its own for `secrets/hosts/<name>/` alone, encrypted for your recipients and that key, never `secrets/k8s/` or `secrets.yaml`. `nixlab secrets sync-hosts` (run by `sync` and `deploy-host`) copies there the Secrets that host's apps read, and deletes the copies of an app moved off it.
+
 ### A paper backup
 
 ```sh
