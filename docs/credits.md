@@ -109,6 +109,7 @@ homepage.
 | `nextcloud` | <https://nextcloud.com> |
 | `signal-proxy` | <https://github.com/signalapp/Signal-TLS-Proxy> |
 | `telegram-proxy` | <https://github.com/9seconds/mtg> |
+| `umami` | <https://umami.is> |
 | `uptime-kuma` | <https://github.com/louislam/uptime-kuma> |
 | `vaultwarden` | <https://github.com/dani-garcia/vaultwarden> |
 

@@ -104,6 +104,7 @@
       "technitium"
       "telegram"
       "traefik"
+      "umami"
       "uptime-kuma"
       "vaultwarden"
       "wireguard"

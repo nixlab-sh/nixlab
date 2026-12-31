@@ -45,6 +45,12 @@ jobs:
       # addresses sending you on (tools/ci/build-site.sh).
       - name: Build the site
         working-directory: release
+        # ANALYTICS_UMAMI_URL and ANALYTICS_UMAMI_SITE_ID (repository
+        # variables, Settings > Secrets and variables > Actions > Variables):
+        # optional, off until both are set (tools/ci/build-site.sh, "Analytics").
+        env:
+          ANALYTICS_UMAMI_URL: ${{ vars.ANALYTICS_UMAMI_URL }}
+          ANALYTICS_UMAMI_SITE_ID: ${{ vars.ANALYTICS_UMAMI_SITE_ID }}
         run: bash ../tools/ci/build-site.sh "$RUNNER_TEMP/site" "$(git describe --tags --abbrev=0 --match 'v*')" ..
 
       - name: Upload artifact

@@ -142,5 +142,14 @@ try {
 </footer>
 
 <script src="site.js"></script>
+
+<!-- analytics:start: optional, off unless ANALYTICS_UMAMI_URL and
+     ANALYTICS_UMAMI_SITE_ID (a repository variable) are set:
+     tools/ci/build-site.sh fills them into the script below, or drops this
+     whole block (nothing added to any page) when either is unset. Umami
+     (self-hosted, cookieless): data-do-not-track respects the browser's
+     setting. about.html's Privacy section. -->
+<script defer src="@ANALYTICS_UMAMI_URL@/script.js" data-website-id="@ANALYTICS_UMAMI_SITE_ID@" data-do-not-track="true"></script>
+<!-- analytics:end -->
 </body>
 </html>

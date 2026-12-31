@@ -144,6 +144,12 @@ The pod gets no privileges: the default capabilities, no privilege escalation, t
 Without the privilege to make mount namespaces, systemd can't apply these unit settings, and an app using one is refused at build time, naming the unit and the setting (override it in `apps.<name>.native`, or run the app natively): `DynamicUser`, `TemporaryFileSystem`, `BindPaths`, `BindReadOnlyPaths`, `RootDirectory`, `RootImage`, `MountImages`, `ExtensionImages`, `ExtensionDirectories` (`BindPaths` and `BindReadOnlyPaths` binding a path onto another). Sandboxing that needs one (`ProtectSystem`, `PrivateTmp`, ...) is skipped by systemd, the pod's own isolation holding instead; `PrivateUsers` is turned off.
 
 
+## Analytics
+
+| App | What it is | Runs | Reached by | Tier | SSO | Lab-wide | nixlab's settings for it |
+|---|---|---|---|---|---|---|---|
+| <a id="app-umami"></a>[Umami](./apps/umami.md) | Privacy-friendly, cookieless web analytics: page views, referrers and visits, shared with nobody outside your lab. Its default account, "admin" with the password "umami", is forced to change its password at first login. | native, kubernetes (NixOS image) | lan | standard |  |  |  |
+
 ## Development
 
 | App | What it is | Runs | Reached by | Tier | SSO | Lab-wide | nixlab's settings for it |
@@ -211,5 +217,6 @@ Each app's data is its volumes: on Kubernetes each one is the claim `<app>-<volu
 | nextcloud | `var-lib-nextcloud` (50Gi) | `/var/lib/nextcloud` | `/var/lib/nextcloud` | claims: `var-lib-nextcloud` → `persistence.existingClaim`; `var-lib-nextcloud` owned by `nextcloud:nextcloud` natively; `var-lib-nextcloud` leaves out `config/override.config.php`; converted (`var-lib-nextcloud`) | yes |
 |  | `var-lib-nextcloud-dumps` (10Gi) | `/var/lib/nextcloud-dumps` | `/var/lib/nextcloud-dumps` |  |  |
 |  | `var-lib-postgresql` (10Gi, not backed up) | `/var/lib/postgresql` | `/var/lib/postgresql` |  |  |
+| umami | `var-lib-postgresql` (5Gi) | `/var/lib/postgresql` | `/var/lib/postgresql` |  | yes |
 | uptime-kuma | `app-data` (2Gi) | `/var/lib/uptime-kuma` | `/app/data` |  | yes |
 | vaultwarden | `data` (1Gi) | `/var/lib/vaultwarden` | `/data` |  | yes |

@@ -61,6 +61,23 @@ else
 fi
 find "$out" -name '*.html' -exec sed -i "s|@VERSION@|$version|g" {} +
 
+# Analytics (docs/theme/header.hbs, docs/site/index.html, about.html's
+# Privacy section), optional and off by default: nothing is added to any
+# page unless both ANALYTICS_UMAMI_URL and ANALYTICS_UMAMI_SITE_ID are
+# given (docs.yml reads them from a repository variable). Set: Umami's
+# tracker, cookieless, with data-do-not-track="true" (respects it), on the
+# landing and every docs page (try.md among them: it's one of them).
+# Unset: the whole marked block (docs/theme/header.hbs, docs/site/
+# index.html) is dropped, on every page, not just left empty.
+if [ -n "${ANALYTICS_UMAMI_URL:-}" ] && [ -n "${ANALYTICS_UMAMI_SITE_ID:-}" ]; then
+  find "$out" -name '*.html' -exec sed -i \
+    -e "s|@ANALYTICS_UMAMI_URL@|$ANALYTICS_UMAMI_URL|g" \
+    -e "s|@ANALYTICS_UMAMI_SITE_ID@|$ANALYTICS_UMAMI_SITE_ID|g" \
+    {} +
+else
+  find "$out" -name '*.html' -exec sed -i '/<!-- analytics:start/,/<!-- analytics:end -->/d' {} +
+fi
+
 # The Apps page, from the catalog: the flake's catalog-site output (its
 # entries as JSON, their icons) and tools/ci/apps-page.py. A release from
 # before it has no such output: the page then sends you to the docs' catalog.

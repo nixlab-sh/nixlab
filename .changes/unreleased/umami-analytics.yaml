@@ -1,0 +1,17 @@
+kind: New
+body: |-
+  **Umami in the catalog, and optional, off-by-default analytics on
+  nixlab.sh itself** (PLAN.md §0d, "ANALYTICS"): privacy-friendly,
+  dogfooding its own catalog entry.
+    - `apps.umami.enable = true;`: cookieless web analytics, self-hosted,
+      nothing shared outside your lab. nixpkgs' own module
+      (`services.umami`), natively or as a NixOS image on Kubernetes, with
+      its own local PostgreSQL. Its default account ("admin", password
+      "umami") is forced to change its password at first login - its own
+      onboarding, not one of nixlab's generated secrets (no lab-wide
+      setting of nixlab's fits it: see [Umami](docs/apps/umami.md)).
+    - nixlab.sh's own landing page and docs (the try pages among them)
+      carry Umami's tracker too, off unless `ANALYTICS_UMAMI_URL` and
+      `ANALYTICS_UMAMI_SITE_ID` (a repository variable, `docs.yml`) are
+      both set: no cookies, `data-do-not-track="true"` (respects it), page
+      views and referrers only. See "Privacy" on the About page.
