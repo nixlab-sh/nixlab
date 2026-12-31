@@ -9,7 +9,7 @@
   # own (not the catalog's Forgejo, apps.forgejo).
   git-server = {
     title = "Lab git server (Forgejo)";
-    description = "Your lab's own repository on one of its nodes, instead of GitHub: Forgejo with Actions checking and rendering every push, the nodes following only what passed. Not the catalog's Forgejo, which stays yours for anything else.";
+    description = "Your lab's own repository on one of its nodes, instead of GitHub: Forgejo with Actions checking and rendering every push, the nodes following only what passed, an account for each of the lab's users and Renovate's update pull requests. Not the catalog's Forgejo, which stays yours for anything else.";
     homepage = "https://forgejo.org";
     icon = "forgejo";
     category = "Development";

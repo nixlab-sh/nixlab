@@ -32,7 +32,6 @@ let
         images = builtins.attrValues images.vm-ha;
       })
     ];
-    _module.args = lab.specialArgsFor name;
     # Prove nothing needs mDNS.
     services.avahi.enable = pkgs.lib.mkForce false;
     # Nor the test framework's own /etc/hosts entries for the machines (its

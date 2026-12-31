@@ -23,7 +23,7 @@ in
 {
   # { system; secretFiles; }: its system-manager configuration, and the
   # Secrets its apps read (each <namespace>/<name>.yaml, as under
-  # secrets/k8s/): its own copies, under specialArgs.secretsDir
+  # secrets/k8s/): its own copies, under top.lab.secretsDir
   # (secrets/hosts/<name>/, nixlab secrets sync-hosts), are what it decrypts.
   forHost =
     {
@@ -39,26 +39,26 @@ in
       # The NixOS state version its apps' NixOS forms are evaluated with:
       # the nodes' (modules/nixos/base/system.nix).
       stateVersion,
-      # What a node's NixOS modules get as arguments (mkNixlab's
-      # specialArgsFor), for this hostname, with secretsDir its own copies'.
-      specialArgs,
+      # The top-level configuration (modules/top-level.nix: mkNixlab's
+      # top.config.nixlab), which a node's modules read the lab from
+      # (nixlab.top), with lab.secretsDir this host's own copies'.
+      top,
     }:
     let
-      vars = specialArgs.userVars;
+      vars = top.lab.settings;
       # What a node's native apps module (and the apps' own NixOS forms)
       # needs that a node has from elsewhere: sops-nix (with the host's own
       # key, its secrets installed by a unit, not at NixOS activation), the
       # merge-order bands, and nothing wiped at boot (os.wipesOnBoot off:
       # paths stay where they are).
       hostModule =
-        { config, ... }:
+        moduleArgs@{
+          config,
+          pkgs,
+          ...
+        }:
         let
-          native = import ../nixos/native/apps/common.nix (
-            specialArgs
-            // {
-              inherit lib pkgs config;
-            }
-          );
+          native = import ../nixos/native/apps/common.nix (import ../nixos/native/apps/args.nix moduleArgs);
           # The units that read them: each app's (a Podman one's, or its
           # NixOS form's that it's known by), and its backup's.
           readers =
@@ -89,7 +89,9 @@ in
             };
           };
           config = {
-            _module.args = specialArgs;
+            # What a node's modules read the lab from, and its hostname.
+            nixlab.top = top;
+            networking.hostName = host.hostname;
             sops = {
               age.keyFile = paths.ageKey;
               age.sshKeyPaths = [ ];
@@ -113,8 +115,11 @@ in
         inherit pkgs stateVersion;
         modules = [
           inputs.sops-nix.nixosModules.sops
+          # (nixlab.top's own option, and the native apps' module: a
+          # node's, from the top-level evaluation.)
+          top.modules.nixos.top
           hostModule
-          ../nixos/native/apps
+          top.modules.nixos.apps
         ]
         ++ map (a: a.nixos) (lib.filter (a: a.nixos != null) apps);
       };
@@ -126,7 +131,8 @@ in
       au = vars.autoUpgrade;
       # The repository and branch the nodes read (gitRepository, or the
       # lab-hosted copy and its checked branch: modules/core/git-server).
-      repo = "git+${specialArgs.derived.gitRepository}?ref=${specialArgs.derived.upgradeBranch}";
+      inherit (vars._nixlab) derived;
+      repo = "git+${derived.gitRepository}?ref=${derived.upgradeBranch}";
       position =
         lib.length (nixlab.nodes.all vars)
         + lib.lists.findFirstIndex (n: n == name) 0 (lib.attrNames vars.hosts);
@@ -162,7 +168,7 @@ in
           };
         };
       };
-      dir = specialArgs.secretsDir;
+      dir = top.lab.secretsDir;
       secretFiles =
         if dir == null then
           [ ]

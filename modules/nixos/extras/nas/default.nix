@@ -7,15 +7,19 @@
 {
   config,
   lib,
-  nixlab,
   pkgs,
-  hostname,
-  userVars,
-  nixidyEnv ? null,
   ...
 }:
 
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  userVars = topLab.settings;
+  hostname = config.networking.hostName;
+  nixlab = topLab.library;
+  inherit (topLab) nixidyEnv;
   vars = userVars;
   lan = vars.lan.subnet;
   # Typed, with their defaults (modules/vars/options.nix); node left null is

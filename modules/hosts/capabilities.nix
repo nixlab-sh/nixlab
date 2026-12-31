@@ -49,7 +49,7 @@ in
   secrets = {
     title = "Secrets";
     works = true;
-    what = "an app's Secrets (secretEnv, secretFiles, a catalog app's generated passwords) through sops-nix, decrypted there with the host's own age key (made by nixlab deploy-host, a recipient of secrets/k8s/ only: never yours)";
+    what = "an app's Secrets (secretEnv, secretFiles, a catalog app's generated passwords) through sops-nix, decrypted there with the host's own age key (made by nixlab deploy-host, never yours), which opens only the host's own copies of its apps' Secrets (secrets/hosts/<host>/: nixlab secrets add-recipient --host, sync-hosts), never secrets/k8s/ or secrets.yaml";
   };
   backups = {
     title = "Per-app backups";

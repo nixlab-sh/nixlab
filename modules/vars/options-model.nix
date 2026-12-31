@@ -16,11 +16,7 @@ let
   inherit (pkgs) lib;
   options =
     removeAttrs
-      (lib.evalModules {
-        specialArgs = {
-          inherit nixlab;
-          nixlabCatalog = nixlab.catalog.entries;
-        };
+      ((import ./lib.nix { inherit lib nixlab; }).evalModules {
         modules = [ ./options.nix ];
       }).options
       [ "_module" ];

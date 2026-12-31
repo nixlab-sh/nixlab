@@ -4,7 +4,7 @@
 
 nixlab keeps itself up to date in two steps: **the repository** gets updates as pull requests (by [Renovate](#renovate), or the [weekly update](#the-weekly-update) if you prefer), and **the nodes** follow `main` every night. Both are on by default; `nix run .#init` asks which of the two update the repository.
 
-With the repository on the lab itself instead of GitHub ([Without GitHub](./without-github.md)), there's no Renovate yet: `nixlab update` brings the updates, run by hand, and every push is checked by the lab's own git server (Forgejo Actions on your node) before the nodes follow it.
+With the repository on the lab itself instead of GitHub ([Without GitHub](./without-github.md)), Renovate runs on the node instead, daily, against the lab's own git server, with the same `renovate.json5` ([Updates with Renovate](./without-github.md#updates-with-renovate)), and every push is checked there (Forgejo Actions on your node) before the nodes follow it.
 
 ## Renovate
 
@@ -201,9 +201,9 @@ Nodes then fetch from it, trusting only what its key signed, and build only what
 
 ## nixlab's own versions
 
-Your `flake.nix` pins nixlab to a release tag (`github:nixlab-sh/nixlab/v0.43.0`). Renovate opens a pull request for each new release: patch releases merge by themselves once CI passes, minor releases wait for you (labelled `nixlab-release`); its branch updates `flake.lock` to match. The weekly update keeps the tag; there, moving to a newer release is changing the tag, then `nix flake update nixlab`.
+Your `flake.nix` pins nixlab to a release tag (`github:nixlab-sh/nixlab/v0.44.0`). Renovate opens a pull request for each new release: patch releases merge by themselves once CI passes, minor releases wait for you (labelled `nixlab-release`); its branch updates `flake.lock` to match. The weekly update keeps the tag; there, moving to a newer release is changing the tag, then `nix flake update nixlab`.
 
-A repo made before v0.32 may have no tag in its nixlab URL (just `nixlab-sh/nixlab`), which follows nixlab's `main` between releases. Pin it to a release (`github:nixlab-sh/nixlab/v0.43.0`, then `nix flake update nixlab`) to get tested releases and their pull requests instead.
+A repo made before v0.32 may have no tag in its nixlab URL (just `nixlab-sh/nixlab`), which follows nixlab's `main` between releases. Pin it to a release (`github:nixlab-sh/nixlab/v0.44.0`, then `nix flake update nixlab`) to get tested releases and their pull requests instead.
 
 nixlab is before 1.0: it's still finding its shape, so a minor release may ask something of you. The numbers say what to expect:
 

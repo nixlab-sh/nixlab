@@ -35,11 +35,15 @@
 {
   lib,
   config,
-  vars,
   ...
 }:
 
 let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through extraSpecialArgs.
+  topLab = config.nixlab.top.lab;
+  vars = topLab.settings._nixlab.derived;
   on = vars.networkPolicies;
   cilium = vars.networkStack == "cilium";
   entries = config.nixlab.isolation;

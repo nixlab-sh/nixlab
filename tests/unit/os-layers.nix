@@ -67,13 +67,6 @@ let
     c:
     lib.filter (lib.hasPrefix "nixlab: os.") c.warnings
     ++ lib.filter (lib.hasPrefix "nixlab: nodes.") c.warnings;
-  # (Only the failed ones' messages: NixOS's own are lazy, some only
-  # evaluate when their assertion fails.)
-  argsRefused =
-    c:
-    lib.any (a: lib.hasInfix "reads module arguments of its own" a.message) (
-      lib.filter (a: !a.assertion) c.assertions
-    );
 in
 {
   os-layers = expect "os-layers" [
@@ -245,8 +238,19 @@ in
         && lib.any (lib.hasInfix "wipesOnBoot is on") w
       ) "nixosModules.<name> with the layers still on: a warning for each"
     )
-    (is (
-      !argsRefused (yours off { }) && argsRefused (yours off { username = "someone"; })
-    ) "nixosModules.<name>: specialArgs of yours replacing its arguments (username) are refused")
+    (
+      let
+        # Yours, with names nixlab's modules used to take as arguments:
+        # nothing of nixlab's reads them any more (it reads nixlab.top).
+        c = yours off {
+          username = "someone";
+          hostname = "elsewhere";
+          nixlab = { };
+        };
+      in
+      is
+        (c.networking.hostName == "tmaster" && c.users.users.ci.isNormalUser && !(c.users.users ? someone))
+        "nixosModules.<name>: specialArgs of yours (even username, hostname, nixlab) don't reach it: the node keeps its name and its user"
+    )
   ];
 }

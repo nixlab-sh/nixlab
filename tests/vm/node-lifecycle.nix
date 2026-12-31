@@ -276,7 +276,6 @@ let
         default = false;
       };
       config = {
-        _module.args = lib.mapAttrs (_: lib.mkDefault) (labs.before.specialArgsFor name);
         system.switch.enable = true;
         # The workstation's key (the tools run as you, over SSH).
         users.users.ci.openssh.authorizedKeys.keyFiles = [ ./install-test-key.pub ];
@@ -286,7 +285,7 @@ let
               modules = [
                 {
                   nixlabTest.promoted = true;
-                  _module.args = lib.mapAttrs (_: lib.mkForce) (labs.promoted.specialArgsFor name);
+                  nixlab.top = lib.mkForce labs.promoted.top.config.nixlab;
                 }
               ];
             }).config.system.build.toplevel;

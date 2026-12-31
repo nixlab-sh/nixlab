@@ -10,10 +10,16 @@
 {
   config,
   lib,
-  derived,
   ...
 }:
 
+let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  inherit (topLab.settings._nixlab) derived;
+in
 {
   config =
     lib.mkIf (config.modules.k3s.enable && derived.networkPolicies && derived.networkStack == "flannel")

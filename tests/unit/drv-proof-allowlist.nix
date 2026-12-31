@@ -5,9 +5,12 @@
 # markWholeTree itself always sets the flag, so any check built through it
 # is automatically covered (detecting from a derivation's own inputs
 # whether it actually read the repo root isn't cheap at eval time); this
-# only has to prove today's nine whole-tree checks (repo.nix's five,
-# pins.nix's pins, scaffold.nix's scaffold, tools.nix's tool-library-root,
-# changelog.nix's changelog-merge and changelog-fragment-nesting) are still built that way.
+# only has to prove today's thirteen whole-tree checks (repo.nix's five,
+# pins.nix's pins, scaffold.nix's scaffold, tools.nix's tool-library-root
+# and cli, changelog.nix's changelog-merge and changelog-fragment-nesting,
+# and the other checks running nixlab-mcp, whose source is every docs/*.md:
+# tools-commit.nix's tool-commit, tools-mcp.nix's tool-mcp,
+# tools-sandbox.nix's tools) are still built that way.
 {
   callTest,
   lib,
@@ -27,6 +30,9 @@ let
   scaffoldChecks = callTest ./scaffold.nix { };
   toolsChecks = callTest ./tools.nix { };
   changelogChecks = callTest ./changelog.nix { };
+  commitChecks = callTest ./tools-commit.nix { };
+  mcpChecks = callTest ./tools-mcp.nix { };
+  sandboxChecks = callTest ./tools-sandbox.nix { };
   wholeTree = {
     inherit (repoChecks)
       formatting
@@ -37,7 +43,10 @@ let
       ;
     inherit (pinsChecks) pins;
     inherit (scaffoldChecks) scaffold;
-    inherit (toolsChecks) tool-library-root;
+    inherit (toolsChecks) tool-library-root cli;
+    inherit (commitChecks) tool-commit;
+    inherit (mcpChecks) tool-mcp;
+    inherit (sandboxChecks) tools;
     inherit (changelogChecks) changelog-merge changelog-fragment-nesting;
   };
   unmarked = lib.attrNames (lib.filterAttrs (_: c: !(c.wholeTree or false)) wholeTree);

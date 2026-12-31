@@ -641,6 +641,9 @@ let
         || lib.any (
           m:
           m.metadata.namespace == o.metadata.namespace
+          # (Only allow-list middlewares: a namespace may also hold another
+          # kind, e.g. the login's forwardAuth, in any order.)
+          && m.spec ? ipAllowList
           && m.spec.ipAllowList.sourceRange == r.sources
           && (lib.head (lib.head o.spec.rules).filters).extensionRef.name == m.metadata.name
         ) (middlewares lab)
@@ -849,23 +852,25 @@ let
   nodeImports =
     (import ../../modules/nixos/base/node.nix {
       inherit lib;
-      hostname = null;
-      userVars = null;
-      nodeVars = null;
+      config = { };
     }).imports;
   nixidyImports =
-    (import ../../modules/k8s/nixidy.nix {
-      inherit lib;
-      vars = null;
-      config = { };
-      appsDir = null;
-      nixlab = {
-        modulesIn = import ../../lib/helpers/modules-in.nix { inherit lib; };
-        core = import ../../modules/core { inherit lib; };
-        unfinished = [ ];
-        catalogApps.modules = [ ];
-      };
-    }).imports;
+    (import ../../modules/k8s/nixidy.nix
+      {
+        vars = null;
+        appsDir = null;
+        nixlab = {
+          modulesIn = import ../../lib/helpers/modules-in.nix { inherit lib; };
+          core = import ../../modules/core { inherit lib; };
+          unfinished = [ ];
+          catalogApps.modules = [ ];
+        };
+      }
+      {
+        inherit lib;
+        config = { };
+      }
+    ).imports;
   topLevelChecks = [
     (is
       (

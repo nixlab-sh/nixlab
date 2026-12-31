@@ -162,7 +162,7 @@ mkVmTest {
                     modules = [
                       {
                         nixlabTest.dns = q;
-                        _module.args = lib.mapAttrs (_: lib.mkForce) (labs.${q}.specialArgsFor "tmaster");
+                        nixlab.top = lib.mkForce labs.${q}.top.config.nixlab;
                       }
                     ]
                     ++ lib.optional (nextOf ? ${q}) {
@@ -178,7 +178,6 @@ mkVmTest {
               default = from;
             };
             config = {
-              _module.args = lib.mapAttrs (_: lib.mkDefault) (labs.${from}.specialArgsFor "tmaster");
               # mkIf on the value, not a whole-attrset // on a condition
               # read from `config` (CI round 4): this module is part of
               # every provider's own module list too (extendModules keeps

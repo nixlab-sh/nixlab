@@ -9,11 +9,24 @@ gitServer.enable = true;
 
 Commit and push it as usual. At that deploy, one of your nodes (the first master, unless `gitServer.node` says otherwise) starts **the lab's git server**: a Forgejo of the lab's own, with a web UI at `https://git.<domain>` (`gitServer.host`, reached through the gateway like an app, `lan` by default: `gitServer.exposure`). It copies the repository from `gitRepository` by itself, with its history, its branches (the rendered one included) and its tags. Until it can reach `gitRepository`, it tries again every 30 seconds. From then on the nodes and Argo CD or Flux read that copy, the repository never leaves your network, and every push to it is checked on the node.
 
-Your own clone's `origin` is the one thing a deploy can't change. The next `nixlab` command you run notices and offers to point it at the lab, keeping the old one as `previous`, and pushes anything the lab doesn't have yet. `nixlab remote` does the same on its own (`--yes` doesn't ask). Pushing there asks for a login: the admin, `nixlab`, whose password is on the node (`sudo cat /var/lib/nixlab-git/admin-password`; let git's credential helper remember it), or an account you make for yourself in its web UI. Accounts made from the lab's users (`users.<name>`, admins from `admin = true`) and single sign-on are coming next, as for other apps.
+Your own clone's `origin` is the one thing a deploy can't change. The next `nixlab` command you run notices and offers to point it at the lab, keeping the old one as `previous`, and pushes anything the lab doesn't have yet. `nixlab remote` does the same on its own (`--yes` doesn't ask). Pushing there asks for a login: your own (see [Who signs in](#who-signs-in)).
 
 **Turning it off** works the same way back: set `gitServer.enable = false;` and commit. The next `nixlab` command pushes that commit to `gitRepository` first, then to the lab, and points `origin` back. The lab's check won't let the nodes follow a commit that turns it off before `gitRepository` has it, because the nodes read `gitRepository` again once they deploy it. The lab's git server's data stays on the node (`/var/lib/nixlab-git`), unused, until you delete it.
 
 A lab that never had a repository anywhere else (`nixlab start` or `nixlab keep`, answering `lab` where it asks where your repo lives) starts with an empty one and no `gitRepository` at all.
+
+## Who signs in
+
+Each of the lab's [users](./people.md) (`users.<name>`) gets an account in it, named after them, the way apps without single sign-on make theirs:
+
+- **Admins** (`admin = true`) are Forgejo admins: they push to the repository and see everything. Other users get an account that reads it.
+- **Their first password** is generated into your secrets: `nixlab secrets get nixlab_git_user_<name>_password` (a `-` in the name is a `_`). Push over HTTPS with your name and that password, and let git's credential helper remember it. You can change it in the web UI afterwards; nixlab never touches it again.
+- **Removing a user** disables their account, never deletes it: their name and anything they made stay, and declaring them again turns it back on.
+- **With [single sign-on](./sso.md)** (`sso.enable`, with a provider that runs on the node: a lab without Kubernetes, Authelia or Kanidm), the login page also offers the lab's provider, and the first sign-in through it links to their account by name. Git over HTTPS still takes the password above (or a token made in the web UI): git can't go through a browser login.
+
+Users don't carry SSH keys in `vars.nix`, and the lab's git server has no SSH (one port fewer to route and open): pushing is over HTTPS only.
+
+Its admin, `nixlab`, isn't anyone's account: it owns the repository and is there for break-glass only, when nobody else can sign in. Its password is on the node: `sudo cat /var/lib/nixlab-git/admin-password`.
 
 ## The lab's git server is not the catalog's Forgejo
 
@@ -50,5 +63,31 @@ On a machine with little memory, give the hosting node swap, point `gitServer.no
 ## What changes
 
 - **CI runs on your node.** The checks run there, after each push, instead of on GitHub's machines.
-- **No Renovate yet.** Nothing opens update pull requests. Updates come with [`nixlab update`](./updates.md), run by hand: it lists what's out of date and applies one update at a time, each checked, and you push. Renovate against the lab's git server (a scheduled run with nixlab's preset) is the next step.
+- **Renovate runs on your node.** See [Updates with Renovate](#updates-with-renovate).
 - **Backups.** GitHub was an off-site copy. With [per-app backups](./backups.md) (`backups.apps`) on, the lab's git server is backed up with them, into its own restic repository in the same S3 target, on the same schedule; it stops for the moment it takes (`restic-nixlab-git snapshots` on the node lists them). Every clone of the repository, yours included, is a whole copy too.
+
+## Updates with Renovate
+
+On GitHub, Renovate opens a pull request for each update, CI checks it, and the ones nixlab's preset lets merge by themselves do so once their check passes. With the lab's git server, the same happens on the node (`gitServer.renovate`, on by default):
+
+- **Daily** (`gitServer.renovate.schedule`, 03:00, as on GitHub; a run missed while the node was off happens when it's back), Renovate runs against the lab's git server with your `renovate.json5`, so nixlab's preset decides what it opens, as on GitHub: Helm chart patches and minor versions merge by themselves once their check passes; new major versions, new image tags and digests, and the weekly `flake.lock` update wait for you. A repository without `renovate.json5` is left alone.
+- **Its pull requests appear in the web UI**, from its own account, `renovate`. Forgejo Actions checks each of its branches like a push to `main`, after first committing what follows from the pins (`nix run .#fix`, what `renovate-fix.yml` does on GitHub). Nothing from a branch is rendered or deployed; only merging into `main` does that, through the usual check.
+- **Merging by itself** happens at Renovate's next run once the branch's check passed (Renovate reads the check's status itself).
+- **Its token** is made for each run from its account's password, which is generated into your secrets like the others (`nixlab_git_renovate_password`), never in the repository.
+- **Resources:** one run at a time, at the lowest CPU and disk priority, limited to `gitServer.renovate.memoryMax` (2G) and `gitServer.renovate.timeoutMinutes` (60).
+- **It needs the internet**, as on GitHub: the updates come from the charts', images' and releases' own sites, and nixlab's preset from GitHub (read anonymously: no account).
+
+Turn it off with `gitServer.renovate.enable = false;` and update with [`nixlab update`](./updates.md) by hand instead.
+
+## What you get now, compared with GitHub
+
+| | On GitHub | On the lab's git server |
+| --- | --- | --- |
+| Hosting | GitHub, with an account | Your node, no account anywhere |
+| Logins | GitHub accounts | The lab's users (admins push), with single sign-on where the provider runs natively |
+| Pushing | HTTPS or SSH | HTTPS only |
+| Checks of each push | GitHub Actions | Forgejo Actions on the node, the same steps |
+| Rendered manifests | CI's commit to `renderedBranch` | The same, from the node's check |
+| Update pull requests | Renovate (needs a token you make) | Renovate on the node (its token made for you) |
+| Branch rules, reviews | GitHub's | Forgejo's own, if you set them in its web UI |
+| Off-site copy | GitHub itself | Per-app backups to S3 (`backups.apps`), and every clone |

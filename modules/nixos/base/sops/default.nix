@@ -1,9 +1,17 @@
 {
-  username,
-  secretsFile,
+  lib,
+  config,
   ...
 }:
 
+let
+  # What this module reads of the lab: the top-level evaluation's
+  # configuration (nixlab.top, modules/top-level.nix), not module
+  # arguments threaded in through specialArgs.
+  topLab = config.nixlab.top.lab;
+  inherit (topLab.settings) username;
+  inherit (topLab) secretsFile;
+in
 {
   sops = {
     age.keyFile = "/persist/etc/sops-nix/keys.txt";
