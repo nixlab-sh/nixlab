@@ -16,8 +16,6 @@ in
       let
         refuse = c: "nixlab.app ${a.name}: runs on host ${a.node}: ${c.title}: ${c.what}: ${c.fix}";
       in
-      lib.optional (a.nixos == null) (refuse capabilities.podmanApps)
-      ++ lib.optional (a.secretEnv != { } || a.secretFiles != { }) (refuse capabilities.secrets)
-      ++ lib.optional (a.stateOn == "nas") (refuse capabilities.nas)
+      lib.optional (a.stateOn == "nas") (refuse capabilities.nas)
     ) apps;
 }

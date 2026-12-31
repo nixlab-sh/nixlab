@@ -7,9 +7,13 @@
 # - hosts-lift: what an app's NixOS form adds over a bare NixOS is what's
 #   lifted (its units, users, groups, tmpfiles rules), and NixOS-only parts
 #   (an activation script) are refused;
+# - hosts-native: what a node's native apps have, a host's have too: an
+#   app's image under Podman, per-app backups with their Secrets through
+#   sops-nix (installed by a unit, before the apps), and the nightly
+#   upgrade, after the nodes';
 # - hosts-refused: what a host doesn't have is refused, naming it: a core
 #   service on it, a catalog app on it on Kubernetes, a hostname that's a
-#   node's, an app's image (Podman), Secrets or data on the NAS there;
+#   node's, data on the NAS there;
 # - hosts-docs: the docs' table names every capability.
 {
   lib,
@@ -18,7 +22,9 @@
   is,
   mkTestLab,
   hostLab,
+  hostApp,
   testImages,
+  s3AppBackups,
 }:
 
 let
@@ -45,8 +51,67 @@ let
     )).errors;
   nativeErrorsWith = extra: (mkTestLab (hostLab extra)).nixidyEnv.config.nixlab.nativeAppErrors;
   mentions = what: errors: lib.any (lib.hasInfix what) errors;
+
+  # Backed up, and a second app from its image.
+  fullLab = mkTestLab (
+    lib.recursiveUpdate (hostLab { }) {
+      overrides.backups = s3AppBackups;
+      extraAppModules = [
+        (hostApp {
+          name = "boxed";
+          port = 8081;
+          nixos = null;
+          image = testImages.whoami;
+          env.WHOAMI_PORT_NUMBER = "8081";
+        })
+        (hostApp { })
+      ];
+    }
+  );
+  full = fullLab.systemConfigs.ubox.config;
+  # An app with a Secret on the host, and the same app moved to the node.
+  secret.secretEnv.TOKEN = {
+    secret = "greeter";
+    key = "token";
+  };
+  withSecret = mkTestLab (hostLab secret);
+  movedOff = mkTestLab (hostLab (secret // { node = "tmaster"; }));
+  units = lib.attrNames full.systemd.units;
+  timer = sm.systemd.units."nixlab-upgrade.timer".text;
+  # The host's turn: after the lab's one node.
+  upgradeAt =
+    let
+      m = (import ../../lib/cluster/nodes.nix { inherit lib; }).upgradeStart lab.vars 1;
+      pad = n: lib.fixedWidthString 2 "0" (toString n);
+    in
+    "${pad (m / 60)}:${pad (lib.mod m 60)}";
 in
 {
+  hosts-native = expect "hosts-native" [
+    (is (
+      fullLab.hostSecrets.ubox == [ "_shared/backup-credentials.yaml" ]
+      && withSecret.hostSecrets.ubox == [ "greeter/greeter.yaml" ]
+    ) "a host's apps' Secrets, by file: what its own copies are of")
+    (is (
+      movedOff.hostSecrets.ubox == [ ]
+    ) "an app moved off the host: its Secret isn't the host's any more")
+    (is (
+      !(builtins.tryEval withSecret.systemConfigs.ubox.drvPath).success
+    ) "the host's system isn't built before its own copies are there (nixlab secrets sync-hosts)")
+    (is (lib.elem "podman-boxed.service" units) "an app's image runs under Podman there")
+    (is (full.environment.etc ? "containers/policy.json") "with Podman's configuration")
+    (is (
+      lib.elem "nixlab-backup-greeter.service" units && lib.elem "nixlab-backup-greeter.timer" units
+    ) "its per-app backup, on its schedule")
+    (is (lib.elem "sops-install-secrets.service" units) "the backups' Secrets through sops-nix, installed by a unit")
+    (is (lib.hasInfix "sops-install-secrets.service"
+      full.systemd.units."nixlab-backup-greeter.service".text
+    ) "before the backup runs")
+    (is (full.users.groups ? keys) "sops-nix's group, which a host doesn't have")
+    (is (lib.hasInfix "OnCalendar=*-*-* ${upgradeAt}:00" timer) "the nightly upgrade, after the nodes' (the one node's turn, then the host's)")
+    (is (lib.hasInfix "--rollback" sm.systemd.services.nixlab-upgrade.script) "which goes back to the last good system when the new one fails")
+  ];
+
   hosts = expect "hosts" [
     (is (sm.systemd.units ? "greeter.service") "the host's system has the app's unit")
     (is (
@@ -117,21 +182,13 @@ in
     (is (mentions "is a node's hostname too" (errorsWith {
       hosts.ubox.hostname = "tmaster";
     })) "a host with a node's hostname is refused")
-    (is (mentions capabilities.podmanApps.title (nativeErrorsWith {
-      nixos = null;
-      image = testImages.whoami;
-    })) "an app's image (Podman) on a host is refused")
-    (is (mentions capabilities.secrets.title (nativeErrorsWith {
-      secretEnv.TOKEN = {
-        secret = "greeter";
-        key = "token";
-      };
-    })) "an app's Secrets on a host are refused")
+    (is (mentions capabilities.nas.title (nativeErrorsWith {
+      stateOn = "nas";
+    })) "an app's data on the NAS on a host is refused")
     (is (
       !(builtins.tryEval
         (mkTestLab (hostLab {
-          nixos = null;
-          image = testImages.whoami;
+          stateOn = "nas";
         })).systemConfigs.ubox.drvPath
       ).success
     ) "and the host's system isn't built then")

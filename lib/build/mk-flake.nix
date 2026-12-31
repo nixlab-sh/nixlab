@@ -25,7 +25,11 @@ let
     inherit vars extraCatalog;
     inherit (lab) catalogApps;
     paths.vars = varsFile;
-    secretsData = { inherit (lab.nixidyEnv.config.nixlab.secrets) declared values; };
+    secretsData = {
+      inherit (lab.nixidyEnv.config.nixlab.secrets) declared values;
+      # Each host's apps' Secrets (nixlab secrets sync-hosts).
+      hosts = lab.hostSecrets;
+    };
     appsData = import ./apps-data.nix (
       {
         inherit lib pkgs;
@@ -101,10 +105,20 @@ in
   # What `nix run .#fix` reads and builds to keep each catalog entry's
   # native package and image on one release (versions.nix): nixlab's
   # entries and yours, by your pins over nixlab's.
-  legacyPackages.${system}.nixlabVersions = import ./versions.nix {
-    inherit (lab.nixlabLib) catalog;
-    inherit pkgs;
-  };
+  # And for a host (vars.nix hosts), on its platform: age, which nixlab
+  # deploy-host makes its own key with there, before its system (which
+  # needs that key's Secrets) can be built.
+  legacyPackages =
+    lib.recursiveUpdate
+      (lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (s: {
+        nixlabHost.age = inputs.nixpkgs.legacyPackages.${s}.age;
+      }))
+      {
+        ${system}.nixlabVersions = import ./versions.nix {
+          inherit (lab.nixlabLib) catalog;
+          inherit pkgs;
+        };
+      };
 
   # `nix fmt`: your repo's Nix in nixfmt's style (the official one, RFC 166).
   formatter.${system} = pkgs.nixfmt-tree;

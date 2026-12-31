@@ -43,27 +43,29 @@ in
 
   podmanApps = {
     title = "Container apps";
-    works = false;
-    what = "an app without a NixOS form runs its image under Podman, which nixlab sets up only on its NixOS nodes so far";
-    fix = "run it on a NixOS node, or use an app with a NixOS form";
+    works = true;
+    what = "an app without a NixOS form runs its image (pinned by digest, as pins/ has it) under Podman, as on a node: Podman itself comes with it, from nixpkgs";
   };
   secrets = {
     title = "Secrets";
-    works = false;
-    what = "an app's Secrets (secretEnv, secretFiles) come from sops-nix on a NixOS node; a host doesn't decrypt them yet";
-    fix = "run it on a NixOS node";
+    works = true;
+    what = "an app's Secrets (secretEnv, secretFiles, a catalog app's generated passwords) through sops-nix, decrypted there with the host's own age key (made by nixlab deploy-host, never yours), which opens only the host's own copies of its apps' Secrets (secrets/hosts/<host>/: nixlab secrets add-recipient --host, sync-hosts), never secrets/k8s/ or secrets.yaml";
+  };
+  backups = {
+    title = "Per-app backups";
+    works = true;
+    what = "backups.apps as on a node: the same restic units, S3 target, repositories and handover markers, on backups.apps.schedule";
+  };
+  upgrades = {
+    title = "Nightly upgrades";
+    works = true;
+    what = "with autoUpgrade.enable, the host builds main of gitRepository and switches to it every night, after the nodes (spaced like them); a build or activation that fails leaves the last good system running";
   };
   nas = {
     title = "Data on the NAS";
     works = false;
     what = "stateOn = \"nas\" mounts the NAS over NFS, from a NixOS node's configuration";
     fix = "keep its data on the host (stateOn = \"node\"), or run it on a NixOS node";
-  };
-  backups = {
-    title = "Per-app backups";
-    works = false;
-    what = "backups.apps backs up native apps' data on NixOS nodes only: an app on a host isn't backed up by nixlab";
-    fix = "back the host's data up yourself (its paths are the app's state), or run it on a NixOS node";
   };
   nixosOnly = {
     title = "NixOS-only parts";

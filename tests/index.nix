@@ -355,7 +355,19 @@ in
       "docs/other-linux-hosts.md"
     ];
   };
-  vm-hosts = {
+  tool-hosts-secrets = {
+    definitions = [ "platform/hosts" ];
+    sources = [ "tests/unit/hosts-secrets.nix" ];
+  };
+  hosts-native = {
+    definitions = [ "platform/hosts" ];
+    sources = [ "tests/unit/hosts.nix" ];
+  };
+  vm-hosts-ubuntu = {
+    definitions = [ "platform/hosts" ];
+    sources = vm "hosts.nix";
+  };
+  vm-hosts-debian = {
     definitions = [ "platform/hosts" ];
     sources = vm "hosts.nix";
   };

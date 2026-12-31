@@ -1,0 +1,21 @@
+kind: New
+body: |-
+  **Hosts run everything a node's native apps have:** an app on a host
+  (Ubuntu, Debian, ...: `hosts.<name>`) now gets what it would get on a
+  NixOS node, through the same native apps module, lifted onto the host. See
+  [Running nixlab apps on Ubuntu, Debian and other Linux](docs/other-linux-hosts.md).
+  Also:
+    - container apps: an app's image (pinned by digest) under Podman, which
+      comes from nixpkgs with it;
+    - Secrets: sops-nix with the host's own age key, made there by `nixlab
+      deploy-host`, which opens only the host's own copies of its apps'
+      Secrets (`secrets/hosts/<host>/`, its own `.sops.yaml` rule: `nixlab
+      secrets add-recipient <key> --host <name>`, copied by `nixlab secrets
+      sync-hosts`): never yours, never `secrets/k8s/` or `secrets.yaml`; an
+      app moved off the host takes its copies along;
+    - per-app backups: the same restic units, S3 target and handover
+      markers as on a node;
+    - nightly upgrades: with `autoUpgrade.enable`, after the nodes, staying
+      on the last good system when `main` doesn't build or activate;
+    - VM-tested on Ubuntu 24.04 and Debian 13 (`vm-hosts-ubuntu`,
+      `vm-hosts-debian`).
