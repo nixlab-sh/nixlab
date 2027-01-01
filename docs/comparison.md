@@ -14,8 +14,8 @@ nixlab overlaps with tools you may already know. This page says, for each, what 
 - **A smaller catalog.** A handful of apps are one line each ([App Catalog](./catalog.md)); anything else is a Compose file, an image or a Helm chart you describe yourself, one file each.
 - **Nix's learning curve.** You mostly edit one file, `vars.nix`, but it's Nix, and when something goes wrong the errors can be Nix's.
 - **No web UI.** Changes are commits to your repository, not clicks.
-- **It takes over the machine.** nixlab is the machine's operating system: installing it erases the disk you give it ([Before you install](./getting-started.md#before-you-install)).
-- **GitHub, for a real lab.** Your machines upgrade from your lab's repository on GitHub, and its Actions run the checks ([Prerequisites](./getting-started.md#prerequisites)).
+- **It takes over the machine.** nixlab is the machine's operating system: installing it erases the disk you give it ([Before you install](./getting-started.md#before-you-install)). The exceptions: a NixOS machine you already have can take nixlab without being reinstalled ([Coming From Your Own Flake](./coming-from-nixos.md)), and an Ubuntu or Debian machine can run nixlab apps as a host ([Other Linux hosts](./other-linux-hosts.md)).
+- **GitHub, by default.** Your machines upgrade from your lab's repository on GitHub, and its Actions run the checks ([Prerequisites](./getting-started.md#prerequisites)). The lab's own git server replaces it, with checks and updates on your node instead ([Without GitHub](./without-github.md)).
 - **A younger project.** nixlab is 0.x, with one maintainer for now: fewer users have run into its rough edges before you. If it stops suiting you, `nixlab eject` leaves you a NixOS flake without nixlab that builds the same machines ([Leaving nixlab](./eject.md)).
 
 ## Side by side

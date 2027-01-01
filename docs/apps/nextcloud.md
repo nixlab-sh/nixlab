@@ -3,7 +3,7 @@
 <a id="app-nextcloud"></a>
 # Nextcloud
 
-Files, calendar and contacts (Nextcloud), with its PostgreSQL and Redis inside the app. Its admin account (the lab's firstAdmin, "admin" by default) is for emergencies (single sign-on signs VPN users in): its password is `nixlab secrets get nextcloud_admin_account_password`.
+Files, calendar and contacts (Nextcloud), with its PostgreSQL and Redis inside the app. Its admin account (the lab's firstAdmin, "admin" by default) is for emergencies (single sign-on signs your users in): its password is `nixlab secrets get nextcloud_admin_account_password`.
 
 [Homepage](https://nextcloud.com). Tier: **popular** ([what that means](../catalog-entries.html#catalog-tiers)).
 

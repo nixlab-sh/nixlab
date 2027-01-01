@@ -148,7 +148,7 @@ HAProxy in TCP mode in front of the gateway, so one address and port 443 serve s
 
 **Namespace:** `pihole-system`  
 **Chart:** `mojo2600/pihole`  
-**Version:** configured in `modules/vars/derived.nix` (`versions.pihole`)  
+**Version:** configured in `modules/vars/derived/` (`versions.pihole`)  
 **IP:** `vars.dns.address` (shared by DNS and web UI)
 
 Pi-hole provides LAN-wide DNS filtering and ad blocking. Both the DNS service (UDP/TCP 53) and the web UI share the same LoadBalancer IP (MetalLB's `metallb.universe.tf/allow-shared-ip`, or Cilium's `lbipam.cilium.io/sharing-key`). With `profile = "single"`, the web UI is only reached through the gateway (its port 80 would collide with the gateway's).
@@ -203,7 +203,7 @@ Two ClusterIssuer resources are created:
 - `letsencrypt-prod` - production certificates (used by all services)
 - `letsencrypt-staging` - for testing without hitting rate limits
 
-To use staging: change `tls.defaultIssuer` in `modules/vars/derived.nix` to `"letsencrypt-staging"`.
+To use staging: change `tls.defaultIssuer` in `modules/vars/derived/` to `"letsencrypt-staging"`.
 
 The Cloudflare API token is injected as a Kubernetes Secret from SOPS (`cloudflare_token`).
 

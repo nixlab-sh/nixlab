@@ -90,16 +90,16 @@ Inside nixlab (`lib.mkNixlab`, `lib/build/mk-nixlab.nix`), your vars reach every
 
 1. **`mkNixlab`** reads `vars.nodes` to build `nixosConfigurations` and the [Colmena](https://colmena.cli.rs/) hive. Each node becomes one configuration. It uses `node.hostname` as the NixOS hostname and `node.tags` as Colmena tags for targeted deploys.
 
-2. **`modules/nixos/base/node.nix`** looks up `vars.nodes.${hostname}` to set the `master` flag for k3s. It reaches the module as the argument `nodeVars`, which the disk layout also reads.
+2. **`modules/nixos/base/node.nix`** looks up `vars.nodes.${hostname}` to set the `master` flag for k3s. It looks the node up itself (`nodeVars`, from the lab in `config.nixlab.top`, no module arguments), as the disk layout also does.
 
-3. **`modules/vars/derived.nix`** derives the Kubernetes-side settings from it: [namespaces](./glossary.md#namespace), IP pools, TLS issuers, `gitRepository`, which built-in apps are on. Every [nixidy](./glossary.md#nixidy) module reads those settings. CI renders the nixidy environment (`.#homelab`) into `renderedBranch`, which Argo CD (or Flux) syncs.
+3. **`modules/vars/derived/`** derives the Kubernetes-side settings from it: [namespaces](./glossary.md#namespace), IP pools, TLS issuers, `gitRepository`, which built-in apps are on. Every [nixidy](./glossary.md#nixidy) module reads those settings. CI renders the nixidy environment (`.#homelab`) into `renderedBranch`, which Argo CD (or Flux) syncs.
 
 ```mermaid
 graph LR
     V["vars.nix"]
     F["mkFlake / mkNixlab\nnixosConfigurations\ncolmena"]
     N["base/node.nix\nk3s.master"]
-    K["vars/derived.nix\nnixidy modules"]
+    K["vars/derived/\nnixidy modules"]
     R["CI render\n→ renderedBranch"]
     A["Argo CD or Flux\nin the cluster"]
 
