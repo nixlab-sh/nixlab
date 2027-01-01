@@ -10,7 +10,7 @@ nixlab is a [flake](./glossary.md#flake) you *use*, not a repository you copy. Y
 
 ```nix
 {
-  inputs.nixlab.url = "github:nixlab-sh/nixlab/v0.44.0";
+  inputs.nixlab.url = "github:nixlab-sh/nixlab/v0.45.0";
   outputs = { nixlab, ... }: nixlab.lib.mkFlake { src = ./.; };
 }
 ```
@@ -111,7 +111,7 @@ Your flake imports the node as one NixOS module, `nixosModules.<name>` of the la
 
 ```nix
 {
-  inputs.nixlab.url = "github:nixlab-sh/nixlab/v0.44.0";
+  inputs.nixlab.url = "github:nixlab-sh/nixlab/v0.45.0";
   outputs =
     { nixlab, ... }:
     let
