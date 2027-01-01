@@ -46,4 +46,32 @@
       touch $out
     ''
   );
+
+  # A fragment's `kind:` must be one of .changie.yaml's own kinds (read
+  # here from their `label:` lines, not a hand-typed list, so the two
+  # can't drift apart), and it must have a `body:` key. A fragment with
+  # `kind: Fixed` (.changie.yaml only has `Fixes`) passed everything else
+  # here but made `changie batch` fail at v0.45.0's release (#657), caught
+  # by nothing until then.
+  changelog-fragment-kind = testLib.markWholeTree (
+    pkgs.runCommand "changelog-fragment-kind" { } ''
+      bad=$(
+        kinds=$(sed -n 's/^  - label: //p' ${../../.changie.yaml})
+        for f in ${../../.changes/unreleased}/*.yaml; do
+          [ -e "$f" ] || continue
+          name=$(basename "$f")
+          kind=$(sed -n 's/^kind: //p' "$f")
+          grep -qxF "$kind" <<< "$kinds" \
+            || echo "$name: kind '$kind' isn't one of .changie.yaml's kinds ($(paste -sd, - <<< "$kinds"))"
+          grep -q '^body:' "$f" || echo "$name: has no body key"
+        done
+      )
+      if [ -n "$bad" ]; then
+        echo "These fragments don't match .changie.yaml:"
+        echo "$bad"
+        exit 1
+      fi
+      touch $out
+    ''
+  );
 }
