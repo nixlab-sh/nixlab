@@ -56,4 +56,4 @@ These files of your repository stay behind: `flake.nix` and `flake.lock` (replac
 
 ## Coming back
 
-Ejecting doesn't touch your lab's repository: until you push the ejected one in its place, nothing changed. Coming back later is the other way round: your `vars.nix`, `hosts/`, `apps/` and secrets are still a nixlab lab's; put a nixlab `flake.nix` next to them (`nix flake init -t github:nixlab-sh/nixlab/v0.44.0`'s), and re-apply whatever you changed in `platform/` as settings or `extraNixosModules`.
+Ejecting doesn't touch your lab's repository: until you push the ejected one in its place, nothing changed. Coming back later is the other way round: your `vars.nix`, `hosts/`, `apps/` and secrets are still a nixlab lab's; put a nixlab `flake.nix` next to them (`nix flake init -t github:nixlab-sh/nixlab/v0.45.0`'s), and re-apply whatever you changed in `platform/` as settings or `extraNixosModules`.
