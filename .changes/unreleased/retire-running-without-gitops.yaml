@@ -1,4 +1,4 @@
-kind: Fixed
+kind: Fixes
 body: |-
   Without GitOps, an app's `retire.running` hook on Kubernetes now runs
   while the app is still up there: the master applies its Job first and
