@@ -243,15 +243,15 @@ mkTool {
 
     # --- add -------------------------------------------------------------------
     add)
-      ${
-        if !vpnOn then
-          ''
-            echo "The VPN is off in $vars (vpn.enable): turn it on first (docs: VPN Users)." >&2
-            exit 1
-          ''
-        else
-          ""
-      }
+      # (A test at run time, not text left out: with the VPN off, a plain
+      # exit here made the rest of `add` unreachable code, which
+      # shellcheck refuses, so the tool, and the nixlab command with it,
+      # didn't build.)
+      vpn_on=${if vpnOn then "1" else "0"}
+      if [[ $vpn_on != 1 ]]; then
+        echo "The VPN is off in $vars (vpn.enable): turn it on first (docs: VPN Users)." >&2
+        exit 1
+      fi
       case "$group" in
         ${lib.concatStringsSep "|" (map q groups)}) ;;
         *) echo "--group $group: not a VPN group (${lib.concatStringsSep ", " groups}; vpn.groups adds more)." >&2; exit 1 ;;

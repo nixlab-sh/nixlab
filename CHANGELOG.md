@@ -4,6 +4,14 @@ Every nixlab release, newest first. Each one ends with **Upgrading**: what to do
 
 Releases before 0.31.1 were numbered 1.x; they were renumbered to 0.x on the same commits.
 
+## Unreleased
+
+### Fixes
+- **A lab without the VPN builds its `nixlab` command again** (and
+  `nix flake check` passes): `add-wg-user`'s "the VPN is off" refusal
+  left the rest of the tool unreachable, which failed its build, and the
+  `nixlab` command's, doctor's and the MCP server's with it.
+
 ## v0.45.0: Apps on any Linux, a lab that follows its file
 
 *Released 2027-01-01.*
