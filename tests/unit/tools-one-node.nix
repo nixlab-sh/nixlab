@@ -1,4 +1,4 @@
-# A lab of one machine (nixlab start's first lab) builds nixlab doctor,
+# A lab of one machine (nixlab start's first lab) builds nixlab doctor and logs,
 # and with it the nixlab command: doctor --report's loop over the nodes,
 # with a lone "name|address" in it, was a shellcheck finding (SC2041)
 # that failed the build (found on real hardware: `nix flake check` of

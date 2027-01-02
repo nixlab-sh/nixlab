@@ -7,9 +7,10 @@ Releases before 0.31.1 were numbered 1.x; they were renumbered to 0.x on the sam
 ## Unreleased
 
 ### Fixes
-- **A lab of one machine builds `nixlab doctor` again**, and the
-  `nixlab` command with it (`nix flake check` passes): doctor's loop over
-  the nodes, with one node in it, failed its build's shellcheck (SC2041).
+- **A lab of one machine builds `nixlab doctor` and `nixlab logs`
+  again**, and the `nixlab` command with them (`nix flake check`
+  passes): their loops over the nodes, with one node in them, failed
+  their builds' shellcheck (SC2041, SC2043).
 
 ## v0.45.0: Apps on any Linux, a lab that follows its file
 
