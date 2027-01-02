@@ -69,7 +69,9 @@ let
   remoteOff = (mkTools { vars = lib.recursiveUpdate varsOn { gitServer.enable = false; }; }).remote;
   readUrl = "http://${master}:3030/homelab/lab.git";
   pushUrl = "https://git.yourdomain.example.com/homelab/lab.git";
-  api = "http://127.0.0.1:3030/api/v1/repos/homelab/lab";
+  # Forgejo itself (gitServer.webPort): the gateway's way in, the laptop
+  # let in too here (no gateway in this test).
+  api = "http://127.0.0.1:3031/api/v1/repos/homelab/lab";
   # A branch's commit in Forgejo (on the master).
   branchOf = b: "git ls-remote ${readUrl} refs/heads/${b} | cut -f1";
   # A commit's check, as Forgejo Actions reports it: success, failure, pending.
@@ -77,12 +79,12 @@ let
   # Forgejo's API as its admin (its token, on the master).
   asAdmin =
     path:
-    "curl -sf -H \"Authorization: token $(cat /var/lib/nixlab-git/token)\" http://127.0.0.1:3030/api/v1/${path}";
+    "curl -sf -H \"Authorization: token $(cat /var/lib/nixlab-git/token)\" http://127.0.0.1:3031/api/v1/${path}";
   # A user's push over HTTP with their own password (the VM fixtures'
   # tests/vm/secrets/k8s/nixlab-git/nixlab-git-user-<name>.yaml).
   pushAs =
     user: password: branch:
-    "cd /root/lab && git push -q http://${user}:${password}@${master}:3030/homelab/lab.git HEAD:refs/heads/${branch}";
+    "cd /root/lab && git push -q http://${user}:${password}@${master}:3031/homelab/lab.git HEAD:refs/heads/${branch}";
 
   # The stand-in check (./check.nix's contract): fails for a tree with
   # `broken`, outlasts the timeout for one with `slow`; else generates a
@@ -215,6 +217,8 @@ mkVmTest {
       })
     ];
     modules.gitServer.check = check;
+    # (The laptop pushes straight to Forgejo: no gateway here.)
+    modules.gitServer.extraWebSources = [ "192.168.1.1" ];
     # The stand-in system's builder is a plain store path, outside the
     # sandbox's inputs.
     nix.settings.sandbox = lib.mkForce false;
@@ -227,6 +231,7 @@ mkVmTest {
   extraNodes.laptop = {
     environment.systemPackages = [
       pkgs.git
+      pkgs.curl
       push
       remoteOn
     ];
@@ -263,6 +268,27 @@ mkVmTest {
         }
         (deploys "v1")
         {
+          on = "laptop";
+          desc = "its plain HTTP port on the LAN (gitServer.port) only serves git's fetches: no web UI, no API, no push";
+          succeed = lib.concatStringsSep " && " (
+            map
+              (
+                path: "[ \"$(curl -s -o /dev/null -w '%{http_code}' '${"http://${master}:3030"}${path}')\" = 403 ]"
+              )
+              [
+                "/"
+                "/api/v1/version"
+                "/user/login"
+                "/homelab/lab.git/info/refs?service=git-receive-pack"
+                "/homelab/lab/src/branch/main"
+              ]
+            ++ [
+              "[ \"$(curl -s -o /dev/null -w '%{http_code}' -X POST 'http://${master}:3030/homelab/lab.git/git-receive-pack')\" = 403 ]"
+              "git ls-remote ${readUrl} refs/heads/main | grep -c main >/dev/null"
+            ]
+          );
+        }
+        {
           desc = "for the laptop: a token of its admin (the test's stand-in for its password)";
           succeed = "cp /var/lib/nixlab-git/token /tmp/shared/forgejo-token";
         }
@@ -278,7 +304,7 @@ mkVmTest {
             "git -C /root/lab config user.email you@example.com && git -C /root/lab config user.name you"
             # Forgejo through the gateway, as you'd reach it: here straight
             # to its port, with the admin's token.
-            "git config --global url.\"http://nixlab:$(cat /tmp/shared/forgejo-token)@${master}:3030/\".insteadOf https://git.yourdomain.example.com/"
+            "git config --global url.\"http://nixlab:$(cat /tmp/shared/forgejo-token)@${master}:3031/\".insteadOf https://git.yourdomain.example.com/"
           ];
         }
         {

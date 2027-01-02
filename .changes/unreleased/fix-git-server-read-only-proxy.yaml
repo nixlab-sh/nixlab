@@ -1,0 +1,9 @@
+kind: Fixes
+body: |-
+  **The lab's git server's plain HTTP port is read-only now, as the docs
+  said.** `gitServer.port` (3030) served the whole Forgejo to your LAN
+  and every pod in clear text: its web UI, API, logins and pushes, past
+  `gitServer.exposure`. A proxy there now lets through only git's
+  fetches of the lab's repository (what the nodes and Argo CD or Flux
+  need); Forgejo itself moved to `gitServer.webPort` (3031), open only
+  to the lab's nodes, for the gateway, which you reach it through.

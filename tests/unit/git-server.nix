@@ -209,7 +209,7 @@ in
     (is
       (
         renovateUnit.environment.RENOVATE_PLATFORM == "forgejo"
-        && renovateUnit.environment.RENOVATE_ENDPOINT == "http://127.0.0.1:3030/api/v1/"
+        && renovateUnit.environment.RENOVATE_ENDPOINT == "http://127.0.0.1:3031/api/v1/"
         && renovateUnit.environment.RENOVATE_REPOSITORIES == "homelab/lab"
         && renovateUnit.environment.RENOVATE_GIT_URL == "endpoint"
         && renovateUnit.environment.RENOVATE_REQUIRE_CONFIG == "required"
@@ -297,7 +297,7 @@ in
       in
       r.host == "git.${baseVars.domain}"
       && r.address == "192.168.1.10"
-      && r.port == 3030
+      && r.port == 3031
       && r.exposure == "lan"
     ) "you reach it through the gateway, at git.<domain> (lan), like an app")
     (is (
@@ -377,6 +377,25 @@ in
       && !(w.systemd.services ? nixlab-git-repository)
       && !(w.services.forgejo-runner.instances ? nixlab-git)
     ) "the read side for the LAN only, and only on its node")
+    (is
+      (
+        let
+          conf = builtins.readFile parts.readConf;
+        in
+        m.systemd.services.nixlab-git-read.serviceConfig.DynamicUser
+        && lib.hasInfix "listen 3030;" conf
+        && lib.hasInfix "location ~ \"^/homelab/lab(\\.git)?/info/refs$\"" conf
+        && lib.hasInfix "if ($arg_service != \"git-upload-pack\") { return 403; }" conf
+        && lib.hasInfix "location ~ \"^/homelab/lab(\\.git)?/git-upload-pack$\"" conf
+        && lib.hasInfix "location / { return 403; }" conf
+        && lib.hasInfix "proxy_pass http://127.0.0.1:3031;" conf
+      )
+      "on that port, a proxy lets through only git's fetches of the lab's repository (no web UI, API, login or push in clear text)"
+    )
+    (is (
+      lib.hasInfix "ip saddr { 192.168.1.10, 192.168.1.11 } tcp dport 3031 accept" m.networking.firewall.extraInputRules
+      && !(lib.any (lib.hasInfix "gitServer: not every node") m.warnings)
+    ) "Forgejo itself (the gateway's way in) only for the lab's nodes")
     (is (
       lib.any (end: lib.hasInfix "/nixlab-git${end}\n" m.systemd.services.nixlab-backup-git.script) [
         ""

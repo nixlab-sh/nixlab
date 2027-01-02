@@ -19,7 +19,11 @@
 #                 runner (forgejo-runner, host mode, with Nix) running
 #                 ./check.nix on every push to main: niced, idle I/O, a
 #                 memory limit and a timeout. The read side for the nodes
-#                 and Argo CD or Flux: its plain HTTP port, from lan.subnet
+#                 and Argo CD or Flux: its plain HTTP port (gitServer.port),
+#                 from lan.subnet, a proxy that lets through only git's
+#                 fetches of the lab's repository; Forgejo itself
+#                 (gitServer.webPort) open to the lab's nodes only, for the
+#                 gateway
 #   check.nix     that check: CI's steps for a lab (template/.github/
 #                 workflows: the leak guard, the generated Secrets, every
 #                 node's configuration, the render); on success the
@@ -176,7 +180,7 @@ rec {
           node.address
         else
           node.hostname;
-      inherit (cfg) port;
+      inherit (cfg) port webPort;
       webHost = if (cfg.host or null) != null then cfg.host else "git.${vars.domain}";
       path = "${cfg.owner}/${cfg.name}.git";
       readUrl = "http://${address}:${toString port}/${path}";
@@ -187,6 +191,7 @@ rec {
         node
         address
         port
+        webPort
         readUrl
         webHost
         ;

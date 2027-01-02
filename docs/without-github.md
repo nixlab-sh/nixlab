@@ -32,7 +32,7 @@ Its admin, `nixlab`, isn't anyone's account: it owns the repository and is there
 
 They're two different things:
 
-- **The lab's git server** (`gitServer.*`) is a core service, like the gateway or DNS. It holds one repository, your lab's own, and exists so the lab doesn't need GitHub. It has its own user, data (`/var/lib/nixlab-git`), database, port (`gitServer.port`, 3030), address (`git.<domain>`), admin and backup.
+- **The lab's git server** (`gitServer.*`) is a core service, like the gateway or DNS. It holds one repository, your lab's own, and exists so the lab doesn't need GitHub. It has its own user, data (`/var/lib/nixlab-git`), database, ports (`gitServer.port`, 3030, and `gitServer.webPort`, 3031), address (`git.<domain>`), admin and backup.
 - **Forgejo from the [App Catalog](./catalog.md)** (`apps.forgejo`) is an app like any other: your general-purpose git hosting, for whatever you like, at `https://forgejo.<domain>`.
 
 They share nothing but the Forgejo program itself. You can run either one, or both on the same machine, and changing one never touches the other. nixlab refuses a setup where the two would collide on an address or a port.
@@ -50,7 +50,7 @@ They share nothing but the Forgejo program itself. You can run either one, or bo
 
 The workflow that runs the check (`.forgejo/workflows/nixlab.yml`) is nixlab's: the lab's git server puts it in the repository, and puts it back if it's changed. Forgejo then ignores the repository's `.github/workflows/`.
 
-The nodes and Argo CD or Flux read the repository over plain HTTP, read-only, at `http://<node address>:3030/homelab/lab.git` (`gitServer.owner`, `gitServer.name`), open to `lan.subnet` only. The node needs its fixed address (`nodes.<name>.address`).
+The nodes and Argo CD or Flux read the repository over plain HTTP at `http://<node address>:3030/homelab/lab.git` (`gitServer.port`, `gitServer.owner`, `gitServer.name`), open to `lan.subnet` only. That port is read-only: a proxy in front of Forgejo lets through only git's fetches of the lab's repository, and refuses the web UI, the API, logins and pushes, so no password or token crosses your LAN in clear text there. Forgejo itself listens on `gitServer.webPort` (3031), open only to the lab's nodes (where the gateway runs), and you reach it through the gateway, over HTTPS, with `gitServer.exposure`. The node needs its fixed address (`nodes.<name>.address`); give the other nodes theirs too, or Forgejo's own port stays open to all of `lan.subnet` (with a warning).
 
 Why plain HTTP and not `https://git.<domain>` for them? Their upgrades must work even when the very things HTTPS goes through are what's broken. If a bad change breaks the gateway, the lab's DNS or its certificates, a node reading through them couldn't fetch the fix, and you'd have to repair it by hand. The direct address depends on nothing but the node and your LAN. Without Cloudflare, HTTPS would also mean every node and Argo CD's pods trusting the lab's own CA first. What they read is what GitHub would show them anyway: secrets stay encrypted. Your own browser and `git push` do go through the gateway's HTTPS.
 

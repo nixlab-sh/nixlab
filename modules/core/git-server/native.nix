@@ -6,8 +6,14 @@
 # - nixlab-git: Forgejo, as gitServer.user, its state under dir (kept
 #   across reboots: /persist; backed up with per-app backups), SQLite, its
 #   own app.ini and generated secrets, sign-ups closed, Forgejo Actions on,
-#   on gitServer.port: the gateway's route (options.nix) and the nodes' and
-#   the cluster's plain HTTP way in, from lan.subnet only;
+#   on gitServer.webPort: the gateway's route (options.nix), open to the
+#   lab's nodes only (their addresses: wherever the gateway, or its pod,
+#   runs);
+# - nixlab-git-read: on gitServer.port, the nodes' and the cluster's plain
+#   HTTP way in, from lan.subnet only: a proxy (nginx) in front of Forgejo
+#   that lets through only git's fetches of the lab's repository (its
+#   info/refs for git-upload-pack, and git-upload-pack), everything else
+#   refused: no web UI, no API, no login or push in clear text on the LAN;
 # - nixlab-git-repository (retried until it works): its admin ("nixlab",
 #   its password generated into dir), an organization (gitServer.owner),
 #   and the repository in it, copied from gitRepository at the deploy that
@@ -81,7 +87,7 @@
           DOMAIN = d.webHost;
           ROOT_URL = "https://${d.webHost}/";
           HTTP_ADDR = "0.0.0.0";
-          HTTP_PORT = d.port;
+          HTTP_PORT = d.webPort;
           DISABLE_SSH = true;
           OFFLINE_MODE = true;
           APP_DATA_PATH = "${dir}/data";
@@ -150,7 +156,7 @@
       };
       # (nixpkgs' unit for the instance: its name escaped.)
       runner = "forgejo-runner-${utils.escapeSystemdPath server.runnerLabel}";
-      api = "http://127.0.0.1:${toString d.port}/api/v1";
+      api = "http://127.0.0.1:${toString d.webPort}/api/v1";
       inherit (server) adminName;
       passwordFile = "${dir}/admin-password";
       repoApi = "${api}/repos/${cfg.owner}/${cfg.name}";
@@ -163,6 +169,50 @@
       runnerUuid = "${dir}/runner-uuid";
       runnerToken = "${dir}/runner-token";
       runnerUser = "${user}-runner";
+
+      # Who reaches Forgejo itself (webPort): the gateway, from whichever
+      # node it (or its pod, masqueraded as its node) runs on: the lab's
+      # nodes, by their addresses. A node without one can't be named: then
+      # lan.subnet, with a warning.
+      nodeAddresses = map (n: n.address or null) (nixlab.nodes.all vars);
+      everyNodeAddressed = !(lib.elem null nodeAddresses);
+      webSources =
+        (if everyNodeAddressed then lib.unique nodeAddresses else [ vars.lan.subnet ])
+        ++ config.modules.gitServer.extraWebSources;
+      # The read side (port): git's fetches of the lab's repository only.
+      readPath = "/${cfg.owner}/${cfg.name}(\\.git)?";
+      upstreamUrl = "http://127.0.0.1:${toString d.webPort}";
+      readConf = pkgs.writeText "nixlab-git-read.conf" ''
+        daemon off;
+        worker_processes 1;
+        pid /run/nixlab-git-read/nginx.pid;
+        error_log stderr;
+        events { worker_connections 256; }
+        http {
+          access_log off;
+          client_body_temp_path /run/nixlab-git-read/body;
+          proxy_temp_path /run/nixlab-git-read/proxy;
+          fastcgi_temp_path /run/nixlab-git-read/fastcgi;
+          uwsgi_temp_path /run/nixlab-git-read/uwsgi;
+          scgi_temp_path /run/nixlab-git-read/scgi;
+          client_max_body_size 0;
+          server {
+            listen ${toString d.port};
+            location ~ "^${readPath}/info/refs$" {
+              if ($arg_service != "git-upload-pack") { return 403; }
+              limit_except GET { deny all; }
+              proxy_pass ${upstreamUrl};
+            }
+            location ~ "^${readPath}/git-upload-pack$" {
+              limit_except POST { deny all; }
+              proxy_request_buffering off;
+              proxy_buffering off;
+              proxy_pass ${upstreamUrl};
+            }
+            location / { return 403; }
+          }
+        }
+      '';
 
       # Its generated Secrets on the node (./render.nix declares them):
       # sops-nix's copies, root's, each read by its unit with
@@ -190,6 +240,12 @@
       renovateDir = "/var/lib/${renovate.unit}";
     in
     {
+      options.modules.gitServer.extraWebSources = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        internal = true;
+        description = "VM tests: more addresses let in to Forgejo itself (gitServer.webPort) than the lab's nodes' (a laptop pushing without a gateway in the test).";
+      };
       options.modules.gitServer.check = lib.mkOption {
         type = lib.types.nullOr lib.types.package;
         default = null;
@@ -202,7 +258,12 @@
         readOnly = true;
         internal = true;
         default = {
-          inherit check workflow runner;
+          inherit
+            check
+            workflow
+            runner
+            readConf
+            ;
           users = {
             people = peopleHere;
             inherit (server) userSteps;
@@ -331,7 +392,7 @@
             jq -n '{has_actions: true}' | call -X PATCH -d @- ${repoApi} >/dev/null
 
             # The workflow's secret: where the check clones and pushes.
-            jq -n --arg v "http://$admin:$token@127.0.0.1:${toString d.port}/${cfg.owner}/${cfg.name}.git" '{data: $v}' \
+            jq -n --arg v "http://$admin:$token@127.0.0.1:${toString d.webPort}/${cfg.owner}/${cfg.name}.git" '{data: $v}' \
               | call -X PUT -d @- ${repoApi}/actions/secrets/NIXLAB_REPOSITORY >/dev/null
 
             # nixlab's workflow in the repository (once it has a main).
@@ -366,7 +427,7 @@
               timeout = "${toString (cfg.check.timeoutMinutes + 5)}m";
             };
             server.connections.default = {
-              url = "http://127.0.0.1:${toString d.port}";
+              url = "http://127.0.0.1:${toString d.webPort}";
               uuid = "@UUID@";
             };
           };
@@ -599,7 +660,28 @@
         # the trusted interfaces).
         networking.firewall.extraInputRules = lib.mkOrder (config.nixlab.order.native + 5) ''
           ip saddr ${vars.lan.subnet} tcp dport ${toString d.port} accept
+          ip saddr { ${lib.concatStringsSep ", " webSources} } tcp dport ${toString d.webPort} accept
         '';
+        warnings =
+          lib.optional (!everyNodeAddressed)
+            "nixlab: gitServer: not every node has its fixed address (nodes.<name>.address), so Forgejo itself (gitServer.webPort: its web UI, API and pushes, plain HTTP) is open to all of lan.subnet, not only the nodes the gateway runs on. Give each node its address.";
+
+        # The read side: git's fetches of the lab's repository, nothing else.
+        systemd.services.nixlab-git-read = {
+          description = "nixlab: the lab-hosted repository, read-only, for the nodes and the cluster (gitServer.port)";
+          after = [ "network.target" ];
+          wantedBy = [ "multi-user.target" ];
+          serviceConfig = {
+            ExecStart = "${lib.getExe pkgs.nginx} -e stderr -c ${readConf}";
+            DynamicUser = true;
+            RuntimeDirectory = "nixlab-git-read";
+            Restart = "always";
+            NoNewPrivileges = true;
+            ProtectSystem = "strict";
+            ProtectHome = true;
+            PrivateTmp = true;
+          };
+        };
       };
     };
 }
