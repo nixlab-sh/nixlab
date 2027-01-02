@@ -1,0 +1,7 @@
+kind: Fixes
+body: |-
+  **`nixlab rekey` and `nixlab secrets remove-recipient` give every
+  secret a new data key** (`sops rotate`), not only new recipients
+  (`sops updatekeys`, which keeps the data key). Before, whoever held
+  the old or removed key could still read any value set afterwards,
+  since it was encrypted with a data key they had already opened.

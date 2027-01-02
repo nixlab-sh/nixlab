@@ -45,7 +45,8 @@
 #                        them (sync runs it)
 #   remove-recipient <age public key>
 #                        the opposite: out of .sops.yaml, and rekeyed out of
-#                        every secret, so it no longer decrypts anything.
+#                        every secret (with a new data key each), so it no
+#                        longer decrypts anything, nor any value set later.
 #                        Refuses to remove the key you're running it with, or
 #                        the last one left for a file.
 #   backup-key [--force-stdout]
@@ -487,11 +488,15 @@ mkTool {
       [[ -d "$HOSTS" ]] && find "$HOSTS" -name '*.yaml' | sort
       return 0
     }
+    # rekey_every_secret [rotate]: every secret for .sops.yaml's recipients;
+    # rotate: with a new data key each, too (a recipient taken out could
+    # otherwise still read every value written from now on: sops updatekeys
+    # alone keeps the data key it could already open).
     rekey_every_secret() {
       local f n=0
       while IFS= read -r f; do
         [[ -n "$f" ]] || continue
-        if ! err=$(sops updatekeys -y "$f" 2>&1 >/dev/null); then
+        if ! err=$(sops updatekeys -y "$f" 2>&1 >/dev/null && if [[ ''${1:-} == rotate ]]; then sops rotate -i "$f" 2>&1 >/dev/null; fi); then
           echo "Couldn't re-encrypt $f for .sops.yaml's recipients: $err" >&2
           echo "Fix it, then run this again (twice-run safe)." >&2
           exit 1
@@ -616,7 +621,7 @@ mkTool {
         | (.creation_rules[] | select(.key_groups == null) | select(.age != null) | .age) |=
             ((. | split(",")) | map(select(. != strenv(PUB))) | join(","))
       ' .sops.yaml
-      local n; n=$(rekey_every_secret)
+      local n; n=$(rekey_every_secret rotate)
       echo "  removed $pub from .sops.yaml"
       echo
       echo "Done: $n secret(s) re-encrypted. $pub no longer decrypts $SECRETS or $DIR."

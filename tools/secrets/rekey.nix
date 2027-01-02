@@ -79,6 +79,13 @@ mkTool {
       done < "$1"
       echo "$n"
     }
+    # reencrypt <file>: with a new data key, then for .sops.yaml's
+    # recipients (the new key); sops' messages (errors) on stdout, for
+    # the caller's $(...) (in place, neither writes anything else there).
+    reencrypt() {
+      SOPS_AGE_KEY_FILE="$AGE_KEY" sops rotate -i "$1" 2>&1 \
+        && SOPS_AGE_KEY_FILE="$AGE_KEY" sops updatekeys -y "$1" 2>&1
+    }
     ${sshHelpers}
     # root <address> <command>: as root on a node; stdin passes through.
     root() { on "$1" "sudo bash -c '$2'"; }
@@ -124,7 +131,11 @@ mkTool {
       refresh_cluster
       echo "==> Encrypting $SECRETS for the new key"
       sed -i "s/$recipient/$new_pub/" .sops.yaml
-      if ! err=$(SOPS_AGE_KEY_FILE="$AGE_KEY" sops updatekeys -y "$SECRETS" 2>&1 >/dev/null); then
+      # A new data key first (still for the old key alone, so a failure
+      # leaves nothing for the new one): whoever has the old key could
+      # otherwise read every value set from now on, the data key being the
+      # one it already opens (sops updatekeys alone keeps it).
+      if ! err=$(reencrypt "$SECRETS"); then
         # Back to the old key: --finish then keeps it (it keeps .sops.yaml's)
         # and takes the new one back out everywhere.
         sed -i "s/$new_pub/$recipient/" .sops.yaml
@@ -139,10 +150,10 @@ mkTool {
       for d in "''${dirs[@]}"; do
         [[ -d $d ]] || continue
         while IFS= read -r -d "" f; do
-          if ! err=$(SOPS_AGE_KEY_FILE="$AGE_KEY" sops updatekeys -y "$f" 2>&1 >/dev/null); then
+          if ! err=$(reencrypt "$f"); then
             echo "Couldn't re-encrypt $f for the new key:" >&2
             printf '    %s\n' "$err" >&2
-            echo "$SECRETS and the files before it are on the new key now. Fix this file, then run: SOPS_AGE_KEY_FILE=$AGE_KEY sops updatekeys -y $f (and the files after it), and continue with the steps rekey prints at the end (commit ''${dirs[*]} too)." >&2
+            echo "$SECRETS and the files before it are on the new key now. Fix this file, then run: SOPS_AGE_KEY_FILE=$AGE_KEY sops rotate -i $f && SOPS_AGE_KEY_FILE=$AGE_KEY sops updatekeys -y $f (and the files after it), and continue with the steps rekey prints at the end (commit ''${dirs[*]} too)." >&2
             exit 1
           fi
         done < <(find "$d" -name '*.yaml' -print0 | sort -z)

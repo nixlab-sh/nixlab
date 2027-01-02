@@ -100,6 +100,7 @@ in
       {
         desc = "remove-recipient: out of every rule, every secret rekeyed";
         succeed = ''
+          grep -m1 '^[A-Za-z0-9_-]*: ENC\[' secrets.yaml >enc-before
           nixlab-secrets remove-recipient "$second_pub" --no-commit > out2.txt 2>&1 || { cat out2.txt >&2; false; }
           grep -c "removed $second_pub from .sops.yaml" out2.txt >/dev/null
         '';
@@ -107,6 +108,10 @@ in
       {
         desc = "the published test key no longer decrypts anything";
         succeed = "! ${alone "../second.key"} secrets.yaml >/dev/null 2>&1 && ! ${alone "../second.key"} ${k8sFile} >/dev/null 2>&1";
+      }
+      {
+        desc = "with a new data key each: the removed key can't read values set from now on either";
+        succeed = "[ -s enc-before ] && ! grep -qxF \"$(cat enc-before)\" secrets.yaml";
       }
       {
         desc = "your own key still decrypts everything";
