@@ -127,8 +127,11 @@ mkTool {
             # Asleep, with Wake-on-LAN: woken first.
             awake "$addr" || { echo "${n.hostname} didn't wake up: stopping here." >&2; exit 1; }
             # What autoUpgrade deployed on it: the nightly upgrade, comin
-            # (continuous deploys), or neither (autoUpgrade off).
-            mode=$(on "$addr" "if systemctl cat nixos-upgrade.service >/dev/null 2>&1; then echo nightly; elif systemctl cat comin.service >/dev/null 2>&1; then echo continuous; else echo off; fi" || true)
+            # (continuous deploys), or neither (autoUpgrade off). A unit
+            # that's there but doesn't load (older nixlab left a
+            # nixos-upgrade.service without ExecStart on nodes without the
+            # nightly upgrade) isn't one.
+            mode=$(on "$addr" "if systemctl cat nixos-upgrade.service >/dev/null 2>&1 && [ \"\$(systemctl show -P LoadState nixos-upgrade.service)\" = loaded ]; then echo nightly; elif systemctl cat comin.service >/dev/null 2>&1 && [ \"\$(systemctl show -P LoadState comin.service)\" = loaded ]; then echo continuous; else echo off; fi" || true)
             case $mode in
               nightly)
                 ${lib.optionalString withKubernetes ''

@@ -4,6 +4,16 @@ Every nixlab release, newest first. Each one ends with **Upgrading**: what to do
 
 Releases before 0.31.1 were numbered 1.x; they were renumbered to 0.x on the same commits.
 
+## Unreleased
+
+### Fixes
+- **`nixlab upgrade` upgrades nodes without the nightly upgrade again**
+  (`autoUpgrade.enable = false`, or `mode = "continuous"`): those nodes
+  had a stray `nixos-upgrade.service` with no command, which the tool
+  took for the nightly upgrade: it reported success and changed nothing.
+  The unit is gone, and the tool only counts a unit that loads, so nodes
+  still carrying the stray one upgrade too.
+
 ## v0.45.0: Apps on any Linux, a lab that follows its file
 
 *Released 2027-01-01.*
