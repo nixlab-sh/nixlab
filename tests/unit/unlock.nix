@@ -39,6 +39,14 @@ in
         desc = "an encrypted node: its boot stage on port 2222 gets the passphrase from secrets.yaml";
         succeed = "nixlab-unlock tmaster --dry-run | grep -c 'port 2222.*secrets.yaml' >/dev/null";
       }
+      {
+        desc = "only to its boot stage's host key: the one seen there first, without one in the repository";
+        succeed = "nixlab-unlock tmaster --dry-run | grep -c 'known_hosts, \\[.*\\]:2222' >/dev/null";
+      }
+      {
+        desc = "...or the one install kept in the repository (hosts/<hostname>/)";
+        succeed = "mkdir -p hosts/tmaster && echo 'ssh-ed25519 AAAAtest tmaster boot stage' >hosts/tmaster/initrd-ssh-host-key.pub && nixlab-unlock tmaster --dry-run | grep -cF 'the one in hosts/tmaster/initrd-ssh-host-key.pub' >/dev/null";
+      }
     ];
   };
 }

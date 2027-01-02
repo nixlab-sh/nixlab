@@ -2,7 +2,11 @@
 # waiting for its passphrase (its TPM didn't unlock it, e.g. after a firmware
 # change). The boot stage answers SSH on port 2222 with the cluster key; this
 # gives it the recovery passphrase from secrets.yaml, waits for the node to
-# boot, and re-enrolls its TPM so it unlocks itself again next time.
+# boot, and re-enrolls its TPM so it unlocks itself again next time. The
+# passphrase goes only to the boot stage's own host key: the one nixlab
+# install kept in the repository (hosts/<hostname>/, nixlab.nodes.
+# bootHostKeyFile), else the one this machine saw there first (ssh's
+# known_hosts): anyone else answering at its address is refused.
 {
   pkgs,
   lib,
@@ -11,6 +15,7 @@
   mkTool,
   secretsPath,
   remoteShell,
+  hostsDir,
   ...
 }:
 
@@ -36,7 +41,7 @@ mkTool {
       lib.mapAttrsToList (name: n: ''
         ${lib.escapeShellArg name}${
           lib.optionalString (n.hostname != name) "|${lib.escapeShellArg n.hostname}"
-        }) node=${lib.escapeShellArg name}; address=${lib.escapeShellArg (addressOf n)} ;;
+        }) node=${lib.escapeShellArg name}; hostname=${lib.escapeShellArg n.hostname}; address=${lib.escapeShellArg (addressOf n)} ;;
       '') encrypted
     )}
     esac
@@ -47,8 +52,22 @@ mkTool {
         "name one of ${lib.concatStringsSep ", " (lib.attrNames encrypted)}"
     }." >&2; exit 1; }
 
+    # Whose boot stage gets it: the host key install kept, else the first
+    # one seen (ssh's known_hosts, as [address]:2222).
+    pinned=${hostsDir}/$hostname/${nixlab.nodes.bootHostKeyFile}
+    if [[ -f $pinned ]]; then
+      known=$(mktemp)
+      trap 'rm -f "$known"' EXIT
+      printf '[%s]:2222 %s\n' "$address" "$(cut -d' ' -f1,2 "$pinned")" >"$known"
+      hostKey=(-o StrictHostKeyChecking=yes -o UserKnownHostsFile="$known")
+      whose="the one in $pinned"
+    else
+      hostKey=(-o StrictHostKeyChecking=accept-new)
+      whose="the one this machine saw there before (ssh's known_hosts, [$address]:2222; a reinstalled node has a new one: ssh-keygen -R '[$address]:2222')"
+    fi
+
     if [[ $dry == 1 ]]; then
-      echo "Would give $node's boot stage (root@$address, port 2222) the passphrase from ${secretsPath}, then wait for it to boot."
+      echo "Would give $node's boot stage (root@$address, port 2222) the passphrase from ${secretsPath}, if it has its host key ($whose), then wait for it to boot."
       exit 0
     fi
 
@@ -67,9 +86,13 @@ mkTool {
 
     echo "Unlocking $node..."
     # The boot stage's login shell is the passphrase prompt itself.
-    { sleep 3; printf '%s\n' "$pass"; sleep 5; } \
-      | ssh -tt -p 2222 -o BatchMode=yes -o ConnectTimeout=10 \
-          -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "root@$address" >/dev/null 2>&1 || true
+    err=$({ sleep 3; printf '%s\n' "$pass"; sleep 5; } \
+      | ssh -tt -p 2222 -o BatchMode=yes -o ConnectTimeout=10 "''${hostKey[@]}" "root@$address" 2>&1 >/dev/null) || true
+    if grep -q 'Host key verification failed' <<<"$err"; then
+      unset pass
+      echo "Refused: what answers at $address:2222 doesn't have $node's boot stage host key ($whose), so it didn't get the passphrase. A machine pretending to be $node would get it otherwise." >&2
+      exit 1
+    fi
 
     user=${lib.escapeShellArg vars.username}
     # (Under bash, whatever its login shell: remote_line.)

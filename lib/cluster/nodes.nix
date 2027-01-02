@@ -89,6 +89,12 @@ rec {
   # with --wipe.
   installedMarker = "/etc/nixlab/installed";
 
+  # An encrypted node's boot stage SSH host key's public half (remote
+  # unlock), kept in the repository next to its hardware config
+  # (hosts/<hostname>/) by nixlab install: nixlab unlock gives the disk's
+  # passphrase to that key only.
+  bootHostKeyFile = "initrd-ssh-host-key.pub";
+
   # How your machine reaches a node over SSH: its address, else its mDNS name.
   sshAddress = n: n.address or "${n.hostname}.local";
 

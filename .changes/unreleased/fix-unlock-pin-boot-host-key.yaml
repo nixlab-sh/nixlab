@@ -1,0 +1,10 @@
+kind: Fixes
+body: |-
+  **`nixlab unlock` gives the disk's recovery passphrase only to the
+  node's own boot stage.** It used to skip SSH's host key check, so
+  anything answering at the node's address on port 2222 (a spoofed
+  address on your LAN) got the passphrase, the same for every encrypted
+  node. `nixlab install` now keeps the boot stage's host key (public) in
+  your repository (`hosts/<hostname>/initrd-ssh-host-key.pub`), and
+  unlock checks it; a node installed before then is checked against the
+  key your machine saw there first.
