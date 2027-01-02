@@ -97,6 +97,13 @@ in
         tm.systemd.services ? nixlab-size && tm.systemd.timers ? nixlab-size
       ) "the size controller runs on the first master")
       (is (tm.systemd.services ? nixlab-size-leave) "and each node with k3s has its way out")
+      (is (
+        let
+          script = builtins.readFile tm.systemd.services.nixlab-size.serviceConfig.ExecStart;
+          hold = lib.head (lib.splitString "touch \"$off\"" script);
+        in
+        lib.hasInfix "hold Kubernetes stays on on $host while these are in the cluster but were never in vars.nix" hold
+      ) "it turns Kubernetes off only once no machine it never listed is left in the cluster")
     ];
 
   size-held-without-backups =
