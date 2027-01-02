@@ -4,6 +4,14 @@ Every nixlab release, newest first. Each one ends with **Upgrading**: what to do
 
 Releases before 0.31.1 were numbered 1.x; they were renumbered to 0.x on the same commits.
 
+## Unreleased
+
+### Fixes
+- **`nix flake check`, and the tools that read your apps (`nixlab
+  import`, `logs`, `backup`, ...), work again with a catalog app on
+  Kubernetes that has a NixOS form** (Uptime Kuma, for one): they failed
+  with `attribute 'nativePathsOf' missing`.
+
 ## v0.45.0: Apps on any Linux, a lab that follows its file
 
 *Released 2027-01-01.*
