@@ -80,10 +80,11 @@ mkTool {
       echo "$n"
     }
     # reencrypt <file>: with a new data key, then for .sops.yaml's
-    # recipients (the new key); sops' errors on stdout.
+    # recipients (the new key); sops' messages (errors) on stdout, for
+    # the caller's $(...) (in place, neither writes anything else there).
     reencrypt() {
-      SOPS_AGE_KEY_FILE="$AGE_KEY" sops rotate -i "$1" 2>&1 >/dev/null \
-        && SOPS_AGE_KEY_FILE="$AGE_KEY" sops updatekeys -y "$1" 2>&1 >/dev/null
+      SOPS_AGE_KEY_FILE="$AGE_KEY" sops rotate -i "$1" 2>&1 \
+        && SOPS_AGE_KEY_FILE="$AGE_KEY" sops updatekeys -y "$1" 2>&1
     }
     ${sshHelpers}
     # root <address> <command>: as root on a node; stdin passes through.
