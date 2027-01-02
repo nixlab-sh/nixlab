@@ -2,8 +2,9 @@
 # that encrypts secrets.yaml and secrets/k8s/, in two steps so nothing is
 # ever unable to decrypt:
 #   1. rekey: a new key joins the old one on your workstation and every node
-#      (and the cluster's copy), and secrets.yaml is encrypted for the new
-#      key, committed and pushed (--no-commit: not).
+#      (and the cluster's copy), and secrets.yaml, secrets/k8s/ and the
+#      hosts' own copies (secrets/hosts/: nixlab secrets sync-hosts) are
+#      encrypted for the new key, committed and pushed (--no-commit: not).
 #   2. rekey --finish: once that's pushed, the old key goes everywhere. Your
 #      workstation's copy is set aside in <keyfile>.retired-<date>.
 {
@@ -22,6 +23,9 @@ let
   addressOf = nixlab.nodes.sshAddress;
   nodes = lib.attrValues vars.nodes;
   nodeKeyFile = "/persist/etc/sops-nix/keys.txt";
+  # The hosts' own copies of their apps' Secrets (modules/hosts), next to
+  # secrets/k8s/, as nixlab secrets keeps them.
+  inherit (import ../../modules/hosts/paths.nix) hostSecrets;
 in
 mkTool {
   name = "rekey";
@@ -45,6 +49,9 @@ mkTool {
       esac
     done
     SECRETS=${secretsPath}
+    # Every directory of SOPS files beside secrets.yaml: the cluster's
+    # Secrets and the hosts' own copies of theirs (when there are any).
+    dirs=(secrets/k8s secrets/${hostSecrets})
     ${saveHelpers}
     AGE_KEY=''${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}
     addresses=(${lib.concatMapStringsSep " " (n: lib.escapeShellArg (addressOf n)) nodes})
@@ -101,7 +108,7 @@ mkTool {
         echo "then refresh the cluster's copy, encrypt $SECRETS for the new key only, and check the new key alone decrypts it."
         exit 0
       fi
-      save_check .sops.yaml "$SECRETS" secrets/k8s
+      save_check .sops.yaml "$SECRETS" "''${dirs[@]}"
       age-keygen -o "$tmp/new" 2>/dev/null
       new_pub=$(age-keygen -y "$tmp/new")
       echo "==> New key: $new_pub"
@@ -126,24 +133,27 @@ mkTool {
         echo "Nothing is encrypted for the new key; .sops.yaml is back to the old one. To undo the rest (the new key on the nodes and in $AGE_KEY): nixlab rekey --finish. Then fix the problem above and run rekey again." >&2
         exit 1
       fi
-      # The Kubernetes Secrets too (secrets/k8s/).
-      if [[ -d secrets/k8s ]]; then
+      # The Kubernetes Secrets too (secrets/k8s/), and the hosts' own
+      # copies (secrets/hosts/: their rules name your key too, which the
+      # sed above just replaced).
+      for d in "''${dirs[@]}"; do
+        [[ -d $d ]] || continue
         while IFS= read -r -d "" f; do
           if ! err=$(SOPS_AGE_KEY_FILE="$AGE_KEY" sops updatekeys -y "$f" 2>&1 >/dev/null); then
             echo "Couldn't re-encrypt $f for the new key:" >&2
             printf '    %s\n' "$err" >&2
-            echo "$SECRETS and the files before it are on the new key now. Fix this file, then run: SOPS_AGE_KEY_FILE=$AGE_KEY sops updatekeys -y $f (and the files after it), and continue with the steps rekey prints at the end (commit secrets/k8s/ too)." >&2
+            echo "$SECRETS and the files before it are on the new key now. Fix this file, then run: SOPS_AGE_KEY_FILE=$AGE_KEY sops updatekeys -y $f (and the files after it), and continue with the steps rekey prints at the end (commit ''${dirs[*]} too)." >&2
             exit 1
           fi
-        done < <(find secrets/k8s -name '*.yaml' -print0 | sort -z)
-      fi
+        done < <(find "$d" -name '*.yaml' -print0 | sort -z)
+      done
       decrypts_with "$tmp/new" || { echo "The new key doesn't decrypt $SECRETS; .sops.yaml and $SECRETS left as they are now, old key still everywhere." >&2; exit 1; }
       ! decrypts_with "$tmp/id.0" || { echo "$SECRETS still opens with the old key." >&2; exit 1; }
       echo
       echo "Done; both keys work for now."
       # The nodes and the cluster read what's pushed: --finish waits for it.
       saved=0
-      save "rekey: secrets encrypted for the new age key" .sops.yaml "$SECRETS" secrets/k8s || saved=$?
+      save "rekey: secrets encrypted for the new age key" .sops.yaml "$SECRETS" "''${dirs[@]}" || saved=$?
       cat <<EOF
 
     Next:
@@ -161,15 +171,17 @@ mkTool {
     [[ -n $keep ]] || { echo "None of the keys in $AGE_KEY is .sops.yaml's ($recipient): point SOPS_AGE_KEY_FILE at the file that has it." >&2; exit 1; }
     [[ $count -gt 1 ]] || { echo "Only the current key is left; nothing to finish."; exit 0; }
     decrypts_with "$tmp/id.$keep" || { echo "$SECRETS doesn't open with the new key alone; not removing anything." >&2; exit 1; }
-    # Every Kubernetes Secret too: the cluster decrypts them with this key alone.
-    if [[ -d secrets/k8s ]]; then
+    # Every Kubernetes Secret too (the cluster decrypts them with this key
+    # alone), and every host's copy.
+    for d in "''${dirs[@]}"; do
+      [[ -d $d ]] || continue
       while IFS= read -r -d "" f; do
         decrypts_with "$tmp/id.$keep" "$f" \
           || { echo "$f doesn't open with the new key alone; not removing anything (re-encrypt it: SOPS_AGE_KEY_FILE=$AGE_KEY sops updatekeys -y $f)." >&2; exit 1; }
-      done < <(find secrets/k8s -name '*.yaml' -print0)
-    fi
+      done < <(find "$d" -name '*.yaml' -print0)
+    done
     if git rev-parse --git-dir >/dev/null 2>&1; then
-      paths=(.sops.yaml "$SECRETS"); [[ -d secrets/k8s ]] && paths+=(secrets/k8s)
+      paths=(.sops.yaml "$SECRETS"); for d in "''${dirs[@]}"; do if [[ -d $d ]]; then paths+=("$d"); fi; done
       { git diff --quiet HEAD -- "''${paths[@]}" && [[ -z "$(git status --porcelain -- "''${paths[@]}")" ]]; } \
         || { echo "Commit and push ''${paths[*]} first: the nodes and the cluster read what's pushed." >&2; exit 1; }
       [[ -z "$(git branch -r --contains HEAD 2>/dev/null)" ]] \

@@ -506,7 +506,7 @@ let
         name = "rekey";
         usage = "nixlab rekey [--finish] [--dry-run] [--no-commit]";
         about = "Replace the age key that encrypts secrets.yaml";
-        details = "First a new key joins the old one everywhere, secrets.yaml is encrypted for it, and that is committed and pushed (--no-commit: not); then --finish removes the old key.";
+        details = "First a new key joins the old one everywhere, secrets.yaml (and secrets/k8s/, secrets/hosts/) is encrypted for it, and that is committed and pushed (--no-commit: not); then --finish removes the old key.";
       }
       {
         name = "render";
