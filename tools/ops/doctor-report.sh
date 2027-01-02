@@ -165,7 +165,10 @@ trap 'rm -f "$raw" "$bundle"' EXIT
 
   heading "Nodes"
   unreachable=()
-  for pair in @NODE_PAIRS@; do
+  # (An array: with one node, a lone quoted "name|address" in the for
+  # list is a finding that failed doctor's build.)
+  node_pairs=(@NODE_PAIRS@)
+  for pair in "${node_pairs[@]}"; do
     hostname=${pair%%|*}
     addr=${pair#*|}
     echo
