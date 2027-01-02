@@ -83,15 +83,17 @@ rec {
   # Each person's account, as the users' contract runs it (users.nix sync:
   # $name, $email, $admin, $passwordFile; disable: $name only), in a shell
   # with `call` (Forgejo's API as its admin) and the API's address in $api.
-  # Made once, with the first password (never touched again: theirs to
-  # change); on again and admin or not at every sync; off (prohibit_login)
+  # Made once (through the API: the password from its file into the
+  # request's body, never on a command line), with the first password
+  # (never touched again: theirs to change); on again and admin or not at every sync; off (prohibit_login)
   # once they're no longer declared, never deleted (their repositories
   # stay).
   userSteps = {
     create = ''
       if ! call "$api/users/$name" >/dev/null; then
-        nixlab-git-forgejo admin user create --username "$name" --email "$email" \
-          --password "$(cat "$passwordFile")" --must-change-password=false
+        jq -n --arg n "$name" --arg e "$email" --rawfile p "$passwordFile" \
+          '{username: $n, email: $e, password: ($p | rtrimstr("\n")), must_change_password: false, login_name: $n, source_id: 0}' \
+          | call -X POST -d @- "$api/admin/users" >/dev/null
         echo "nixlab-git users: made $name's account"
       fi
     '';
