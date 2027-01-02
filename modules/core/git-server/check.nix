@@ -14,7 +14,8 @@
 # 3. on success: the Secrets the check generated committed on top of the
 #    push (like the render workflow's commit; `git pull` gets them), the
 #    rendered manifests committed to renderedBranch (which Argo CD or Flux
-#    syncs), and checkedBranch moved to that commit (what the nodes
+#    syncs), and the commit put on candidateBranch, which nixlab-git-sign
+#    signs onto checkedBranch (./native.nix, ./verified.nix: what the nodes
 #    upgrade from). A failing commit moves neither: the nodes and the
 #    cluster stay on the last good one.
 #
@@ -38,7 +39,9 @@
   nix,
   mainBranch,
   renderedBranch,
-  checkedBranch,
+  # Where a commit that passed goes, for nixlab-git-sign to sign onto the
+  # checked branch (./native.nix).
+  candidateBranch,
   varsFile,
   timeoutMinutes,
   # Who commits the generated Secrets and the render.
@@ -194,8 +197,8 @@ in
       fi
 
       # What the nodes upgrade from.
-      git push -q -f origin "$head:refs/heads/${checkedBranch}"
-      echo "nixlab: ${checkedBranch} is ''${head:0:7}: the nodes upgrade to it."
+      git push -q -f origin "$head:refs/heads/${candidateBranch}"
+      echo "nixlab: ''${head:0:7} passed: signed onto the checked branch within a minute (nixlab-git-sign), the nodes upgrade to it."
     '';
   };
 }

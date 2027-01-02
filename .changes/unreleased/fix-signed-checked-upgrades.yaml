@@ -1,0 +1,12 @@
+kind: Fixes
+body: |-
+  **With the lab's git server, the nodes and hosts build only what it
+  signed.** They read it over plain HTTP on your LAN, so anything that
+  got between a node and the git server's node could have served them a
+  different commit, built and activated as root. Each commit that passes
+  the check is now signed onto the checked branch with your cluster SSH
+  key (on the git server's node, never by the check's runner), and comin,
+  the nightly upgrade and the Linux hosts' upgrade check that signature
+  against `clusterSshKey` in `vars.nix` before building; the nightly
+  upgrade and the hosts build from a local copy the verified commit was
+  fetched into. Argo CD or Flux (the rendered branch) aren't covered yet.

@@ -44,7 +44,7 @@ They share nothing but the Forgejo program itself. You can run either one, or bo
 3. **Only if it passes:**
     - the Secrets it generated are committed on top of your push (`git pull` gets them, as with CI's commit on GitHub);
     - the rendered manifests are committed to `renderedBranch`, which Argo CD or Flux syncs;
-    - the branch the nodes upgrade from, `gitServer.checkedBranch` (`checked`), moves to that commit. The nightly upgrade (or continuous deploys with comin, see [Updates](./updates.md)) builds from there.
+    - the branch the nodes upgrade from, `gitServer.checkedBranch` (`checked`), moves to it: a commit on top of yours, with the same files, signed with your cluster SSH key (the private half the nodes already have, `private_ssh_key` in `secrets.yaml`). The nightly upgrade (or continuous deploys with comin, see [Updates](./updates.md)) builds from there, and only once that signature checks out against `clusterSshKey` in `vars.nix`.
 
    A commit that fails leaves all three where they were: the nodes and the cluster stay on the last good commit until you push a fix.
 
@@ -53,6 +53,8 @@ The workflow that runs the check (`.forgejo/workflows/nixlab.yml`) is nixlab's: 
 The nodes and Argo CD or Flux read the repository over plain HTTP at `http://<node address>:3030/homelab/lab.git` (`gitServer.port`, `gitServer.owner`, `gitServer.name`), open to `lan.subnet` only. That port is read-only: a proxy in front of Forgejo lets through only git's fetches of the lab's repository, and refuses the web UI, the API, logins and pushes, so no password or token crosses your LAN in clear text there. Forgejo itself listens on `gitServer.webPort` (3031), open only to the lab's nodes (where the gateway runs), and you reach it through the gateway, over HTTPS, with `gitServer.exposure`. The node needs its fixed address (`nodes.<name>.address`); give the other nodes theirs too, or Forgejo's own port stays open to all of `lan.subnet` (with a warning).
 
 Why plain HTTP and not `https://git.<domain>` for them? Their upgrades must work even when the very things HTTPS goes through are what's broken. If a bad change breaks the gateway, the lab's DNS or its certificates, a node reading through them couldn't fetch the fix, and you'd have to repair it by hand. The direct address depends on nothing but the node and your LAN. Without Cloudflare, HTTPS would also mean every node and Argo CD's pods trusting the lab's own CA first. What they read is what GitHub would show them anyway: secrets stay encrypted. Your own browser and `git push` do go through the gateway's HTTPS.
+
+Plain HTTP can be answered by anything on your LAN that gets between a node and the git server's node. That's why the nodes don't trust what it serves: every commit on the checked branch is signed (on the git server's node, by `nixlab-git-sign`, never by the check's runner), and comin, the nightly upgrade and the [Linux hosts](./other-linux-hosts.md)' upgrades build only a commit whose signature matches the cluster key their current system has. The nightly upgrade and the hosts fetch it into a local copy first (`/var/lib/nixlab-upgrade/verified.git`, `/var/lib/nixlab-host/verified.git`) and build from there; anything unsigned is refused and the machine stays where it was. Not covered: Argo CD or Flux syncing the rendered branch, `nixlab deploy-host`'s first build on a host, and `nixlab upgrade` on a node with `autoUpgrade.enable = false` (those fetch the branch directly).
 
 ## Resources
 
