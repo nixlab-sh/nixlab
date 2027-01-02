@@ -7,9 +7,13 @@
 # agent) counts against you, and the installer makes a source that fails
 # wait 30 seconds and more (installer-pairing.nix).
 #
-# The installer is ephemeral, with a new host key each boot: its key is
-# neither checked nor remembered (a remembered one from an earlier boot would
-# turn off password login, failing as if the code were wrong).
+# The installer is ephemeral, with a new host key each boot, so nothing
+# remembered could check it (a remembered one from an earlier boot would
+# turn off password login, failing as if the code were wrong). Instead its
+# screen shows the key's fingerprint, and you compare it with the one
+# shown here before anything is sent (NIXLAB_PAIRING_KEY: the fingerprint
+# to accept without asking); every connection after that is to that key
+# only (a known_hosts of this run's own, never yours).
 { pkgs, mkTool, ... }:
 
 mkTool {
@@ -33,14 +37,39 @@ mkTool {
     [[ -n $address ]] || usage
     [[ -f $key && -f $key.pub ]] || { echo "No cluster key at $key: run nixlab doctor --fix first." >&2; exit 1; }
 
-    ssh_opts=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null
-      -o ConnectTimeout=10 -o LogLevel=ERROR)
     say() { $json || echo "$@"; }
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp"' EXIT
+
+    # Its host key, confirmed against its screen before anything is sent.
+    # (ssh-keyscan says what it connected to on stderr, as comments.)
+    ssh-keyscan -T 10 -t ed25519 "$address" 2>/dev/null >"$tmp/known" || true
+    if [[ ! -s $tmp/known ]]; then
+      err=$(ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o GlobalKnownHostsFile=/dev/null \
+        -o ConnectTimeout=10 -o LogLevel=ERROR -o BatchMode=yes "root@$address" true 2>&1) || true
+      echo "Couldn't reach $address:" >&2
+      printf '    %s\n' "''${err:-no SSH host key came back}" >&2
+      echo "Is the machine on, running nixlab's installer, at that address?" >&2
+      exit 1
+    fi
+    fingerprint=$(ssh-keygen -lf "$tmp/known" | head -1 | cut -d' ' -f2)
+    if [[ -n ''${NIXLAB_PAIRING_KEY:-} ]]; then
+      [[ $NIXLAB_PAIRING_KEY == "$fingerprint" ]] || { echo "$address's host key is $fingerprint, not $NIXLAB_PAIRING_KEY: not pairing with it." >&2; exit 1; }
+    else
+      {
+        echo "The machine at $address has this key:"
+        echo "    $fingerprint"
+        echo "Its screen shows \"Machine's key:\" under the pairing code. Another device on your network could pretend to be the installer; its key would differ."
+      } >/dev/tty
+      read -r -p "Is it the same? [y/N] " same </dev/tty
+      [[ $same == [yY]* ]] || { echo "Not paired: nothing was sent to $address." >&2; exit 1; }
+    fi
+    ssh_opts=(-o StrictHostKeyChecking=yes -o UserKnownHostsFile="$tmp/known" -o GlobalKnownHostsFile=/dev/null
+      -o ConnectTimeout=10 -o LogLevel=ERROR)
 
     # Already paired (the key works): nothing to ask.
     if ! ssh "''${ssh_opts[@]}" -o BatchMode=yes -o IdentitiesOnly=yes -i "$key" "root@$address" true 2>/dev/null; then
-      askpass=$(mktemp)
-      trap 'rm -f "$askpass"' EXIT
+      askpass=$tmp/askpass
       # shellcheck disable=SC2016 # the askpass script reads the code when ssh runs it
       printf '#!/bin/sh\nprintf "%%s\\n" "$NIXLAB_PAIRING_CODE"\n' > "$askpass"
       chmod 700 "$askpass"
