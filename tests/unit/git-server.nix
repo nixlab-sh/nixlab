@@ -214,7 +214,7 @@ in
       && !((secretsOf o) ? nixlab-git-user-bob)
     ) "bob removed: no account made for him, his kept listed to be disabled (git-server-users runs it)")
     (is (
-      lib.hasInfix "user create --username \"$name\"" usersUnit.script
+      lib.hasInfix "\"$api/admin/users\"" usersUnit.script
       && lib.hasInfix "collaborators/$name" usersUnit.script
       && lib.hasInfix "name=renovate" usersUnit.script
       && lib.elem "renovate:/run/secrets/nixlab-nixlab-git-renovate-password" usersUnit.serviceConfig.LoadCredential
