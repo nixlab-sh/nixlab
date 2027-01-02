@@ -1,0 +1,7 @@
+kind: Fixes
+body: |-
+  **A shrink to one machine waits while a machine the lab never listed is
+  still in the cluster.** The size controller used to say so and turn
+  Kubernetes off anyway, leaving that machine's k3s (and whatever it
+  held) behind; it now holds, naming them, until they're taken out
+  (`nixlab remove-node`).
