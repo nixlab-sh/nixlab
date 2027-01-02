@@ -111,17 +111,19 @@ let
       touch made log
       api=http://forgejo/api/v1
       nixlab_users_state=$PWD/state/.nixlab-users
-      # GET <api>/users/<name>: whether it exists; -X <method> ... <url>: logged.
+      # GET <api>/users/<name>: whether it exists; -X <method> ... <url>:
+      # logged (a POST to <api>/admin/users makes the account).
       call() {
         if [ "$1" = -X ]; then
-          echo "$2 ''${*: -1} $(jq -c .)" >>log
+          body=$(jq -c .)
+          echo "$2 ''${*: -1} $body" >>log
+          if [ "$2" = POST ] && [ "''${*: -1}" = "$api/admin/users" ]; then jq -r .username <<<"$body" >>made; fi
         else
           grep -qx "''${1##*/}" made
         fi
       }
       nixlab-git-forgejo() {
-        echo "create $*" >>log
-        echo "$5" >>made
+        echo "cli $*" >>log
       }
       none() { ! grep -q "$1" log; }
 
@@ -129,15 +131,16 @@ let
         "alice"
         "bob"
       ]}
-      grep -q 'create admin user create --username alice --email alice@example.org --password alice-pw' log
-      grep -q 'create admin user create --username bob' log
+      grep -qF 'POST http://forgejo/api/v1/admin/users {"username":"alice","email":"alice@example.org","password":"alice-pw","must_change_password":false,"login_name":"alice","source_id":0}' log
+      grep -qF 'POST http://forgejo/api/v1/admin/users {"username":"bob",' log
+      none 'cli '
       grep -qF 'PATCH http://forgejo/api/v1/admin/users/alice {"login_name":"alice","source_id":0,"admin":true,"prohibit_login":false}' log
       grep -qF 'PATCH http://forgejo/api/v1/admin/users/bob {"login_name":"bob","source_id":0,"admin":false,"prohibit_login":false}' log
       none '"prohibit_login":true'
 
       : >log
       ${syncFor [ "alice" ]}
-      none create
+      none 'admin/users {'
       grep -qF 'PATCH http://forgejo/api/v1/admin/users/bob {"login_name":"bob","source_id":0,"admin":false,"prohibit_login":true}' log
       none DELETE
 
@@ -146,7 +149,7 @@ let
         "alice"
         "bob"
       ]}
-      none create
+      none 'admin/users {'
       grep -qF 'admin/users/bob {"login_name":"bob","source_id":0,"admin":false,"prohibit_login":false}' log
       touch $out
     '';
@@ -187,6 +190,16 @@ in
         && !parts.users.people.bob.admin
       )
       "every user gets an account in it (alice, an admin, a Forgejo admin; bob not), through the users' contract"
+    )
+    (is
+      (
+        !(lib.hasInfix "--password" usersUnit.script)
+        && !(lib.hasInfix "--password" setup)
+        && !(lib.hasInfix "-H \"Authorization" usersUnit.script)
+        && !(lib.hasInfix "-H \"Authorization" setup)
+        && lib.hasInfix "--random-password" setup
+      )
+      "no password or token on a command line (/proc shows them to every user): request bodies and curl's config on a pipe"
     )
     (is (
       let

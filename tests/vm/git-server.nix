@@ -311,6 +311,8 @@ mkVmTest {
             "${asAdmin "users/alice"} | jq -e .is_admin"
             "${asAdmin "users/bob"} | jq -e '.is_admin | not'"
             "${asAdmin "repos/homelab/lab/collaborators/renovate"}"
+            # Its break-glass admin's random password, read from what Forgejo printed.
+            "curl -sf -u \"nixlab:$(cat /var/lib/nixlab-git/admin-password)\" http://127.0.0.1:3030/api/v1/user | jq -e '.login == \"nixlab\"'"
           ];
         }
         {

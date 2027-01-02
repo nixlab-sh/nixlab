@@ -280,6 +280,7 @@
             pkgs.jq
             pkgs.coreutils
             pkgs.gawk
+            pkgs.gnused
           ];
           environment = env;
           unitConfig.StartLimitIntervalSec = 0;
@@ -298,19 +299,24 @@
             for _ in $(seq 60); do curl -sf ${api}/version >/dev/null && break; sleep 2; done
             admin=${adminName}
             umask 077
-            [ -s ${passwordFile} ] || head -c 18 /dev/urandom | base64 | tr -d '/+=' >${passwordFile}
+            # Its first admin, with a random password Forgejo prints (kept for
+            # break-glass, never on a command line).
             if ! nixlab-git-forgejo admin user list --admin | awk 'NR > 1 { print $2 }' | grep -qx "$admin"; then
               nixlab-git-forgejo admin user create --admin --username "$admin" --email "$admin@${d.webHost}" \
-                --password "$(cat ${passwordFile})" --must-change-password=false
+                --random-password --must-change-password=false \
+                | sed -n "s/^generated random password is '\(.*\)'$/\1/p" >${passwordFile}
+              [ -s ${passwordFile} ] || echo "nixlab-git: made $admin, but couldn't read the password Forgejo gave it (${passwordFile} is empty): nixlab-git-forgejo admin user change-password sets one" >&2
             fi
             # A token of the first admin's, kept (made again when it stops working).
             token=$(cat ${tokenFile} 2>/dev/null || true)
-            if [ -z "$token" ] || ! curl -sf -H "Authorization: token $token" ${api}/user >/dev/null; then
+            if [ -z "$token" ] || ! curl -sf -K <(printf 'header = "Authorization: token %s"\n' "$token") ${api}/user >/dev/null; then
               token=$(nixlab-git-forgejo admin user generate-access-token --username "$admin" \
                 --token-name "nixlab-git-$(date +%s)" --scopes write:repository,write:organization,write:admin,read:user --raw)
               printf '%s' "$token" >${tokenFile}
             fi
-            call() { curl -sf -H "Authorization: token $token" -H "Content-Type: application/json" "$@"; }
+            # (The token through curl's config on a pipe, never on a command line:
+            # /proc shows every process's to every user.)
+            call() { curl -sf -K <(printf 'header = "Authorization: token %s"\n' "$token") -H "Content-Type: application/json" "$@"; }
 
             curl -sf ${api}/orgs/${cfg.owner} >/dev/null \
               || jq -n --arg o ${cfg.owner} '{username: $o, visibility: "public"}' | call -X POST -d @- ${api}/orgs >/dev/null
@@ -454,7 +460,9 @@
             set -euo pipefail
             api=${api}
             token=$(cat ${tokenFile})
-            call() { curl -sf -H "Authorization: token $token" -H "Content-Type: application/json" "$@"; }
+            # (The token through curl's config on a pipe, never on a command line:
+            # /proc shows every process's to every user.)
+            call() { curl -sf -K <(printf 'header = "Authorization: token %s"\n' "$token") -H "Content-Type: application/json" "$@"; }
             nixlab_users_state=${server.usersState}
             ${people.sync peopleHere server.userSteps}
             ${lib.optionalString cfg.renovate.enable ''
@@ -463,8 +471,9 @@
               # what may merge by itself).
               name=${renovate.account}
               if ! call "$api/users/$name" >/dev/null; then
-                nixlab-git-forgejo admin user create --username "$name" --email "$name@${d.webHost}" \
-                  --password "$(cat "$CREDENTIALS_DIRECTORY/${renovate.secret}")" --must-change-password=false
+                jq -n --arg n "$name" --arg e "$name@${d.webHost}" --rawfile p "$CREDENTIALS_DIRECTORY/${renovate.secret}" \
+                  '{username: $n, email: $e, password: ($p | rtrimstr("\n")), must_change_password: false, login_name: $n, source_id: 0}' \
+                  | call -X POST -d @- "$api/admin/users" >/dev/null
               fi
               jq -n '{permission: "write"}' | call -X PUT -d @- "${repoApi}/collaborators/$name" >/dev/null
             ''}
