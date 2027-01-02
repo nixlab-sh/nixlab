@@ -15,6 +15,4 @@
   # for the lab's recipients and that host's key only (nixlab secrets
   # sync-hosts).
   hostSecrets = "hosts";
-  # Nix's installer, when deploy-host installs it (asked first).
-  installer = "https://channels.nixos.org/nix-latest/nix-installer";
 }

@@ -296,5 +296,16 @@
         v: "https://github.com/kubernetes-sigs/gateway-api/releases/download/v${v}/standard-install.yaml";
       version = "1.7.1";
     };
+    nix-installer-aarch64-linux = {
+      tags = "https://github.com/NixOS/nix-installer";
+      url =
+        v: "https://github.com/NixOS/nix-installer/releases/download/${v}/nix-installer-aarch64-linux";
+      version = "2.35.4";
+    };
+    nix-installer-x86_64-linux = {
+      tags = "https://github.com/NixOS/nix-installer";
+      url = v: "https://github.com/NixOS/nix-installer/releases/download/${v}/nix-installer-x86_64-linux";
+      version = "2.35.4";
+    };
   };
 }

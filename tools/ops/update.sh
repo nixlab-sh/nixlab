@@ -156,8 +156,9 @@ chartPins() {
   pins_json | jq -r '.charts // {} | to_entries[] | select(.value.freeze != true)
     | [.key, (.value.chart // (.key | split("/") | last)), .value.repo, .value.version] | @tsv'
 }
-# A release's versions (x.y.z, from the v<x.y.z> tags of its repository).
-releaseVersions() { git ls-remote --tags --refs "$1" | sed -nE 's|.*refs/tags/v([0-9]+\.[0-9]+\.[0-9]+)$|\1|p'; }
+# A release's versions (x.y.z, from the v<x.y.z> or <x.y.z> tags of its
+# repository).
+releaseVersions() { git ls-remote --tags --refs "$1" | sed -nE 's|.*refs/tags/v?([0-9]+\.[0-9]+\.[0-9]+)$|\1|p'; }
 # release_hash <url>: the release file's hash. A release that can't be
 # downloaded fails it. The file itself is never written: whatever pins it
 # (the Gateway API's install, in nixlab) fetches it by this hash at

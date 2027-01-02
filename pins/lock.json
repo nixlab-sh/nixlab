@@ -458,6 +458,16 @@
       "hash": "sha256-z56iodU67Gi6zGzEeYXN2BQ7b7IX725pRGk1Vay2f1Q=",
       "url": "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml",
       "version": "1.7.1"
+    },
+    "nix-installer-aarch64-linux": {
+      "hash": "sha256-TwIDlTPgkSy15vgZoqvKyH144Zt243fC7pjl7BBAI0E=",
+      "url": "https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-aarch64-linux",
+      "version": "2.35.4"
+    },
+    "nix-installer-x86_64-linux": {
+      "hash": "sha256-YPOSAPwmkLz02nuj+LLk3uARj0h7yfQc1OFT0aAtznc=",
+      "url": "https://github.com/NixOS/nix-installer/releases/download/2.35.4/nix-installer-x86_64-linux",
+      "version": "2.35.4"
     }
   },
   "vmTests": {

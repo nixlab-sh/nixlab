@@ -34,6 +34,7 @@ let
     "edge"
     "externaldns"
     "gateway"
+    "hosts"
     "longhorn"
     "metallb"
     "monitoring"
@@ -353,6 +354,13 @@ in
     sources = [
       "tests/unit/hosts.nix"
       "docs/other-linux-hosts.md"
+    ];
+  };
+  tool-deploy-host = {
+    definitions = [ "platform/hosts" ];
+    sources = [
+      "tests/unit/deploy-host.nix"
+      "tools/nodes/deploy-host.nix"
     ];
   };
   tool-hosts-secrets = {
