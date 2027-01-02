@@ -5,3 +5,6 @@ body: |-
   Negotiate, and the header's JSON form in a log line), not only
   `Bearer` and `Basic`: an app's log with one passed it through as it
   was.
+  `doctor --report` also redacts a secret-named value in `vars.nix`
+  whole when it goes on past its own line (a long one nixfmt wraps, an
+  attribute set or a list), not only its first line.
