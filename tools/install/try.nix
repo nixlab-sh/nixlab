@@ -117,8 +117,12 @@ pkgs.writeShellApplication {
     render_and_push() {
       ( cd "$lab" && nix --extra-experimental-features "nix-command flakes" run .#render )
       ( cd "$lab" && git add -A && git -c user.email=demo@${domain} -c user.name=nixlab commit -q -m "$1" --allow-empty && git push -q "$git_dir" HEAD:main )
+      # The render is copied out of the read-only Nix store: made writable,
+      # or git can't add its .git there (nor the next render remove it).
+      if [ -d "$work/render-stage" ]; then chmod -R u+w "$work/render-stage"; fi
       rm -rf "$work/render-stage"
       cp -rL "$lab/result/." "$work/render-stage"
+      chmod -R u+w "$work/render-stage"
       ( cd "$work/render-stage" && git init -q -b k8s-rendered && git add -A \
           && git -c user.email=demo@${domain} -c user.name=nixlab commit -q -m "$1" \
           && git push -q "$git_dir" k8s-rendered --force )

@@ -56,6 +56,9 @@
   # this file, the same one line a real lab would.
   apps = {
     uptime-kuma.enable = true;
+    # Vaultwarden is VPN-only by default, and this demo has no VPN: served
+    # on the LAN instead, so chapter 1's one line (enable) is all it takes.
+    vaultwarden.exposure = "lan";
   };
 
   # Per-app backups to a local S3 target (tests/vm/s3.nix's own setup, run
