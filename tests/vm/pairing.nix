@@ -47,6 +47,13 @@ pkgs.testers.runNixOSTest {
     with subtest("the screen shows the code"):
         installer.succeed(f"grep -F 'Pairing code:  {code[:3]} {code[3:]}' /etc/issue")
 
+    with subtest("the screen shows its host key's fingerprint, the one the laptop sees (what nixlab pair asks you to compare)"):
+        seen = laptop.succeed(
+            "ssh-keyscan -T 10 -t ed25519 192.168.1.1 2>/dev/null > /tmp/known && ssh-keygen -lf /tmp/known | cut -d' ' -f2"
+        ).strip()
+        assert seen.startswith("SHA256:"), seen
+        installer.succeed(f"grep -F \"Machine's key: {seen}\" /etc/issue")
+
     with subtest("the laptop finds the installer by mDNS"):
         laptop.wait_until_succeeds(
             "avahi-browse -rpt _nixlab-installer._tcp | grep '^=' | grep -c '192.168.1.1;22;' >/dev/null",

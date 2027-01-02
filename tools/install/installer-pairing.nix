@@ -11,6 +11,11 @@
 # failing (PerSourcePenalties), so a million codes are out of reach. And
 # each machine shows its own code, so the code also says which machine is
 # which.
+#
+# The screen also shows the fingerprint of its SSH host key (made here,
+# before sshd starts), which `nixlab pair` shows you to compare before it
+# sends anything: another device on the LAN answering as "nixlab
+# installer" (mDNS is anyone's to claim) would have a different one.
 {
   config,
   lib,
@@ -80,9 +85,14 @@ in
     path = [
       pkgs.coreutils
       pkgs.shadow
+      pkgs.openssh
     ];
     script = ''
       install -d -m 0755 ${runDir}
+      # This boot's host key (sshd's keygen leaves one that's there alone),
+      # and its fingerprint for the screen.
+      [ -s /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key
+      fingerprint=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | cut -d' ' -f2)
       # 6 digits, uniformly (od reads 4 random bytes as a number).
       code=$(( $(od -An -N4 -tu4 /dev/urandom) % 1000000 ))
       code=$(printf '%06d' "$code")
@@ -95,6 +105,7 @@ in
         nixlab installer
 
         Pairing code:  ''${code:0:3} ''${code:3:3}
+        Machine's key: $fingerprint
 
         On your computer, \`nixlab start\` finds this machine and asks for it.
         Address: \4

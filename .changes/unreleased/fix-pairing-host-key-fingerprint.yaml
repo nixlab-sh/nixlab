@@ -1,0 +1,9 @@
+kind: Fixes
+body: |-
+  **Pairing checks it's talking to your machine.** nixlab's installer
+  shows its SSH key's fingerprint under the pairing code ("Machine's
+  key"), and `nixlab pair` (and `nixlab start`) show the key they see
+  and send nothing until you confirm it's the same; every connection
+  after that is to that key only. Before, any device on your network
+  that answered as "nixlab installer" (mDNS is anyone's to claim) could
+  be paired with, and then installed to, age key included.
