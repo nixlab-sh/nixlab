@@ -31,6 +31,7 @@ testLib.withFishLogin [ "tool-rekey" ] {
       systemctl
     ]
     ++ (with pkgs; [
+      age
       sops
       git
     ]);
@@ -42,6 +43,18 @@ testLib.withFishLogin [ "tool-rekey" ] {
         cp ${K} ../old.key
       # A cluster Secret as it is before the rekey: for the old key only.
       cp secrets/k8s/pihole-system/pihole-admin.yaml ../stale.yaml
+      # A host's own copy of a Secret (nixlab secrets add-recipient --host,
+      # sync-hosts): under a rule of its own, first, naming your key as it
+      # is (no anchor) and the host's.
+      pub=$(age-keygen -y ${K}); host=$(age-keygen 2>/dev/null | age-keygen -y)
+      {
+        sed -n '1,/^creation_rules:/p' .sops.yaml
+        printf '  - path_regex: %s\n    key_groups:\n    - age:\n      - %s\n      - %s\n' 'secrets/hosts/h1/.*\.yaml$' "$pub" "$host"
+        sed '1,/^creation_rules:/d' .sops.yaml
+      } >../sops.new && mv ../sops.new .sops.yaml
+      mkdir -p secrets/hosts/h1/ns
+      printf 'stringData:\n  password: host-copy\n' | sops -e --filename-override secrets/hosts/h1/ns/s.yaml --input-type yaml --output-type yaml /dev/stdin >secrets/hosts/h1/ns/s.yaml
+      cp secrets/hosts/h1/ns/s.yaml ../stale-host.yaml
         git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -qm init
         git init -q --bare ../remote.git && git remote add origin ../remote.git && git push -q origin HEAD:main
     '';
@@ -84,6 +97,14 @@ testLib.withFishLogin [ "tool-rekey" ] {
         succeed = "sops -d secrets/k8s/pihole-system/pihole-admin.yaml >/dev/null";
       }
       {
+        desc = "a host's own copies (secrets/hosts/) don't open with the old key alone either";
+        fail = "HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent SOPS_AGE_KEY_FILE=../old.key sops -d secrets/hosts/h1/ns/s.yaml >/dev/null 2>&1";
+      }
+      {
+        desc = "but do with the new one, and its rule names the new key";
+        succeed = "sops -d secrets/hosts/h1/ns/s.yaml | grep -c host-copy >/dev/null && ! grep -qF \"$(age-keygen -y ../old.key)\" .sops.yaml";
+      }
+      {
         desc = "the cluster's own key (init made it) is left alone: it still opens secrets/k8s/, and not secrets.yaml";
         succeed = "SOPS_AGE_KEY_FILE=${K} sops -d --extract '[\"cluster_age_key\"]' secrets.yaml > ../cluster.key && HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent SOPS_AGE_KEY_FILE=../cluster.key sops -d secrets/k8s/pihole-system/pihole-admin.yaml >/dev/null && ! HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent SOPS_AGE_KEY_FILE=../cluster.key sops -d secrets.yaml >/dev/null 2>&1";
       }
@@ -112,6 +133,10 @@ testLib.withFishLogin [ "tool-rekey" ] {
       {
         desc = "--finish refuses while a cluster Secret is still for the old key only";
         succeed = "cp ../stale.yaml secrets/k8s/pihole-system/pihole-admin.yaml && ! nixlab-rekey --finish 2>err && grep -c \"pihole-admin.yaml doesn't open with the new key alone\" err >/dev/null && git checkout -- secrets/k8s";
+      }
+      {
+        desc = "--finish refuses while a host's copy is still for the old key only";
+        succeed = "cp ../stale-host.yaml secrets/hosts/h1/ns/s.yaml && ! nixlab-rekey --finish 2>err && grep -c \"s.yaml doesn't open with the new key alone\" err >/dev/null && git checkout -- secrets/hosts";
       }
       {
         desc = "--finish, once pushed";
