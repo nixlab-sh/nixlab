@@ -5,6 +5,8 @@
 # nothing, its dry run is the plan, it asks first, and otherwise (--yes) it
 # turns vars.nix into a cluster's, commits that, and hands the new machine
 # to add-node (a stand-in recording its call). A cluster already: it points at add-node.
+# And add-node itself, on the one-machine lab: refused, pointing at grow
+# (docs/adding-nodes.md's quick way).
 {
   lib,
   pkgs,
@@ -22,6 +24,7 @@ let
     {
       single ? true,
       backups ? true,
+      tool ? "grow",
     }:
     let
       args = {
@@ -52,11 +55,12 @@ let
           inherit lib;
           inherit (lab.nixidyEnv) config;
         };
-      }).grow
-    }/bin/nixlab-grow";
+      }).${tool}
+    }/bin/nixlab-${tool}";
   grow = growOf { };
   noBackups = growOf { backups = false; };
   cluster = growOf { single = false; };
+  addNodeSingle = growOf { tool = "add-node"; };
   # Records its call.
   addNode = pkgs.writeShellScript "fake-add-node" ''echo "add-node $*" > "$HOME/add-node.log"'';
   eval = expr: "nix-instantiate --eval -E '(import ./vars.nix).${expr}' 2>/dev/null";
@@ -100,6 +104,14 @@ in
         succeed = ''
           if ${grow} w1 root@192.168.1.31 </dev/null >out.txt 2>&1; then exit 1; fi
           grep -c 'Add --yes' out.txt >/dev/null
+          git diff --quiet && [ ! -e "$HOME/add-node.log" ]
+        '';
+      }
+      {
+        desc = "add-node on the one-machine lab: refused, pointing at grow, nothing changed";
+        succeed = ''
+          if ${addNodeSingle} w1 root@192.168.1.31 --dry-run >/dev/null 2>err.txt; then exit 1; fi
+          grep -c 'nixlab grow w1 root@192.168.1.31' err.txt >/dev/null
           git diff --quiet && [ ! -e "$HOME/add-node.log" ]
         '';
       }
