@@ -244,9 +244,8 @@ mkTool {
     # --- add -------------------------------------------------------------------
     add)
       # (A test at run time, not text left out: with the VPN off, a plain
-      # exit here made the rest of `add` unreachable code, which
-      # shellcheck refuses, so the tool, and the nixlab command with it,
-      # didn't build.)
+      # exit here left the rest of `add` unreachable, a finding that failed
+      # the build of this tool, and of the nixlab command with it.)
       vpn_on=${if vpnOn then "1" else "0"}
       if [[ $vpn_on != 1 ]]; then
         echo "The VPN is off in $vars (vpn.enable): turn it on first (docs: VPN Users)." >&2
