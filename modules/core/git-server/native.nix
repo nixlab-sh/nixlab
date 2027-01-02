@@ -90,7 +90,15 @@
           DB_TYPE = "sqlite3";
           PATH = "${dir}/data/forgejo.db";
         };
-        repository.ROOT = "${dir}/repositories";
+        # One repository, the lab's: only Forgejo admins (the lab's admins)
+        # make repositories or organizations. Its runner is the instance's,
+        # in host mode on the node (below), so a user's own repository with
+        # a workflow for its label would run on the node as the runner.
+        repository = {
+          ROOT = "${dir}/repositories";
+          MAX_CREATION_LIMIT = 0;
+        };
+        admin.DISABLE_REGULAR_ORG_CREATION = true;
         security = {
           INSTALL_LOCK = true;
           SECRET_KEY = "@SECRET_KEY@";
@@ -202,7 +210,12 @@
         readOnly = true;
         internal = true;
         default = {
-          inherit check workflow runner;
+          inherit
+            check
+            workflow
+            runner
+            sections
+            ;
           users = {
             people = peopleHere;
             inherit (server) userSteps;

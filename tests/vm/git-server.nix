@@ -326,6 +326,14 @@ mkVmTest {
           timeout = 120;
         }
         {
+          desc = "bob can't make a repository of his own (a workflow there would run on the node's runner), alice, an admin, can";
+          succeed = lib.concatStringsSep " && " [
+            "[ \"$(curl -s -o /dev/null -w '%{http_code}' -u bob:test-bob -H 'Content-Type: application/json' -d '{\"name\":\"mine\"}' http://127.0.0.1:3030/api/v1/user/repos)\" = 403 ]"
+            "curl -s -u bob:test-bob http://127.0.0.1:3030/api/v1/user | jq -e '.login == \"bob\"'"
+            "curl -sf -u alice:test-alice -H 'Content-Type: application/json' -d '{\"name\":\"mine\"}' http://127.0.0.1:3030/api/v1/user/repos >/dev/null"
+          ];
+        }
+        {
           desc = "alice's branch is there";
           succeed = "[ -n \"$(${branchOf "from-alice"})\" ] && [ -z \"$(${branchOf "from-bob"})\" ]";
         }

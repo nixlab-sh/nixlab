@@ -334,6 +334,14 @@ in
     ) "it keeps nixlab's workflow and its secret in the repository, and registers the runner")
     (is
       (
+        parts.sections.repository.MAX_CREATION_LIMIT == 0
+        && parts.sections.admin.DISABLE_REGULAR_ORG_CREATION
+        && parts.sections.repository.ROOT == "/var/lib/nixlab-git/repositories"
+      )
+      "only its admins make repositories or organizations: the node's runner runs no user's own workflow"
+    )
+    (is
+      (
         instance.enable
         && instance.settings.runner.labels == [ "nixlab-git:host" ]
         && instance.settings.runner.capacity == 1
