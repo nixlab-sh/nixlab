@@ -86,9 +86,9 @@
     },
     "prometheus-community/prometheus": {
       "chart": "prometheus",
-      "hash": "sha256-0wr8seGkpM8V7wM4X3y9KTEYfjnxOE22MwrUDgIg5C0=",
+      "hash": "sha256-C3+C/stvCSpzv6GczazfqQ0LO7F6a3/2aSFvIFOjaTM=",
       "repo": "https://prometheus-community.github.io/helm-charts/",
-      "version": "31.3.4"
+      "version": "31.4.0"
     },
     "traefik/traefik": {
       "chart": "traefik",
