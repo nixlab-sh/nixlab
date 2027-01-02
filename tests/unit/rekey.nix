@@ -55,6 +55,8 @@ testLib.withFishLogin [ "tool-rekey" ] {
       mkdir -p secrets/hosts/h1/ns
       printf 'stringData:\n  password: host-copy\n' | sops -e --filename-override secrets/hosts/h1/ns/s.yaml --input-type yaml --output-type yaml /dev/stdin >secrets/hosts/h1/ns/s.yaml
       cp secrets/hosts/h1/ns/s.yaml ../stale-host.yaml
+      # A value of secrets.yaml as encrypted before (its data key's).
+      grep -m1 '^[A-Za-z0-9_-]*: ENC\[' secrets.yaml >../enc-before
         git init -q && git config user.email t@t && git config user.name t && git add -A && git commit -qm init
         git init -q --bare ../remote.git && git remote add origin ../remote.git && git push -q origin HEAD:main
     '';
@@ -95,6 +97,10 @@ testLib.withFishLogin [ "tool-rekey" ] {
       {
         desc = "but do with the new one";
         succeed = "sops -d secrets/k8s/pihole-system/pihole-admin.yaml >/dev/null";
+      }
+      {
+        desc = "with a new data key: the old key's holder can't read values set from now on either";
+        succeed = "[ -s ../enc-before ] && ! grep -qxF \"$(cat ../enc-before)\" secrets.yaml";
       }
       {
         desc = "a host's own copies (secrets/hosts/) don't open with the old key alone either";
