@@ -70,7 +70,7 @@ nixlab leaves extra disks alone when it installs. To use one, such as a USB disk
 { fileSystems."/mnt/media" = { device = "/dev/disk/by-label/media"; fsType = "ext4"; }; }
 ```
 
-Then point the app at it: natively, add the folder in the app's own settings (Jellyfin: add a library at `/mnt/media`); on Kubernetes, add it with `apps.<name>.kubernetes.extraMounts`. To turn spare disks into a nixlab-managed NAS instead (this erases them), see [NAS](./nas.md).
+Then point the app at it: natively, add the folder in the app's own settings (Jellyfin: add a library at `/mnt/media`); on Kubernetes, for an app whose Kubernetes side is an image, add it with `apps.<name>.kubernetes.extraVolumes` (a `hostPath` volume) and `extraMounts`, and keep the app on the node that has the disk (`apps.<name>.node`). To turn spare disks into a nixlab-managed NAS instead (this erases them), see [NAS](./nas.md).
 
 ## An existing NAS (NFS or SMB)
 

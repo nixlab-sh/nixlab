@@ -69,7 +69,7 @@ Unit-tested (each service moved, what follows it, the refusals); `vm-no-kubernet
 ## What's not there (yet)
 
 The platform's Kubernetes layers don't run, and have no native replacement yet:
-- **Dex:** needs Kubernetes (it's the VPN pod's own). [Authelia](./sso.md#authelia) runs natively instead, with catalog apps' own single sign-on (`apps.<name>.sso`) working the same way it does on Kubernetes: the client's secret is delivered the same way (sops, never the Nix store), and a login in front of your own app (`auth = true`) works on either runtime, with either provider; see the [full comparison](./choices.md#kubernetes-or-not);
+- **Dex:** needs Kubernetes (it's the VPN pod's own). [Authelia](./sso.md#authelia) or [Kanidm](./sso.md#kanidm) runs natively instead, with catalog apps' own single sign-on (`apps.<name>.sso`) working the same way it does on Kubernetes: the client's secret is delivered the same way (sops, never the Nix store), and a login in front of your own app (`auth = true`) works on either runtime, with either provider; see the [full comparison](./choices.md#kubernetes-or-not);
 - Grafana and the Kubernetes-specific alerts (backups, certificates, Longhorn);
 - ExternalDNS (public DNS records for apps; DDNS above covers the VPN's).
 
@@ -115,4 +115,4 @@ This is VM-tested (`vm-native-move`, the same shape as `vm-no-kubernetes-multi`)
 
 ## Switching back
 
-Turn `kubernetes.enable` back on and the nodes run k3s again on the next deploy. Native apps keep running natively, now routed by the Kubernetes gateway. To run one on Kubernetes, set its `runtime = "kubernetes"`: with per-app backups on, its data moves along automatically, the same way as on a running cluster (see [Switching an app between Kubernetes and native](./catalog-entries.md#switching-an-app-between-kubernetes-and-native)).
+Turn `kubernetes.enable` back on and the nodes run k3s again on the next deploy. Every catalog app without a `runtime` of its own moves onto Kubernetes (where its entry can run there): turn on [per-app backups to S3](./backups.md#per-app-backups) first, so its data moves along, the same way as on a running cluster (see [Switching an app between Kubernetes and native](./catalog-entries.md#switching-an-app-between-kubernetes-and-native)); without them it starts there empty, its data left on the machine. To keep one where it is, set its `runtime = "native"`; apps with `runtime = "native"` keep running natively, now routed by the Kubernetes gateway. Several machines, or a second one: see [From one machine to a cluster](./adding-nodes.md#from-one-machine-to-a-cluster).

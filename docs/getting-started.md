@@ -21,7 +21,7 @@ A whole lab, on your own machine, a couple of minutes, nothing installed for rea
 
 Liked it? `sh nixlab.sh try --keep mylab` turns the demo into your own, real lab in a new folder: your apps from the demo, the questions `nixlab start` asks, fresh keys and secrets of your own (never the demo's), your GitHub or other git repo, then your real machine when you're ready ([Keeping it](./try.md#keeping-it)).
 
-**Just one mini PC?** Set `profile = "single"` and, for the simplest setup, `kubernetes.enable = false`: your apps run directly on the machine, with fewer moving parts. Turning Kubernetes on later is one setting (`kubernetes.enable = true`). Growing into a cluster later doesn't mean reinstalling: set `profile = "cluster"` and `kubernetes.enable = true`, add a second machine to `nodes`, push and install it (`nixlab grow` does all that for you), and this one becomes the cluster's first master in place, your apps' data carried along through their [per-app backups](./backups.md#per-app-backups) ([From one machine to a cluster](./adding-nodes.md#from-one-machine-to-a-cluster)).
+**Just one mini PC?** Set `profile = "single"` and, for the simplest setup, `kubernetes.enable = false`: your apps run directly on the machine, with fewer moving parts. Turning Kubernetes on later is one setting (`kubernetes.enable = true`; catalog apps then move onto Kubernetes, their data carried by [per-app backups to S3](./backups.md#per-app-backups)). Growing into a cluster later doesn't mean reinstalling: set `profile = "cluster"` and `kubernetes.enable = true`, add a second machine to `nodes`, push and install it (`nixlab grow` does all that for you), and this one becomes the cluster's first master in place, your apps' data carried along through their [per-app backups](./backups.md#per-app-backups) ([From one machine to a cluster](./adding-nodes.md#from-one-machine-to-a-cluster)).
 
 **Already running a homelab somewhere else?** Read [Moving to nixlab](./moving-to-nixlab.md) first: how to try it safely and bring your apps and data over. Coming from your own NixOS flake, see [Coming From Your Own Flake](./coming-from-nixos.md).
 
@@ -97,7 +97,7 @@ The installer images (`nixlab-installer-<system>.iso`, on the release's page) ca
 It numbers its own steps on screen as it goes; this list matches what you'll see.
 
 1. **You:** your user name and time zone, guessed from this machine.
-2. **Your lab:** simple (apps run directly on the machine) or [Kubernetes](./choosing.md#2-with-kubernetes-or-without). This sets up one machine; add more later with `nixlab add-node`.
+2. **Your lab:** simple (apps run directly on the machine) or [Kubernetes](./choosing.md#2-with-kubernetes-or-without). This sets up one machine; grow it into a cluster later with `nixlab grow` ([From one machine to a cluster](./adding-nodes.md#from-one-machine-to-a-cluster)).
 3. **Your network:** found automatically (your subnet and router). Confirm it, or type your own if it's wrong.
 4. **Your domain:** a domain on Cloudflare, for real certificates, or none, for nixlab's own certificate authority. With Cloudflare, paste an API token with `Zone:DNS:Edit` for that domain ([create one](https://dash.cloudflare.com/profile/api-tokens)): it's checked right away, and it asks again if Cloudflare rejects it.
 5. **Where your lab's repo lives:** a GitHub owner and name, guessed from `gh` if you're signed in, or any git URL (Forgejo, Gitea, your own server).
@@ -121,7 +121,7 @@ It numbers its own steps on screen as it goes; this list matches what you'll see
 
   For anything with a container image: `nixlab new-app uptime-kuma docker.io/louislam/uptime-kuma:1.23.16 3001` (see [Adding Apps](./adding-charts.md)).
 - **Add people and their VPN devices:** declare them in `users` ([People](./people.md)), then `nixlab add-wg-user alice` ([VPN Users](./wireguard.md)).
-- **More machines:** `nixlab add-node` ([Adding Nodes](./adding-nodes.md)).
+- **More machines:** `nixlab grow` turns your one machine into a cluster (it needs [per-app backups to S3](./backups.md#per-app-backups) for apps with data, and the cluster's service addresses); on a cluster, `nixlab add-node` adds each further one ([Adding Nodes](./adding-nodes.md)).
 - **More [masters](./glossary.md#node), or fewer machines:** `nixlab promote` turns two workers into masters, and `nixlab remove-node` takes a machine out ([Adding Nodes](./adding-nodes.md)).
 - **Day to day:** `nixlab status` shows the whole lab (`nixlab status --offline`: your apps' addresses, from your repo); changes are commit and push. See [Day to Day](./everyday.md).
 
