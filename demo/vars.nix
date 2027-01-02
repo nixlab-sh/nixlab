@@ -24,7 +24,10 @@
         "demo"
         "master"
       ];
-      address = "192.168.1.10";
+      # QEMU's own network (user-mode networking): the VM's address there,
+      # so the LAN the lab knows (lan.subnet, below) is the one its callers
+      # really come from, the host's forwarded ports included.
+      address = "10.0.2.15";
     };
   };
 
@@ -87,12 +90,14 @@
 
   # Unused without MetalLB/Pi-hole/the VPN, kept so vars.nix stays the same
   # shape as a real lab's.
-  metallbPool = "192.168.1.192/26";
-  dns.address = "192.168.1.250";
-  vpn.address = "192.168.1.194";
-  gateway.address = "192.168.1.193";
-  upstreamDns = "192.168.1.1";
-  lan.subnet = "192.168.1.0/24";
+  metallbPool = "10.0.2.192/26";
+  dns.address = "10.0.2.250";
+  vpn.address = "10.0.2.194";
+  gateway.address = "10.0.2.193";
+  upstreamDns = "10.0.2.3"; # QEMU's DNS
+  # QEMU's network: "lan" apps let in what comes through the host's
+  # forwarded ports (from 10.0.2.2), which a 192.168.x LAN would refuse.
+  lan.subnet = "10.0.2.0/24";
 
   users = { };
 }
