@@ -87,6 +87,7 @@ let
     }).config.system.build
     )
     vm
+    toplevel
     ;
 in
 assert lib.assertMsg (
@@ -94,6 +95,12 @@ assert lib.assertMsg (
 ) "nix run .#vm: no master in vars.nix nodes: set master = true on one (nodes.<name>.master)";
 pkgs.writeShellApplication {
   name = "nixlab-vm";
+  # The VM's own system (the node's, with the VM's changes above), for
+  # switching a running VM to a changed vars.nix: nixlab try's chapter 3
+  # (`nix build .#vm.system`, then its switch-to-configuration in the VM,
+  # which sees this machine's Nix store). The node's own configuration
+  # wouldn't do: it expects the node's disks.
+  passthru.system = toplevel;
   text = ''
     key=''${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}
     [[ -r "$key" ]] || { echo "No age key at $key (nixlab doctor --fix makes one): the node's secrets wouldn't decrypt." >&2; exit 1; }

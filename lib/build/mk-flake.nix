@@ -41,6 +41,15 @@ let
       }
     );
   };
+  # Your master as a local VM (tools/install/local-vm.nix): nix run .#vm.
+  localVm = import ../../tools/install/local-vm.nix {
+    inherit
+      lib
+      pkgs
+      lab
+      vars
+      ;
+  };
 in
 {
   # Kubernetes manifests, rendered by CI (.github/workflows/k8s-render.yml)
@@ -71,16 +80,7 @@ in
       # Your master as a local VM (tools/install/local-vm.nix).
       vm = {
         type = "app";
-        program = "${
-          import ../../tools/install/local-vm.nix {
-            inherit
-              lib
-              pkgs
-              lab
-              vars
-              ;
-          }
-        }/bin/nixlab-vm";
+        program = "${localVm}/bin/nixlab-vm";
       };
     };
 
@@ -114,9 +114,15 @@ in
         nixlabHost.age = inputs.nixpkgs.legacyPackages.${s}.age;
       }))
       {
-        ${system}.nixlabVersions = import ./versions.nix {
-          inherit (lab.nixlabLib) catalog;
-          inherit pkgs;
+        ${system} = {
+          nixlabVersions = import ./versions.nix {
+            inherit (lab.nixlabLib) catalog;
+            inherit pkgs;
+          };
+          # Your master as a local VM, as a package (legacyPackages: not
+          # evaluated by `nix flake check`, so a lab without a master is
+          # fine): `nix build .#vm.system` is the VM's system.
+          vm = localVm;
         };
       };
 

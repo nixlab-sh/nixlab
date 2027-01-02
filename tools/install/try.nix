@@ -246,6 +246,16 @@ pkgs.writeShellApplication {
       done
       return 1
     }
+    # Chapter 3's switch: what `nixlab upgrade` does on a real lab (the node
+    # builds main and switches to it), done the VM's way: its own system
+    # (the node's with the VM's changes: the node's own expects the node's
+    # disks), built here, where the VM sees it (it shares this Nix store),
+    # and switched to in the VM, the way CI's test of this tour does.
+    switch_vm() {
+      local sys
+      sys=$(cd "$lab" && nix --extra-experimental-features "nix-command flakes" build --no-link --print-out-paths .#vm.system) || return 1
+      ssh_run "sudo $sys/bin/switch-to-configuration test"
+    }
     # Chapter 5's typo, added to and removed from the real vars.nix (not
     # faked): uptime-kuma.enable's own line is there from the start, never
     # touched by an earlier chapter's edit, so inserting after it doesn't
@@ -298,7 +308,7 @@ pkgs.writeShellApplication {
     # Kubernetes side, has handed the data over -- waited for before the
     # node rebuilds itself, not just the push.
     export NIXLAB_TRY_CH3_WAIT="ssh_run 'sudo k3s kubectl -n vaultwarden get jobs -l nixlab.dev/handover=retire -o jsonpath=\"{.items[0].status.succeeded}\" 2>/dev/null | grep -qx 1'"
-    export NIXLAB_TRY_CH3_THEN="( cd '$lab' && nix --extra-experimental-features \"nix-command flakes\" run .#upgrade )"
+    export NIXLAB_TRY_CH3_THEN="switch_vm"
     export NIXLAB_TRY_CH3_CHECK="ssh_run 'systemctl is-active vaultwarden.service'"
     # Vaultwarden runs natively now (chapter 3): its per-app backup is a
     # systemd unit on the node (modules/nixos/native/apps/backups.nix),
@@ -310,7 +320,7 @@ pkgs.writeShellApplication {
     export NIXLAB_TRY_CH5_DO="typo_shows_the_fix"
     export NIXLAB_TRY_CH5_THEN="typo_remove"
     export NIXLAB_TRY_CH5_CHECK="check_demo >/dev/null"
-    export -f render_and_push ssh_run curl_check refresh_argocd wait_for_ssh typo_add typo_remove check_demo typo_shows_the_fix
+    export -f render_and_push switch_vm ssh_run curl_check refresh_argocd wait_for_ssh typo_add typo_remove check_demo typo_shows_the_fix
     python3 ${tour} run "$@"
 
     # The tour's last step: keep this lab as your own, real one (above), now
