@@ -216,6 +216,16 @@ in
         '';
       }
       {
+        desc = "a credential on the same line as a sops value: refused too (the ENC[...] value alone isn't a leak, the line is)";
+        succeed = ''
+          printf 'x = "ENC[AES256_GCM,data:abcd==,type:str]"; # password=leakNextToEnc1\n' > vars.nix
+          if nixlab-doctor --report >out.txt 2>err.txt; then exit 1; fi
+          [ ! -s out.txt ]
+          grep -cE '^  line [0-9]+: a password, token or key in plain text$' err.txt >/dev/null
+          ! grep -q leakNextToEnc1 out.txt err.txt
+        '';
+      }
+      {
         desc = "an age secret key in vars.nix: refused the same way";
         succeed = ''
           printf 'x = 1;\n' > vars.nix

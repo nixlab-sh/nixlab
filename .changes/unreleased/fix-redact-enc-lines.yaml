@@ -1,0 +1,7 @@
+kind: Fixes
+body: |-
+  **`nixlab doctor --report` and `nixlab mcp` no longer wave through a
+  line just because it holds a sops `ENC[...]` value:** a credential on
+  the same line (a log line, a comment in `vars.nix`) now makes the
+  leak guard refuse the result, as it does anywhere else. The
+  ciphertext itself is still shown as it is.
