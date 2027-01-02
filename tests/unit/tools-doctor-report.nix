@@ -35,6 +35,8 @@ let
     password=hunterFakePw2
     secret: "s3kr3tFakeValue"
     Authorization: Bearer fakeBearerTokenValue123456
+    Authorization: token fakeForgeTokenValue7654321
+    {"Authorization": "Bearer fakeJsonBearerValue13579"}
     X-Api-Key: fakeApiKeyHeaderValue98765
     AKIAIOSFODNN7EXAMPLE
     ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -68,6 +70,13 @@ in
               clusterSshKey = "ssh-ed25519 AAAAFAKEPUBLICKEY ci@test";
               myApiToken = "sk_live_FAKETOKENVALUE123456";
               normalSetting = "keep-me-visible";
+              adminPassword =
+                "multiLineFakeSecret42";
+              apiTokens = {
+                one = "nestedFakeValue77";
+                more = [ "listFakeValue88" ];
+              };
+              afterSetting = "still-visible";
             }
       VARS
             export NIXLAB_SSH=${ssh}/bin/fake-ssh
@@ -91,13 +100,19 @@ in
         '';
       }
       {
-        desc = "vars.nix: every secret-ish value redacted, a plain one kept";
+        desc = "vars.nix: every secret-ish value redacted (one past its own line too, whole), a plain one kept";
         succeed = ''
           grep -c 'clusterSshKey = <redacted>;' out.txt >/dev/null
           grep -c 'myApiToken = <redacted>;' out.txt >/dev/null
           grep -c 'normalSetting = "keep-me-visible";' out.txt >/dev/null
           ! grep -q AAAAFAKEPUBLICKEY out.txt
           ! grep -q sk_live_FAKETOKENVALUE123456 out.txt
+          grep -c 'adminPassword = <redacted>;' out.txt >/dev/null
+          grep -c 'apiTokens = <redacted>;' out.txt >/dev/null
+          grep -c 'afterSetting = "still-visible";' out.txt >/dev/null
+          ! grep -q multiLineFakeSecret42 out.txt
+          ! grep -q nestedFakeValue77 out.txt
+          ! grep -q listFakeValue88 out.txt
         '';
       }
       {
@@ -118,6 +133,8 @@ in
           ! grep -q hunterFakePw2 out.txt
           ! grep -q s3kr3tFakeValue out.txt
           ! grep -q fakeBearerTokenValue123456 out.txt
+          ! grep -q fakeForgeTokenValue7654321 out.txt
+          ! grep -q fakeJsonBearerValue13579 out.txt
           ! grep -q fakeApiKeyHeaderValue98765 out.txt
           ! grep -q AKIAIOSFODNN7EXAMPLE out.txt
           ! grep -q ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx out.txt
@@ -131,6 +148,8 @@ in
           grep -c '^password=<redacted>$' out.txt >/dev/null
           grep -c '^secret: "<redacted>"$' out.txt >/dev/null
           grep -c '^Authorization: Bearer <redacted>$' out.txt >/dev/null
+          grep -c '^Authorization: token <redacted>$' out.txt >/dev/null
+          grep -c '^{"Authorization": "Bearer <redacted>"}$' out.txt >/dev/null
           grep -c '^X-Api-Key: <redacted>$' out.txt >/dev/null
         '';
       }

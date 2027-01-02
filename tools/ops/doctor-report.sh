@@ -23,8 +23,23 @@ redact_vars() {
   # through untouched. Leave them as they are and let the whole-bundle
   # gate below (leak_lines/credential_lines on the finished report)
   # refuse the whole report instead of pretending a line redaction fixed it.
-  local f=$1 line rest key
+  # A redacted value that goes on past its own line (nixfmt puts a long one
+  # on the next; a list or an attribute set spans several) is redacted
+  # whole: every line up to the `;` that ends it (brackets balanced).
+  local f=$1 line rest key value skip=0 depth=0
+  # ends <text>: whether it ends the value (a `;`, then maybe a comment).
+  ends() { [[ "$1" =~ \;[[:space:]]*(#.*)?$ ]]; }
+  # brackets <text>: how many it opens, minus those it closes.
+  brackets() {
+    local o=${1//[^\{\[]/} c=${1//[^\}\]]/}
+    echo $((${#o} - ${#c}))
+  }
   while IFS= read -r line; do
+    if [[ $skip == 1 ]]; then
+      depth=$((depth + $(brackets "$line")))
+      if ((depth <= 0)) && ends "$line"; then skip=0; fi
+      continue
+    fi
     case "$line" in
       *'ENC['*)
         printf '%s\n' "$line"
@@ -36,7 +51,11 @@ redact_vars() {
       key=$(tr '[:upper:]' '[:lower:]' <<<"$rest")
       case "$key" in
         *sops* | *secret* | *password* | *token* | *key*)
+          value=${line#"$rest"}
+          [[ $rest == *[[:space:]] ]] || rest+=" "
           printf '%s<redacted>;\n' "$rest"
+          depth=$(brackets "$value")
+          if ((depth > 0)) || ! ends "$value"; then skip=1; fi
           continue
           ;;
       esac
