@@ -58,6 +58,12 @@ let
       images = [ "traefik" ];
       releases = [ "gateway-api" ];
     };
+    # nixlab deploy-host's Nix installer, for a host without Nix (one per
+    # platform, one release).
+    hosts.releases = [
+      "nix-installer-aarch64-linux"
+      "nix-installer-x86_64-linux"
+    ];
     longhorn.charts = [ "longhorn/longhorn" ];
     metallb.charts = [ "metallb/metallb" ];
     monitoring.charts = [

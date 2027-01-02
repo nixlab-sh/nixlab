@@ -28,6 +28,9 @@
 
 let
   hosts = vars.hosts or { };
+  # (The tools' settings may have a host as written: its options' defaults
+  # here, modules/hosts/options.nix.)
+  systemOf = h: h.system or "x86_64-linux";
   # [<name|hostname>]=<value>, for each host.
   cases =
     f:
@@ -46,8 +49,25 @@ let
     nixBin
     profile
     ageKey
-    installer
     ;
+  # Nix's installer, pinned (pins/default.nix releases.nix-installer-<system>:
+  # a version, and the file's hash): downloaded on the host and checked
+  # against it before it runs. "" for a system it has no build for.
+  installers = (import ../../lib/pins.nix { inherit lib; }).nixlab.releases;
+  installerOf =
+    system:
+    let
+      r = installers."nix-installer-${system}" or null;
+    in
+    if r == null then
+      ""
+    else
+      "${r.url} ${
+        builtins.convertHash {
+          inherit (r) hash;
+          toHashFormat = "base16";
+        }
+      }";
   nix = "${nixBin}/nix --extra-experimental-features 'nix-command flakes'";
   # The repository and branch the nodes read (gitRepository, or the
   # lab-hosted copy and its checked branch: modules/core/git-server).
@@ -76,10 +96,11 @@ mkTool {
       esac
     done
     declare -A addr=(${cases (_: h: h.address)} )
-    declare -A login=(${cases (_: h: if h.user != null then h.user else vars.username)} )
+    declare -A login=(${cases (_: h: if (h.user or null) != null then h.user else vars.username)} )
     declare -A flake=(${cases (name: _: flake name)} )
     declare -A key=(${cases (name: _: name)} )
-    declare -A agePkg=(${cases (_: h: "${repo}#legacyPackages.${h.system}.nixlabHost.age")} )
+    declare -A installer=(${cases (_: h: installerOf (systemOf h))} )
+    declare -A agePkg=(${cases (_: h: "${repo}#legacyPackages.${systemOf h}.nixlabHost.age")} )
     if [[ -z "$target" ]]; then echo "$usage" >&2; exit 2; fi
     if [[ -z "''${addr[$target]:-}" ]]; then
       echo "No host \"$target\" in vars.nix hosts: ${
@@ -106,14 +127,17 @@ mkTool {
     fi
     if [[ $dry == 0 && "$has" == no ]]; then
       echo "Nix isn't installed on $target ($dest)."
+      read -r url sha <<<"''${installer[$target]}"
+      [[ -n "''${url:-}" ]] || { echo "nixlab has no Nix installer pinned for $target's platform (hosts.<name>.system): install Nix there yourself (docs), then run this again." >&2; exit 1; }
       if [[ $yes == 0 ]]; then
         answer=""
-        read -r -p "Install it there now, with NixOS's nix-installer (${installer})? [y/N] " answer || true
+        read -r -p "Install it there now, with NixOS's nix-installer ($url)? [y/N] " answer || true
         [[ "$answer" == [yY]* ]] || { echo "Nothing changed. Install Nix there yourself (docs), then run this again."; exit 1; }
       fi
-      step "Installing Nix on $target..." "curl -sSfL ${installer} | sh -s -- install --no-confirm"
+      # Downloaded, checked against its pinned hash, and only then run.
+      step "Installing Nix on $target..." "d=\$(mktemp -d) && curl -sSfL -o \"\$d/nix-installer\" '$url' && echo '$sha  '\"\$d/nix-installer\" | sha256sum -c --quiet && chmod +x \"\$d/nix-installer\" && sudo \"\$d/nix-installer\" install --no-confirm; rc=\$?; rm -rf \"\$d\"; exit \$rc"
     elif [[ $dry == 1 ]]; then
-      echo "  (dry run) on $dest: if Nix isn't there, install it with ${installer} (asked first)"
+      echo "  (dry run) on $dest: if Nix isn't there, install it with NixOS's nix-installer, pinned: ''${installer[$target]:-none for its platform} (checked against that sha256 first; asked first)"
     fi
 
     f=''${flake[$target]}

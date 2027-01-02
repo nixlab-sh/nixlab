@@ -60,7 +60,7 @@
     {
       // releases.<name> = { tags = "https://github.com/<owner>/<repo>"; url;
       // version; } in pins/default.nix: a release by its repository's
-      // v<x.y.z> tags, as `nix run .#update` reads them (pre-releases and
+      // v<x.y.z> (or <x.y.z>) tags, as `nix run .#update` reads them (pre-releases and
       // other tags never count). Its hash, and its committed copy
       // (pins/<name>.yaml) if it has one, follow from `nix run .#fix`. A
       // release whose tags aren't on GitHub is left to `nix run .#update`.
@@ -72,7 +72,7 @@
       ],
       datasourceTemplate: "github-tags",
       depTypeTemplate: "release",
-      extractVersionTemplate: "^v(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$",
+      extractVersionTemplate: "^v?(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$",
       versioningTemplate: "semver",
     },
     {

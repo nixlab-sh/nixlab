@@ -1,0 +1,8 @@
+kind: Fixes
+body: |-
+  **`nixlab deploy-host` installs Nix on a host with a pinned installer.**
+  Instead of piping `channels.nixos.org/nix-latest/nix-installer` to
+  `sh`, it downloads the nix-installer release pinned in
+  `pins/default.nix` for the host's platform and checks its SHA-256
+  (`pins/lock.json`) before running it. Renovate and `nix run .#update`
+  now also follow releases whose tags have no `v` in front.

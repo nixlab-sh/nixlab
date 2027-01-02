@@ -33,7 +33,7 @@ A host is not a node. A node is a machine nixlab owns: it installs NixOS on it, 
    ```
 
    Over SSH, `deploy-host`:
-   - checks for Nix there. If it's missing, it asks before installing it with NixOS's [nix-installer](https://github.com/NixOS/nix-installer) (`curl -sSfL https://channels.nixos.org/nix-latest/nix-installer | sh -s -- install`), the installer system-manager is tested with. `--yes` answers that question for you. You can also install Nix yourself first;
+   - checks for Nix there. If it's missing, it asks before installing it with NixOS's [nix-installer](https://github.com/NixOS/nix-installer), the installer system-manager is tested with: the release nixlab pins for the host's platform (`pins/default.nix`, with its file's SHA-256), downloaded there and checked against that hash before it runs. `--yes` answers that question for you. You can also install Nix yourself first;
    - makes the host's own age key there, once (`/var/lib/nixlab-host/age.key`, root's), and gives it a rule of its own in `.sops.yaml` (`nixlab secrets add-recipient <key> --host ubox`): it opens only `secrets/hosts/ubox/`, the host's own copies of the Secrets its apps read, encrypted for your recipients and that key. Then `nixlab secrets sync-hosts` writes those copies from `secrets/k8s/` (and deletes the ones no app on the host reads any more), committed and pushed. Your own key never goes to the host;
    - builds the host's system there from `main` (`systemConfigs.ubox` in your flake);
    - makes it system-manager's current generation (`/nix/var/nix/profiles/system-manager-profiles`) and activates it with `sudo`.
