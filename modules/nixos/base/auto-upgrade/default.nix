@@ -52,7 +52,25 @@ let
   repository = vars._nixlab.derived.gitRepository;
   # main, or with gitServer.enable the branch only checked commits reach.
   branch = vars._nixlab.derived.upgradeBranch;
-  flake = "git+${repository}?ref=${branch}#${configName}";
+  # From the lab's own git server (gitServer.enable), over plain HTTP:
+  # only a commit signed with the cluster key is built
+  # (modules/core/git-server/verified.nix). comin checks it itself; the
+  # nightly upgrade builds from a local copy its tip is verified into first.
+  verifiedLib = nixlab.core.gitServer.verified;
+  verified = verifiedLib.enabled vars;
+  signers = pkgs.writeText "nixlab-allowed-signers" (verifiedLib.allowedSigners vars);
+  mirror = "/var/lib/nixlab-upgrade/verified.git";
+  verifiedFetch = verifiedLib.fetch {
+    inherit
+      pkgs
+      branch
+      signers
+      mirror
+      ;
+    url = repository;
+  };
+  flakeRepo = if verified then "git+file://${mirror}" else "git+${repository}";
+  flake = "${flakeRepo}?ref=${branch}#${configName}";
 
   nightly = cfg.enable && cfg.mode == "nightly";
   continuous = cfg.enable && cfg.mode == "continuous";
@@ -87,8 +105,9 @@ let
       writeMetrics
       ;
     inherit (cfg) allowReboot rebootWindow;
-    repo = "git+${repository}";
+    repo = flakeRepo;
     inherit branch;
+    fetch = lib.optionalString verified (lib.getExe verifiedFetch);
     earlier = map (n: n.hostname) (lib.take position order);
     drain = lib.length order > 1;
     waitSeconds = cfg.waitMinutes * 60;
@@ -156,6 +175,7 @@ in
         };
     # comin builds nixosConfigurations.<hostname>.
     hostname = configName;
+    sshAllowedSignersPath = lib.mkIf verified (toString signers);
     remotes = [
       {
         name = "origin";
@@ -188,6 +208,8 @@ in
 
   config.systemd.services = lib.mkMerge [
     {
+      # Verified into the local copy first (nightly, from the lab's git server).
+      nixos-upgrade.preStart = lib.mkIf (nightly && verified) "${lib.getExe verifiedFetch} >/dev/null";
       nixos-upgrade.serviceConfig.ExecStopPost = lib.mkIf (nightly && metrics && !gated) (
         pkgs.writeShellScript "nixlab-upgrade-metrics" ''
           set -- "$([ "$SERVICE_RESULT" = success ] && echo 1 || echo 0)"

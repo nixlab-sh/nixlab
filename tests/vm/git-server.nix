@@ -46,10 +46,14 @@
 let
   inherit (pkgs) lib;
   master = "192.168.1.2";
+  fixtureClusterKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINQikzJAGHQg2Uh04/LbB8kXhej48EAnaF6xUsOub1Lo egor@main";
   upstream = "http://192.168.1.1:8000/upstream.git";
   labArgs = {
     overrides = nativeSingle // {
       gitRepository = upstream;
+      # The public half of the VM fixtures' private_ssh_key
+      # (tests/vm/secrets.yaml), which signs the checked branch here.
+      clusterSshKey = fixtureClusterKey;
       gitServer = {
         enable = true;
         check.timeoutMinutes = 1;
@@ -74,6 +78,14 @@ let
   api = "http://127.0.0.1:3031/api/v1/repos/homelab/lab";
   # A branch's commit in Forgejo (on the master).
   branchOf = b: "git ls-remote ${readUrl} refs/heads/${b} | cut -f1";
+  # The checked branch: a signed commit (nixlab-git-sign, the cluster key)
+  # on top of the commit that passed, with its tree. Its parent, once its
+  # signature checks out (as the nodes check it).
+  checkedParent =
+    "{ git init -q /tmp/v 2>/dev/null || true; } && git -C /tmp/v fetch -q ${readUrl} checked"
+    + " && echo 'nixlab namespaces=\"git\" ${fixtureClusterKey}' > /tmp/v/signers"
+    + " && git -C /tmp/v -c gpg.ssh.allowedSignersFile=/tmp/v/signers verify-commit FETCH_HEAD 2>/dev/null"
+    + " && git -C /tmp/v rev-parse FETCH_HEAD^";
   # A commit's check, as Forgejo Actions reports it: success, failure, pending.
   statusOf = sha: "curl -sf ${api}/commits/${sha}/status | jq -r .state";
   # Forgejo's API as its admin (its token, on the master).
@@ -263,7 +275,7 @@ mkVmTest {
         }
         {
           desc = "nixlab's workflow is in it, its run passes, and the checked branch moves to its last commit (the generated Secret's, skip ci)";
-          waitUntil = "curl -sf '${api}/contents/.forgejo/workflows/nixlab.yml' >/dev/null && curl -sf '${api}/contents/secrets/k8s/demo/generated.yaml' >/dev/null && [ \"$(${branchOf "checked"})\" = \"$(${branchOf "main"})\" ]";
+          waitUntil = "curl -sf '${api}/contents/.forgejo/workflows/nixlab.yml' >/dev/null && curl -sf '${api}/contents/secrets/k8s/demo/generated.yaml' >/dev/null && [ \"$(${checkedParent})\" = \"$(${branchOf "main"})\" ]";
           timeout = 900;
         }
         (deploys "v1")
@@ -367,7 +379,7 @@ mkVmTest {
         }
         {
           desc = "its check passes and the checked branch moves to it";
-          waitUntil = "sha=$(${branchOf "main"}) && [ \"$(${statusOf "$sha"})\" = success ] && [ \"$(${branchOf "checked"})\" = \"$sha\" ]";
+          waitUntil = "sha=$(${branchOf "main"}) && [ \"$(${statusOf "$sha"})\" = success ] && [ \"$(${checkedParent})\" = \"$sha\" ]";
           timeout = 600;
         }
         {
@@ -376,6 +388,21 @@ mkVmTest {
           succeed = "rm -rf /root/r && git clone -q -b k8s-rendered ${readUrl} /root/r && [ \"$(cat /root/r/demo/marker)\" = v2 ]";
         }
         (deploys "v2")
+        {
+          on = "laptop";
+          desc = "an unsigned commit on the checked branch (what a machine between the nodes and the git server could serve)";
+          succeed = "rm -rf /root/evil && git clone -q -b checked ${readUrl} /root/evil && cd /root/evil && echo v-evil > marker && git -c user.email=e@e -c user.name=e commit -qam evil && git push -q -f http://nixlab:$(cat /tmp/shared/forgejo-token)@${master}:3031/homelab/lab.git HEAD:refs/heads/checked";
+        }
+        {
+          desc = "is never deployed: comin checks the signature (watched until nixlab-git-sign puts the signed one back)";
+          succeed = "for i in $(seq 40); do [ \"$(cat /run/nixlab-test-deployed)\" = v2 ] || exit 1; sleep 1; done";
+          timeout = 120;
+        }
+        {
+          desc = "the signed one is back";
+          waitUntil = "[ \"$(${checkedParent})\" = \"$(${branchOf "main"})\" ] && [ \"$(cat /run/nixlab-test-deployed)\" = v2 ]";
+          timeout = 120;
+        }
       ];
     }
     {
@@ -404,7 +431,7 @@ mkVmTest {
         }
         {
           desc = "the checked branch, the render and the master stay on v2";
-          succeed = "[ \"$(${branchOf "checked"})\" != \"$(${branchOf "main"})\" ] && [ \"$(cat /run/nixlab-test-deployed)\" = v2 ] && git -C /tmp clone -q -b k8s-rendered ${readUrl} r3 && [ \"$(cat /tmp/r3/demo/marker)\" = v2 ]";
+          succeed = "[ \"$(${checkedParent})\" != \"$(${branchOf "main"})\" ] && [ \"$(cat /run/nixlab-test-deployed)\" = v2 ] && git -C /tmp clone -q -b k8s-rendered ${readUrl} r3 && [ \"$(cat /tmp/r3/demo/marker)\" = v2 ]";
         }
       ];
     }
@@ -429,7 +456,7 @@ mkVmTest {
         }
         {
           desc = "its check passes now, and the checked branch moves to it";
-          waitUntil = "sha=$(${branchOf "main"}) && [ \"$(${statusOf "$sha"})\" = success ] && [ \"$(${branchOf "checked"})\" = \"$sha\" ]";
+          waitUntil = "sha=$(${branchOf "main"}) && [ \"$(${statusOf "$sha"})\" = success ] && [ \"$(${checkedParent})\" = \"$sha\" ]";
           timeout = 600;
         }
         (deploys "v4")

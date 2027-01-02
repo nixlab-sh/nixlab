@@ -28,8 +28,13 @@
 #                 workflows: the leak guard, the generated Secrets, every
 #                 node's configuration, the render); on success the
 #                 Secrets committed, the render committed to renderedBranch,
-#                 and checkedBranch moved to the commit: what the nodes
-#                 upgrade from. A failing commit never moves either.
+#                 and the commit put on candidateBranch, which native.nix's
+#                 nixlab-git-sign signs onto checkedBranch (a signed commit
+#                 with its tree): what the nodes upgrade from, once they've
+#                 checked its signature (verified.nix). A failing commit
+#                 never moves either.
+#   verified.nix  that signature, as the nodes and hosts check it before
+#                 they build
 #   workflow.nix  the workflow that runs it (.forgejo/workflows/), kept in
 #                 the repository by native.nix
 #   render.nix    what it asks of the rest of the lab (nixlab.modules.nixidy
@@ -61,6 +66,8 @@ rec {
   # namespace on Kubernetes) and its restic repository.
   user = "nixlab-git";
   dir = "/var/lib/nixlab-git";
+  # What the nodes build from it, verified first (./verified.nix).
+  verified = import ./verified.nix { inherit lib; };
   routeName = "nixlab-git";
   backupRepo = "nixlab-git";
   # The branch you push to, the one the check runs for (and the nodes
@@ -187,6 +194,9 @@ rec {
     in
     {
       inherit (cfg) enable owner name;
+      # Where the check puts a commit that passed; nixlab-git-sign
+      # (./native.nix) signs it onto checkedBranch.
+      candidateBranch = "${cfg.checkedBranch}-candidate";
       inherit
         node
         address

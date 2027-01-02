@@ -138,7 +138,7 @@
         nix = config.nix.package;
         inherit (server) mainBranch varsFile;
         inherit (vars) renderedBranch;
-        inherit (cfg) checkedBranch;
+        candidateBranch = publishBranch;
         inherit (cfg.check) timeoutMinutes;
         committer = {
           name = "nixlab";
@@ -162,6 +162,11 @@
       repoApi = "${api}/repos/${cfg.owner}/${cfg.name}";
       workflowFile = pkgs.writeText "nixlab.yml" workflow.text;
       tokenFile = "${server.dir}/token";
+      # Where a commit that passed goes: candidateBranch, signed onto the
+      # checked branch by nixlab-git-sign, when the nodes verify it
+      # (./verified.nix: a cluster key to sign with); else the checked
+      # branch itself.
+      publishBranch = if server.verified.enabled vars then d.candidateBranch else cfg.checkedBranch;
       # The runner's registration (made once through Forgejo's API), in dir:
       # kept across reboots with Forgejo's own database, so a reboot never
       # registers it again or leaves a stale runner behind. (The runner's
@@ -381,8 +386,9 @@
                 jq -n --arg url "$upstream" '{clone_addr: $url, repo_name: "${cfg.name}", repo_owner: "${cfg.owner}", mirror: false, private: false, service: "git"}' \
                   | call -X POST -d @- ${api}/repos/migrate >/dev/null \
                   || { echo "Couldn't copy $upstream yet: trying again in 30 seconds" >&2; exit 1; }
-                # Its main was checked by its own CI: where the nodes start.
-                jq -n '{new_branch_name: "${cfg.checkedBranch}", old_branch_name: "${server.mainBranch}"}' \
+                # Its main was checked by its own CI: where the nodes start
+                # (signed onto the checked branch by nixlab-git-sign).
+                jq -n '{new_branch_name: "${publishBranch}", old_branch_name: "${server.mainBranch}"}' \
                   | call -X POST -d @- ${repoApi}/branches >/dev/null || true
               else
                 jq -n '{name: "${cfg.name}", private: false, default_branch: "${server.mainBranch}"}' \
@@ -488,6 +494,57 @@
         # The lab's users' accounts (users.nix sync, with ./default.nix's
         # userSteps), and Renovate's: at every deploy that changes them, and
         # at boot.
+        # The checked branch: each commit that passed (candidateBranch),
+        # signed with the cluster SSH key (secrets.yaml private_ssh_key;
+        # its public half, vars.nix clusterSshKey, is what the nodes check:
+        # ./verified.nix), as a commit of its own with the same tree. Not in
+        # the check itself: the runner's jobs never get that key, which
+        # also logs in to every node.
+        systemd.services.nixlab-git-sign = lib.mkIf (haveSecrets && server.verified.enabled vars) {
+          description = "nixlab: sign what passed the check onto the checked branch (gitServer)";
+          after = [ "nixlab-git-repository.service" ];
+          path = [
+            pkgs.git
+            pkgs.openssh
+            pkgs.coreutils
+          ];
+          serviceConfig = {
+            Type = "oneshot";
+            StateDirectory = "nixlab-git-sign";
+          };
+          script = ''
+            set -euo pipefail
+            [ -s ${tokenFile} ] || exit 0
+            url=http://127.0.0.1:${toString d.webPort}/${cfg.owner}/${cfg.name}.git
+            # Its token as git's config from the environment, never an argument.
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader
+            GIT_CONFIG_VALUE_0="Authorization: token $(cat ${tokenFile})"
+            export GIT_CONFIG_VALUE_0
+            work=/var/lib/nixlab-git-sign/work.git
+            [ -d "$work/objects" ] || git init -q --bare "$work"
+            cand=$(git ls-remote "$url" refs/heads/${d.candidateBranch} | cut -f1)
+            [ -n "$cand" ] || exit 0
+            if git -C "$work" fetch -q "$url" "+refs/heads/${cfg.checkedBranch}:refs/nixlab/checked" 2>/dev/null \
+              && [ "$(git -C "$work" rev-parse -q --verify "refs/nixlab/checked^" || true)" = "$cand" ]; then
+              exit 0
+            fi
+            git -C "$work" fetch -q "$url" "+refs/heads/${d.candidateBranch}:refs/nixlab/candidate"
+            export GIT_AUTHOR_NAME=nixlab GIT_AUTHOR_EMAIL=nixlab@${hostname}
+            export GIT_COMMITTER_NAME=nixlab GIT_COMMITTER_EMAIL=nixlab@${hostname}
+            signed=$(git -C "$work" -c gpg.format=ssh -c user.signingkey=${config.sops.secrets.private_ssh_key.path} \
+              commit-tree -S "$cand^{tree}" -p "$cand" -m "checked: ''${cand:0:7}, signed for the nodes")
+            git -C "$work" push -q -f "$url" "$signed:refs/heads/${cfg.checkedBranch}"
+            echo "nixlab: ''${cand:0:7} signed onto ${cfg.checkedBranch} (''${signed:0:7})"
+          '';
+        };
+        systemd.timers.nixlab-git-sign = lib.mkIf (haveSecrets && server.verified.enabled vars) {
+          wantedBy = [ "timers.target" ];
+          timerConfig = {
+            OnBootSec = "1min";
+            OnUnitActiveSec = "20s";
+          };
+        };
+
         systemd.services.nixlab-git-users = lib.mkIf haveSecrets {
           description = "nixlab: the lab's users' accounts in its own Forgejo (gitServer)";
           after = [ "nixlab-git-repository.service" ];

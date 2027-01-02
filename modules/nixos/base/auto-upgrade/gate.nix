@@ -60,6 +60,10 @@
   repo,
   # The branch it upgrades to (main, or gitServer's checkedBranch).
   branch ? "main",
+  # A program that verifies the branch's tip into repo (a local copy:
+  # modules/core/git-server/verified.nix), run before repo is read; "" for
+  # none.
+  fetch ? "",
   configName,
   # The nodes before this one in the upgrade order (hostnames).
   earlier ? [ ],
@@ -264,6 +268,7 @@ let
         done
       fi
       if [[ -z $rev || $rev == - ]]; then
+        ${lib.optionalString (fetch != "") "${fetch} >/dev/null"}
         rev=$(nix flake metadata --refresh --json ${esc "${repo}?ref=${branch}"} | jq -r .revision)
         echo "main is at $rev."
       fi
@@ -435,6 +440,9 @@ let
       [[ -n $missing ]] || exit 0
       echo "Waiting for a catalog image this node builds at its switch:"
       echo "$missing"
+      ${lib.optionalString (
+        fetch != ""
+      ) "${fetch} >/dev/null || { echo \"main can't be fetched and verified: not now.\" >&2; exit 0; }"}
       rev=$(nix flake metadata --refresh --json ${esc "${repo}?ref=${branch}"} | jq -r .revision) \
         || { echo "main can't be fetched: not now." >&2; exit 0; }
       # The state: "<commit> <failures in a row> <last failure>". A commit

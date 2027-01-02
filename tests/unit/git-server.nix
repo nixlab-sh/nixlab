@@ -308,10 +308,35 @@ in
       && remote.branches.main.name == "checked"
       && (lib.head w.services.comin.remotes).url == url
     ) "continuous deploys (comin) follow the checked branch of it, on every node")
-    (is (
-      w.modules.autoUpgrade.gate.args.repo == "git+${url}"
-      && w.modules.autoUpgrade.gate.args.branch == "checked"
-    ) "the nightly upgrade builds the checked branch of it")
+    (is
+      (
+        w.modules.autoUpgrade.gate.args.repo == "git+file:///var/lib/nixlab-upgrade/verified.git"
+        && w.modules.autoUpgrade.gate.args.branch == "checked"
+        && lib.hasInfix "nixlab-verified-fetch" w.modules.autoUpgrade.gate.args.fetch
+      )
+      "the nightly upgrade builds the checked branch of it, from a local copy its signed tip is verified into"
+    )
+    (is
+      (
+        let
+          signers = builtins.readFile m.services.comin.sshAllowedSignersPath;
+          fetch = builtins.readFile w.modules.autoUpgrade.gate.args.fetch;
+          sign = m.systemd.services.nixlab-git-sign;
+        in
+        signers == "nixlab namespaces=\"git\" ${baseVars.clusterSshKey}\n"
+        && w.services.comin.sshAllowedSignersPath == m.services.comin.sshAllowedSignersPath
+        && lib.hasInfix "verify-commit" fetch
+        && lib.hasInfix "refs/nixlab/incoming" fetch
+        && lib.hasInfix "commit-tree -S" sign.script
+        && lib.hasInfix "user.signingkey=${m.sops.secrets.private_ssh_key.path}" sign.script
+        && lib.hasInfix "refs/heads/checked-candidate" sign.script
+        && lib.hasInfix "refs/heads/checked-candidate" run
+        && !(lib.hasInfix "\"$head:refs/heads/checked\"" run)
+        && m.systemd.timers ? nixlab-git-sign
+        && !(w.systemd.services ? nixlab-git-sign)
+      )
+      "only commits signed with the cluster key are built: the check's pass signed onto the checked branch on its node (never by the runner), comin and the nightly upgrade checking it against vars.nix clusterSshKey"
+    )
     (is (
       lab.nixidyEnv.config.nixidy.target.repository == url
     ) "Argo CD or Flux syncs the rendered branch from it")
@@ -320,7 +345,7 @@ in
         lib.hasInfix "upstream=${lib.escapeShellArg baseVars.gitRepository}" setup
         && lib.hasInfix "repos/migrate" setup
         && lib.hasInfix "mirror: false, private: false" setup
-        && lib.hasInfix ''new_branch_name: "checked", old_branch_name: "main"'' setup
+        && lib.hasInfix ''new_branch_name: "checked-candidate", old_branch_name: "main"'' setup
         && m.systemd.services.nixlab-git-repository.serviceConfig.Restart == "on-failure"
       )
       "at that deploy the node copies gitRepository into Forgejo itself (main already checked), retrying until it can"

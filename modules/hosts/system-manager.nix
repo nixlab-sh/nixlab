@@ -132,7 +132,23 @@ in
       # The repository and branch the nodes read (gitRepository, or the
       # lab-hosted copy and its checked branch: modules/core/git-server).
       inherit (vars._nixlab) derived;
-      repo = "git+${derived.gitRepository}?ref=${derived.upgradeBranch}";
+      # From the lab's own git server: only a commit signed with the cluster
+      # key, verified into a local copy first and built from there
+      # (modules/core/git-server/verified.nix).
+      verifiedLib = nixlab.core.gitServer.verified;
+      verified = verifiedLib.enabled vars;
+      mirror = "/var/lib/nixlab-host/verified.git";
+      verifiedFetch = verifiedLib.fetch {
+        inherit pkgs mirror;
+        url = derived.gitRepository;
+        branch = derived.upgradeBranch;
+        signers = pkgs.writeText "nixlab-allowed-signers" (verifiedLib.allowedSigners vars);
+      };
+      repo =
+        if verified then
+          "git+file://${mirror}?ref=${derived.upgradeBranch}"
+        else
+          "git+${derived.gitRepository}?ref=${derived.upgradeBranch}";
       position =
         lib.length (nixlab.nodes.all vars)
         + lib.lists.findFirstIndex (n: n == name) 0 (lib.attrNames vars.hosts);
@@ -148,6 +164,9 @@ in
           serviceConfig.Type = "oneshot";
           script = ''
             set -u
+            ${lib.optionalString verified ''
+              ${lib.getExe verifiedFetch} >/dev/null || exit 1
+            ''}
             out=$(${paths.nixBin}/nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths --refresh ${lib.escapeShellArg "${repo}#systemConfigs.${name}"}) \
               || { echo "nixlab: the new system doesn't build here: staying on the current system"; exit 1; }
             if [ "$(readlink -f ${paths.profile})" = "$out" ]; then echo "nixlab: up to date"; exit 0; fi
