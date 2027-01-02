@@ -142,7 +142,12 @@ pkgs.writeShellApplication {
     mkdir -p "$s3_data/homelab-backup"
     s3_pid="$work/s3.pid"
     if ! { [ -s "$s3_pid" ] && kill -0 "$(cat "$s3_pid")" 2>/dev/null; }; then
+      # The demo's own backup keys (demo/secrets.yaml and
+      # demo/secrets/k8s/_shared/backup-credentials.yaml: tests/vm's
+      # volsync-test pair) have to be accepted too, or chapter 3's handover
+      # and chapter 4's backup are refused.
       rclone serve s3 --addr 0.0.0.0:9000 --auth-key minio-admin,minio-admin-secret \
+        --auth-key volsync-test,volsync-test-secret \
         "$s3_data" >"$work/s3.log" 2>&1 &
       echo $! >"$s3_pid"
       for _ in $(seq 30); do

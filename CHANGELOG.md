@@ -4,6 +4,15 @@ Every nixlab release, newest first. Each one ends with **Upgrading**: what to do
 
 Releases before 0.31.1 were numbered 1.x; they were renumbered to 0.x on the same commits.
 
+## Unreleased
+
+### Fixes
+- **`sh nixlab.sh try` works again**: v0.45.0's tour stopped at its
+  first render, the demo lab missing the per-app backups' shared
+  credentials (`secrets/k8s/_shared/backup-credentials.yaml`), and its
+  local S3 didn't accept the demo's own backup keys. A new check renders
+  the demo lab as `try` does.
+
 ## v0.45.0: Apps on any Linux, a lab that follows its file
 
 *Released 2027-01-01.*
