@@ -28,6 +28,9 @@
 
 let
   hosts = vars.hosts or { };
+  # (The tools' settings may have a host as written: its options' defaults
+  # here, modules/hosts/options.nix.)
+  systemOf = h: h.system or "x86_64-linux";
   # [<name|hostname>]=<value>, for each host.
   cases =
     f:
@@ -93,11 +96,11 @@ mkTool {
       esac
     done
     declare -A addr=(${cases (_: h: h.address)} )
-    declare -A login=(${cases (_: h: if h.user != null then h.user else vars.username)} )
+    declare -A login=(${cases (_: h: if (h.user or null) != null then h.user else vars.username)} )
     declare -A flake=(${cases (name: _: flake name)} )
     declare -A key=(${cases (name: _: name)} )
-    declare -A installer=(${cases (_: h: installerOf h.system)} )
-    declare -A agePkg=(${cases (_: h: "${repo}#legacyPackages.${h.system}.nixlabHost.age")} )
+    declare -A installer=(${cases (_: h: installerOf (systemOf h))} )
+    declare -A agePkg=(${cases (_: h: "${repo}#legacyPackages.${systemOf h}.nixlabHost.age")} )
     if [[ -z "$target" ]]; then echo "$usage" >&2; exit 2; fi
     if [[ -z "''${addr[$target]:-}" ]]; then
       echo "No host \"$target\" in vars.nix hosts: ${

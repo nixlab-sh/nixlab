@@ -23,10 +23,7 @@ let
       hosts.ubox = {
         hostname = "ubox";
         address = "192.168.1.30";
-        # (The tools get vars.nix as written, not typed: the options'
-        # defaults spelled out.)
-        user = null;
-        system = "x86_64-linux";
+        # (No user or system: their defaults.)
       };
     };
   };
