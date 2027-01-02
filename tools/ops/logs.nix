@@ -83,7 +83,9 @@ mkTool {
 
     # A node: its errors since boot, or one unit.
     is_node=0
-    for n in ${lib.concatMapStringsSep " " lib.escapeShellArg nodeNames}; do
+    # (An array: a one-word for list, one node, fails the build's shellcheck.)
+    node_names=(${lib.concatMapStringsSep " " lib.escapeShellArg nodeNames})
+    for n in "''${node_names[@]}"; do
       if [[ $n == "$target" ]]; then is_node=1; fi
     done
     if [[ $is_node == 1 ]]; then
