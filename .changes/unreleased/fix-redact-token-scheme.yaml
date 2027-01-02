@@ -1,0 +1,7 @@
+kind: Fixes
+body: |-
+  **`nixlab doctor --report` and `nixlab mcp` redact an `Authorization`
+  header with Forgejo's and Gitea's `token` scheme** (and Digest,
+  Negotiate, and the header's JSON form in a log line), not only
+  `Bearer` and `Basic`: an app's log with one passed it through as it
+  was.

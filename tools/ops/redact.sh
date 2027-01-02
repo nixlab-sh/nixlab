@@ -13,7 +13,9 @@ leak_lines() {
 # Credential-shaped values nixlab doesn't control -- an app's own logs, not
 # nixlab's: a connection URL, a password=/token=/... field or its JSON
 # form, an Authorization or X-Api-Key header, a cloud provider's or a
-# forge's own token, a JSON Web Token. One list, both here and in
+# forge's own token, a JSON Web Token (an Authorization header with any
+# of the usual schemes, Forgejo's and Gitea's `token` too, in a log line
+# or its JSON form). One list, both here and in
 # credential_lines below (the refusal gate's own check for the same
 # shapes, in case one of them survives): never a sops ENC[...] value
 # (ciphertext, safe to show, redact_vars already leaves it alone; here,
@@ -28,7 +30,7 @@ redact_credentials() {
     /ENC\[/! {
       s#([a-zA-Z][a-zA-Z0-9+.-]*://[^/@[:space:]:]+:)[^@[:space:]]+(@)#\1<redacted>\2#g
       s/(password|passwd|secret|token|api[_-]?key)([[:space:]]*[=:][[:space:]]*"?)[^"[:space:],};]+/\1\2<redacted>/gI
-      s/(Authorization:[[:space:]]*(Bearer|Basic)[[:space:]]+)[^[:space:]]+/\1<redacted>/gI
+      s/(Authorization"?:[[:space:]]*"?(Bearer|Basic|Digest|Negotiate|token)[[:space:]]+)[^[:space:]"]+/\1<redacted>/gI
       s/(X-Api-Key:[[:space:]]*)[^[:space:]]+/\1<redacted>/gI
       s/AKIA[0-9A-Z]{16}/<redacted>/g
       s/gh[ps]_[A-Za-z0-9]{36,}/<redacted>/g
@@ -50,7 +52,7 @@ credential_lines() {
     sed 's/:.*/: a URL with a password in it/' || true
   grep -niE -- '(password|passwd|secret|token|api[_-]?key)[[:space:]]*[=:][[:space:]]*"?[^"[:space:],};]+' "$stripped" |
     sed 's/:.*/: a password, token or key in plain text/' || true
-  grep -niE -- 'Authorization:[[:space:]]*(Bearer|Basic)[[:space:]]+[^[:space:]]+' "$stripped" |
+  grep -niE -- 'Authorization"?:[[:space:]]*"?(Bearer|Basic|Digest|Negotiate|token)[[:space:]]+[^[:space:]"]+' "$stripped" |
     sed 's/:.*/: an Authorization header/' || true
   grep -niE -- 'X-Api-Key:[[:space:]]*[^[:space:]]+' "$stripped" |
     sed 's/:.*/: an X-Api-Key header/' || true

@@ -35,6 +35,8 @@ let
     password=hunterFakePw2
     secret: "s3kr3tFakeValue"
     Authorization: Bearer fakeBearerTokenValue123456
+    Authorization: token fakeForgeTokenValue7654321
+    {"Authorization": "Bearer fakeJsonBearerValue13579"}
     X-Api-Key: fakeApiKeyHeaderValue98765
     AKIAIOSFODNN7EXAMPLE
     ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -118,6 +120,8 @@ in
           ! grep -q hunterFakePw2 out.txt
           ! grep -q s3kr3tFakeValue out.txt
           ! grep -q fakeBearerTokenValue123456 out.txt
+          ! grep -q fakeForgeTokenValue7654321 out.txt
+          ! grep -q fakeJsonBearerValue13579 out.txt
           ! grep -q fakeApiKeyHeaderValue98765 out.txt
           ! grep -q AKIAIOSFODNN7EXAMPLE out.txt
           ! grep -q ghp_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx out.txt
@@ -131,6 +135,8 @@ in
           grep -c '^password=<redacted>$' out.txt >/dev/null
           grep -c '^secret: "<redacted>"$' out.txt >/dev/null
           grep -c '^Authorization: Bearer <redacted>$' out.txt >/dev/null
+          grep -c '^Authorization: token <redacted>$' out.txt >/dev/null
+          grep -c '^{"Authorization": "Bearer <redacted>"}$' out.txt >/dev/null
           grep -c '^X-Api-Key: <redacted>$' out.txt >/dev/null
         '';
       }
