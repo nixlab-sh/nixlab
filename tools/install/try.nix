@@ -35,6 +35,10 @@ let
     lib.attrNames demoVars.nodes
   );
   masterHostname = demoVars.nodes.${masterNodeName}.hostname;
+  # Where the lab's own tools (nixlab upgrade, chapter 3) reach the master:
+  # its address in vars.nix, pointed at the VM's forwarded SSH port below.
+  masterAddress = demoVars.nodes.${masterNodeName}.address;
+  inherit (demoVars) username;
   gitHttp = ../../tests/vm/git-http.py;
   tour = ../try/tour.py;
   runtimeInputs = with pkgs; [
@@ -103,6 +107,11 @@ pkgs.writeShellApplication {
       cp -R "${demoSrc}/." "$lab/"
       chmod -R u+w "$lab"
       sed -i "s#NIXLAB_TRY_SELF_PATH#path:${self}#" "$lab/flake.nix"
+      # The demo's clusterSshKey is a placeholder nobody has the private
+      # key of: a throwaway key of this try's own logs into its VM instead.
+      rm -f "$work/ssh-key" "$work/ssh-key.pub"
+      ssh-keygen -q -t ed25519 -N "" -C nixlab-try -f "$work/ssh-key"
+      sed -i "s#^  clusterSshKey = .*#  clusterSshKey = \"$(cat "$work/ssh-key.pub")\";#" "$lab/vars.nix"
       git -C "$lab" init -q
       git -C "$lab" -c user.email=demo@${domain} -c user.name=nixlab add -A
       git -C "$lab" -c user.email=demo@${domain} -c user.name=nixlab commit -q -m "the demo lab (sh nixlab.sh new makes the same, from the template)"
@@ -179,12 +188,35 @@ pkgs.writeShellApplication {
     ) >"$work/vm.log" 2>&1 &
     echo $! >"$work/vm.pid"
 
-    ssh_opts=(-p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5)
+    # Every SSH connection to the VM, the tour's and the lab's own tools'
+    # (NIXLAB_SSH: nixlab upgrade reaches the master at its address in
+    # vars.nix), goes to its forwarded port, as its user, with the key above.
+    cat >"$work/ssh_config" <<EOF
+    Host localhost ${masterAddress}
+      HostName localhost
+      Port 2222
+      User ${username}
+      IdentityFile "$work/ssh-key"
+      IdentitiesOnly yes
+      BatchMode yes
+      StrictHostKeyChecking no
+      UserKnownHostsFile /dev/null
+      LogLevel ERROR
+    EOF
+    mkdir -p "$work/bin"
+    printf '#!/bin/sh\nexec ssh -F "%s" "$@"\n' "$work/ssh_config" >"$work/bin/ssh"
+    chmod +x "$work/bin/ssh"
+    export NIXLAB_SSH="$work/bin/ssh"
     echo "nixlab try: waiting for it to boot (a couple of minutes, the first time)..."
+    up=0
     for _ in $(seq 180); do
-      ssh "''${ssh_opts[@]}" demo@localhost true 2>/dev/null && break
+      if "$NIXLAB_SSH" -o ConnectTimeout=5 localhost true 2>/dev/null; then up=1; break; fi
       sleep 2
     done
+    if [[ $up != 1 ]]; then
+      echo "nixlab try: the VM didn't answer over SSH within 6 minutes (its console: $work/vm.log)." >&2
+      exit 1
+    fi
 
     echo
     echo "Up. On your machine (add these to /etc/hosts, pointed at 127.0.0.1, to open them in a browser):"
@@ -196,12 +228,12 @@ pkgs.writeShellApplication {
     # Its chapters run in a fresh bash (tools/try/tour.py): work/lab/git_dir
     # and these functions (render_and_push, above) are exported so that
     # shell has them too.
-    ssh_run() { ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 demo@localhost "$1"; }
+    ssh_run() { "$NIXLAB_SSH" -o ConnectTimeout=20 localhost "$1"; }
     curl_check() { curl -fsk --resolve "$1:8443:127.0.0.1" "https://$1:8443$2" >/dev/null; }
     # Argo CD polls on its own schedule; nudge it right after a push
     # instead of waiting out that schedule.
     refresh_argocd() {
-      ssh_run 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml; kubectl -n argocd get applications -o name | xargs -r -I{} kubectl -n argocd annotate {} argocd.argoproj.io/refresh=hard --overwrite'
+      ssh_run 'sudo k3s kubectl -n argocd get applications -o name | xargs -r -I{} sudo k3s kubectl -n argocd annotate {} argocd.argoproj.io/refresh=hard --overwrite'
     }
     # Chapter 2's reboot: a real `reboot` over this same ssh connection, from
     # the host (not from inside the VM, which couldn't wait for itself to
@@ -209,7 +241,7 @@ pkgs.writeShellApplication {
     # the same way the VM's first boot is waited for above.
     wait_for_ssh() {
       for _ in $(seq 180); do
-        ssh -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 demo@localhost true 2>/dev/null && return 0
+        "$NIXLAB_SSH" -o ConnectTimeout=5 localhost true 2>/dev/null && return 0
         sleep 2
       done
       return 1
@@ -255,17 +287,17 @@ pkgs.writeShellApplication {
     # hand edit there is as likely to be "rm" as an overwrite) in one go;
     # data goes onto its volume first, so there's something to lose if
     # either didn't keep it.
-    export NIXLAB_TRY_CH2_DO="ssh_run 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml; kubectl -n vaultwarden exec deploy/vaultwarden -c vaultwarden -- sh -c \"echo nothing-drifts > /data/nixlab-try-marker\" && kubectl -n vaultwarden delete deployment vaultwarden && sudo rm -f /etc/hostname'"
+    export NIXLAB_TRY_CH2_DO="ssh_run 'sudo k3s kubectl -n vaultwarden exec deploy/vaultwarden -c vaultwarden -- sh -c \"echo nothing-drifts > /data/nixlab-try-marker\" && sudo k3s kubectl -n vaultwarden delete deployment vaultwarden && sudo rm -f /etc/hostname'"
     # Argo CD's self-heal, not a push: nothing was committed, so there's
     # nothing for it to notice but the live state no longer matching.
-    export NIXLAB_TRY_CH2_WAIT="ssh_run 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml; kubectl -n vaultwarden rollout status deploy/vaultwarden --timeout=5s'"
+    export NIXLAB_TRY_CH2_WAIT="ssh_run 'sudo k3s kubectl -n vaultwarden rollout status deploy/vaultwarden --timeout=5s'"
     export NIXLAB_TRY_CH2_THEN="ssh_run 'sudo reboot' >/dev/null 2>&1 || true; sleep 5; wait_for_ssh"
-    export NIXLAB_TRY_CH2_CHECK="ssh_run 'export KUBECONFIG=/etc/rancher/k3s/k3s.yaml; [ \"\$(hostname)\" = ${masterHostname} ] && kubectl -n vaultwarden exec deploy/vaultwarden -c vaultwarden -- cat /data/nixlab-try-marker | grep -qx nothing-drifts'"
+    export NIXLAB_TRY_CH2_CHECK="ssh_run '[ \"\$(hostname)\" = ${masterHostname} ] && sudo k3s kubectl -n vaultwarden exec deploy/vaultwarden -c vaultwarden -- cat /data/nixlab-try-marker | grep -qx nothing-drifts'"
     export NIXLAB_TRY_CH3_DO="render_and_push 'vaultwarden: native' && refresh_argocd"
     # The real signal (modules/apps/handover): the retire Job, on the
     # Kubernetes side, has handed the data over -- waited for before the
     # node rebuilds itself, not just the push.
-    export NIXLAB_TRY_CH3_WAIT="ssh_run 'KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl -n vaultwarden get jobs -l nixlab.dev/handover=retire -o jsonpath=\"{.items[0].status.succeeded}\" 2>/dev/null | grep -qx 1'"
+    export NIXLAB_TRY_CH3_WAIT="ssh_run 'sudo k3s kubectl -n vaultwarden get jobs -l nixlab.dev/handover=retire -o jsonpath=\"{.items[0].status.succeeded}\" 2>/dev/null | grep -qx 1'"
     export NIXLAB_TRY_CH3_THEN="( cd '$lab' && nix --extra-experimental-features \"nix-command flakes\" run .#upgrade )"
     export NIXLAB_TRY_CH3_CHECK="ssh_run 'systemctl is-active vaultwarden.service'"
     # Vaultwarden runs natively now (chapter 3): its per-app backup is a

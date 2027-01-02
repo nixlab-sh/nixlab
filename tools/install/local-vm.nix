@@ -69,9 +69,17 @@ let
               setupSecrets.deps = [ "nixlabVmAgeKey" ];
               setupSecretsForUsers.deps = [ "nixlabVmAgeKey" ];
             };
-            networking.interfaces.eth0.ipv4.addresses = lib.optional (master ? address) {
-              inherit (master) address;
-              prefixLength = 24;
+            networking.interfaces.eth0 = {
+              ipv4.addresses = lib.optional (master ? address) {
+                inherit (master) address;
+                prefixLength = 24;
+              };
+              # QEMU's own network (10.0.2.15, through which the forwarded
+              # ports and the host reach the VM) comes by DHCP: an interface
+              # with its own addresses here is one NetworkManager leaves
+              # alone, so without this eth0 had only the node's address, and
+              # nothing (SSH included) got in.
+              useDHCP = true;
             };
           }
         )
@@ -89,8 +97,13 @@ pkgs.writeShellApplication {
   text = ''
     key=''${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}
     [[ -r "$key" ]] || { echo "No age key at $key (nixlab doctor --fix makes one): the node's secrets wouldn't decrypt." >&2; exit 1; }
-    mkdir -p nixlab-vm
-    NIXLAB_VM_AGE_DIR=$(cd "$(dirname "$key")" && pwd)
+    # Only the key is shared with the VM, as keys.txt (the name the node
+    # reads it by, above), whatever its file is called here: sharing the
+    # key's own folder showed the VM everything else in it, and a key not
+    # named keys.txt (nixlab try's age-key.txt) never reached sops-nix.
+    mkdir -p nixlab-vm/age
+    install -m 0600 "$key" nixlab-vm/age/keys.txt
+    NIXLAB_VM_AGE_DIR=$(cd nixlab-vm/age && pwd)
     export NIXLAB_VM_AGE_DIR
     echo "Starting ${master.hostname} as a VM (it starts clean every run; Ctrl-A X quits)."
     echo "  ssh -p 2222 ${vars.username}@localhost     https://localhost:8443"
