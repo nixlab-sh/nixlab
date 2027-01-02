@@ -11,10 +11,12 @@
 
 let
   env = (mkFlake { src = ../../demo; }).nixidyEnvs.x86_64-linux.homelab;
-  failed = map (a: a.message) (lib.filter (a: !a.assertion) env.config.nixidy.assertions);
+  inherit (env.config.nixlab.secrets) errors;
 in
 {
   demo-renders = expect "demo-renders" [
-    (is (failed == [ ]) "the demo's render has no failed assertion: ${lib.concatStringsSep "\n" failed}")
+    (is (
+      errors == [ ]
+    ) "every Secret the demo's render asks for is there: ${lib.concatStringsSep "; " errors}")
   ];
 }
