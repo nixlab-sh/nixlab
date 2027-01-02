@@ -54,7 +54,12 @@
             port = mkOption {
               type = types.port;
               default = 3030;
-              description = "Its Forgejo's HTTP port on the node: the gateway's way in, and the nodes' and the cluster's (plain HTTP, from lan.subnet only).";
+              description = "The nodes' and the cluster's way in, on its node: plain HTTP, from lan.subnet only, and read-only (a proxy in front of Forgejo lets through only git's fetches of the lab's repository: no web UI, no API, no push).";
+            };
+            webPort = mkOption {
+              type = types.port;
+              default = 3031;
+              description = "Its Forgejo itself on its node (the web UI, the API, pushes): the gateway's way in, open to the lab's nodes only (their addresses, nodes.<name>.address), so you reach it through the gateway with its exposure.";
             };
             exposure = mkOption {
               type = types.enum [
@@ -136,7 +141,8 @@
         # Through the gateway like an app (an external route, at its node).
         {
           routes.${gs.routeName} = lib.mkIf cfg.enable {
-            inherit (server) address port;
+            inherit (server) address;
+            port = server.webPort;
             host = server.webHost;
             inherit (cfg) exposure;
           };
@@ -185,9 +191,16 @@
                 !on
                 || (
                   (if f.host != null then f.host else "forgejo.${config.domain}") != server.webHost
-                  && entry.native.port != cfg.port
+                  && !(lib.elem entry.native.port [
+                    cfg.port
+                    cfg.webPort
+                  ])
                 );
-              message = "gitServer: its host (${server.webHost}) and port (${toString cfg.port}) must differ from apps.forgejo's: set gitServer.host or gitServer.port.";
+              message = "gitServer: its host (${server.webHost}) and ports (${toString cfg.port}, ${toString cfg.webPort}) must differ from apps.forgejo's: set gitServer.host, gitServer.port or gitServer.webPort.";
+            }
+            {
+              assertion = cfg.port != cfg.webPort;
+              message = "gitServer: port (the read-only proxy) and webPort (Forgejo itself) must differ.";
             }
           ];
         })

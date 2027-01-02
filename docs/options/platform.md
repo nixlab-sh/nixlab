@@ -137,7 +137,7 @@ The lab's own git server: this repository hosted on one of its nodes, in a Forge
 - **`gitServer.owner`**: The organization the repository is in (made by itself, owned by its admin, "nixlab", for break-glass only: its password is in the node's /var/lib/nixlab-git/admin-password; the lab's users get accounts of their own, docs: Without GitHub).
   <br>*string*, default `"homelab"`
 <a id="gitServer.port"></a>
-- **`gitServer.port`**: Its Forgejo's HTTP port on the node: the gateway's way in, and the nodes' and the cluster's (plain HTTP, from lan.subnet only).
+- **`gitServer.port`**: The nodes' and the cluster's way in, on its node: plain HTTP, from lan.subnet only, and read-only (a proxy in front of Forgejo lets through only git's fetches of the lab's repository: no web UI, no API, no push).
   <br>*16 bit unsigned integer; between 0 and 65535 (both inclusive)*, default `3030`
 <a id="gitServer.renovate"></a>
 - **`gitServer.renovate`**: Renovate against the lab's git server, on its node, at the lowest CPU and disk priority (docs: Without GitHub).
@@ -153,6 +153,9 @@ The lab's own git server: this repository hosted on one of its nodes, in a Forge
 <a id="gitServer.renovate.timeoutMinutes"></a>
 - **`gitServer.renovate.timeoutMinutes`**: How long a run may take before it's stopped (the next one carries on).
   <br>*positive integer, meaning &gt;0*, default `60`
+<a id="gitServer.webPort"></a>
+- **`gitServer.webPort`**: Its Forgejo itself on its node (the web UI, the API, pushes): the gateway's way in, open to the lab's nodes only (their addresses, nodes.&lt;name&gt;.address), so you reach it through the gateway with its exposure.
+  <br>*16 bit unsigned integer; between 0 and 65535 (both inclusive)*, default `3031`
 
 
 <a id="metallb"></a>
