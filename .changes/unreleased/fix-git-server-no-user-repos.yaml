@@ -1,0 +1,8 @@
+kind: Fixes
+body: |-
+  **The lab's git server (`gitServer.enable`) no longer lets a user who
+  isn't an admin make repositories or organizations.** Its Actions
+  runner serves the whole Forgejo in host mode on the node, so a user's
+  own repository with a workflow for its label ran that workflow on the
+  node, as the runner's user, with the node's Nix. Only Forgejo admins
+  (the lab's admins) make them now.

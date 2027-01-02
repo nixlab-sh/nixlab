@@ -19,7 +19,7 @@ A lab that never had a repository anywhere else (`nixlab start` or `nixlab keep`
 
 Each of the lab's [users](./people.md) (`users.<name>`) gets an account in it, named after them, the way apps without single sign-on make theirs:
 
-- **Admins** (`admin = true`) are Forgejo admins: they push to the repository and see everything. Other users get an account that reads it.
+- **Admins** (`admin = true`) are Forgejo admins: they push to the repository and see everything. Other users get an account that reads it, and make no repositories or organizations of their own: the check's runner serves the whole Forgejo, on the node itself.
 - **Their first password** is generated into your secrets: `nixlab secrets get nixlab_git_user_<name>_password` (a `-` in the name is a `_`). Push over HTTPS with your name and that password, and let git's credential helper remember it. You can change it in the web UI afterwards; nixlab never touches it again.
 - **Removing a user** disables their account, never deletes it: their name and anything they made stay, and declaring them again turns it back on.
 - **With [single sign-on](./sso.md)** (`sso.enable`, with a provider that runs on the node: a lab without Kubernetes, Authelia or Kanidm), the login page also offers the lab's provider, and the first sign-in through it links to their account by name. Git over HTTPS still takes the password above (or a token made in the web UI): git can't go through a browser login.
