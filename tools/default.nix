@@ -390,7 +390,7 @@ let
         name = "pair";
         usage = "nixlab pair <address> [--key ~/.ssh/nixlab-cluster] [--json]";
         about = "Give a machine running the installer your key, with the code on its screen";
-        details = "Then shows its hardware and the disk it would install on (the largest internal one).";
+        details = "First it shows the machine's SSH key fingerprint, to compare with the one on its screen (\"Machine's key\"), and sends nothing unless they match. Then shows its hardware and the disk it would install on (the largest internal one).";
       }
       {
         name = "netboot";

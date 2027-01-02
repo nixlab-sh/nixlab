@@ -102,7 +102,7 @@ It numbers its own steps on screen as it goes; this list matches what you'll see
 4. **Your domain:** a domain on Cloudflare, for real certificates, or none, for nixlab's own certificate authority. With Cloudflare, paste an API token with `Zone:DNS:Edit` for that domain ([create one](https://dash.cloudflare.com/profile/api-tokens)): it's checked right away, and it asks again if Cloudflare rejects it.
 5. **Where your lab's repo lives:** a GitHub owner and name, guessed from `gh` if you're signed in, or any git URL (Forgejo, Gitea, your own server).
 6. **Keys and secrets:** generated and encrypted for you, nothing to type, unless you gave a Cloudflare token, which it stores, encrypted.
-7. **Your machine:** boot it the way you chose. It shows a **pairing code** on its screen, and the wizard finds it on your network within a minute; pick it from the list, or type its address if it doesn't show up. Then it shows the machine's hardware and the disk it proposes to install on, the largest internal one, never the stick, and asks for a name; type the name again to confirm, and only then is its disk erased. What to do if it fails: typing anything other than the name stops here, with nothing changed on the machine; rerun `sh nixlab.sh start` when you're ready. Already running Linux with SSH: it only asks for a name here; install it yourself afterwards, with `nixlab install <name> root@<address>`.
+7. **Your machine:** boot it the way you chose. It shows a **pairing code** and **the machine's key** (`SHA256:...`) on its screen, and the wizard finds it on your network within a minute; pick it from the list, or type its address if it doesn't show up. The wizard shows the key it sees: check it's the one on the screen (anything else on your network could claim to be the installer; its key would differ), then type the code. Then it shows the machine's hardware and the disk it proposes to install on, the largest internal one, never the stick, and asks for a name; type the name again to confirm, and only then is its disk erased. What to do if it fails: typing anything other than the name stops here, with nothing changed on the machine; rerun `sh nixlab.sh start` when you're ready. Already running Linux with SSH: it only asks for a name here; install it yourself afterwards, with `nixlab install <name> root@<address>`.
 8. **Saving your lab:** it commits what you answered and offers to push it: to the git URL you gave, or, if you're signed in with `gh`, to GitHub, creating the repository if it isn't there yet. Nothing is pushed unless you say yes. Already running Linux with SSH: it tells you to run `nixlab install` yourself from here, and stops.
 9. **Installing** (10 to 30 minutes): [nixos-anywhere](https://github.com/nix-community/nixos-anywhere) partitions the disk and installs nixlab on it.
 10. **Your lab is up:** how to log in, your apps' addresses, and two things to set on your router (its admin page, usually your router's address in a browser): keep the machine's address with a DHCP reservation, and hand out the machine as your network's DNS server. Without Cloudflare, it also says how to trust your lab's certificate authority on your devices.
@@ -216,11 +216,13 @@ The **Render k8s manifests** workflow builds the Kubernetes manifests into `rend
 
 ### Step 5: Start the machine
 
-From nixlab's installer: a USB stick with `nixlab-installer-x86_64-linux.iso` (or `aarch64`) from the [latest release](https://github.com/nixlab-sh/nixlab/releases/latest), or `nixlab netboot` from another Linux machine. It shows a pairing code and its address on its screen; give it your key with:
+From nixlab's installer: a USB stick with `nixlab-installer-x86_64-linux.iso` (or `aarch64`) from the [latest release](https://github.com/nixlab-sh/nixlab/releases/latest), or `nixlab netboot` from another Linux machine. It shows a pairing code, its address and its key's fingerprint on its screen; give it your key with:
 
 ```sh
-nixlab pair 192.168.1.10   # asks for the code, then shows the hardware and the disk it proposes
+nixlab pair 192.168.1.10   # shows the key to compare, asks for the code, then shows the hardware and the disk it proposes
 ```
+
+Another Linux live system has no such screen: on its console, `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` prints the fingerprint to compare.
 
 Any Linux with SSH works too (a NixOS or Ubuntu live USB with a root password, or a Linux already on it). Machines that won't boot the installer: [Installing on Difficult Hardware](./hardware-quirks.md).
 
