@@ -279,6 +279,15 @@ mkTool {
     ${saveHelpers}
     save_check "${hostsDir}/$hostname"
     "''${cmd[@]}"
+    ${lib.optionalString enc.remoteUnlock ''
+      # Its boot stage's host key (public), once it's on the node: committed
+      # with its hardware config, so nixlab unlock gives the passphrase to
+      # that key only.
+      if [[ $encrypt = 1 && ",$phases," == *,install,* ]]; then
+        mkdir -p "${hostsDir}/$hostname"
+        cp "$extra/persist/etc/secrets/initrd/ssh_host_ed25519_key.pub" "${hostsDir}/$hostname/${nixlab.nodes.bootHostKeyFile}"
+      fi
+    ''}
 
     # nixos-anywhere logs in as root after switching to its installer.
     root="root@''${target#*@}"

@@ -49,7 +49,7 @@ If the TPM doesn't unlock the disk (say, after a firmware update), the node wait
 nixlab unlock worker1
 ```
 
-It reaches the boot stage over SSH (port 2222, your cluster key), gives it the recovery passphrase from `secrets.yaml`, waits for the node to boot, and enrolls its TPM again, so it unlocks itself at the next boot.
+It reaches the boot stage over SSH (port 2222, your cluster key), gives it the recovery passphrase from `secrets.yaml`, waits for the node to boot, and enrolls its TPM again, so it unlocks itself at the next boot. It gives the passphrase only to that node's own boot stage: its SSH host key, which `nixlab install` keeps in your repository next to the node's hardware config (`hosts/<hostname>/initrd-ssh-host-key.pub`). For a node installed before that file existed, it's the key your machine saw there the first time (ssh's `known_hosts`); after reinstalling such a node, `ssh-keygen -R '[<address>]:2222'` once. Anything else answering at the node's address is refused.
 
 The boot stage gets the node's usual address by DHCP. Common network cards (Intel, Realtek, Broadcom, Aquantia) are included; if yours isn't, add its driver to `boot.initrd.availableKernelModules` in the node's `hardware-configuration.nix` (`lspci -k` shows it). Without a network, type the passphrase at the node's console.
 
