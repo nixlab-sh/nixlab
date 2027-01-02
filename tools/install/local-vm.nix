@@ -69,9 +69,17 @@ let
               setupSecrets.deps = [ "nixlabVmAgeKey" ];
               setupSecretsForUsers.deps = [ "nixlabVmAgeKey" ];
             };
-            networking.interfaces.eth0.ipv4.addresses = lib.optional (master ? address) {
-              inherit (master) address;
-              prefixLength = 24;
+            networking.interfaces.eth0 = {
+              ipv4.addresses = lib.optional (master ? address) {
+                inherit (master) address;
+                prefixLength = 24;
+              };
+              # QEMU's own network (10.0.2.15, through which the forwarded
+              # ports and the host reach the VM) comes by DHCP: an interface
+              # with its own addresses here is one NetworkManager leaves
+              # alone, so without this eth0 had only the node's address, and
+              # nothing (SSH included) got in.
+              useDHCP = true;
             };
           }
         )
@@ -79,6 +87,7 @@ let
     }).config.system.build
     )
     vm
+    toplevel
     ;
 in
 assert lib.assertMsg (
@@ -86,11 +95,22 @@ assert lib.assertMsg (
 ) "nix run .#vm: no master in vars.nix nodes: set master = true on one (nodes.<name>.master)";
 pkgs.writeShellApplication {
   name = "nixlab-vm";
+  # The VM's own system (the node's, with the VM's changes above), for
+  # switching a running VM to a changed vars.nix: nixlab try's chapter 3
+  # (`nix build .#vm.system`, then its switch-to-configuration in the VM,
+  # which sees this machine's Nix store). The node's own configuration
+  # wouldn't do: it expects the node's disks.
+  passthru.system = toplevel;
   text = ''
     key=''${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/keys.txt}
     [[ -r "$key" ]] || { echo "No age key at $key (nixlab doctor --fix makes one): the node's secrets wouldn't decrypt." >&2; exit 1; }
-    mkdir -p nixlab-vm
-    NIXLAB_VM_AGE_DIR=$(cd "$(dirname "$key")" && pwd)
+    # Only the key is shared with the VM, as keys.txt (the name the node
+    # reads it by, above), whatever its file is called here: sharing the
+    # key's own folder showed the VM everything else in it, and a key not
+    # named keys.txt (nixlab try's age-key.txt) never reached sops-nix.
+    mkdir -p nixlab-vm/age
+    install -m 0600 "$key" nixlab-vm/age/keys.txt
+    NIXLAB_VM_AGE_DIR=$(cd nixlab-vm/age && pwd)
     export NIXLAB_VM_AGE_DIR
     echo "Starting ${master.hostname} as a VM (it starts clean every run; Ctrl-A X quits)."
     echo "  ssh -p 2222 ${vars.username}@localhost     https://localhost:8443"
