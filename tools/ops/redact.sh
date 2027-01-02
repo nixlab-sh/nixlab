@@ -43,11 +43,13 @@ redact_credentials() {
 # credential_lines <file>: the same shapes, by line number (never their
 # content) -- what redact_credentials should have caught but didn't.
 # Never its own <redacted> placeholder (stripped first) and never an ENC[
-# value (left alone on purpose, not a leak).
+# value (left alone on purpose, not a leak): the values only, so a
+# credential on the same line as one (which redact_credentials leaves
+# alone, the whole line) is still flagged, and the result refused.
 credential_lines() {
   local stripped
   stripped=$(mktemp)
-  sed -E '/ENC\[/s/.*//; s/<redacted>//g' "$1" >"$stripped"
+  sed -E 's/ENC\[[^]]*\]//g; s/<redacted>//g' "$1" >"$stripped"
   grep -nE -- '[a-zA-Z][a-zA-Z0-9+.-]*://[^/@[:space:]:]+:[^@[:space:]]+@' "$stripped" |
     sed 's/:.*/: a URL with a password in it/' || true
   grep -niE -- '(password|passwd|secret|token|api[_-]?key)[[:space:]]*[=:][[:space:]]*"?[^"[:space:],};]+' "$stripped" |
