@@ -250,6 +250,12 @@
           fi
 
           if [[ $phase == shrinking ]]; then
+            # Never off while a machine this lab never listed is still in
+            # the cluster (its k3s, and whatever it holds, left behind).
+            if [[ ''${#strangers[@]} -gt 0 ]]; then
+              say "hold Kubernetes stays on on $host while these are in the cluster but were never in vars.nix here: ''${strangers[*]}. Take each out first (nixlab remove-node, or kubectl delete node <name> once its k3s is off), and the shrink goes on"
+              finish
+            fi
             touch "$off"
             say "step Kubernetes turns off on $host: k3s, Longhorn and MetalLB stop"
             select_final
