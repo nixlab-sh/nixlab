@@ -270,6 +270,18 @@
       matchUpdateTypes: ["minor", "patch"],
     },
     {
+      groupName: "platform/hosts",
+      groupSlug: "platform-hosts",
+      matchDepNames: ["NixOS/nix-installer"],
+    },
+    {
+      groupName: "platform/hosts new versions",
+      groupSlug: "platform-hosts-new-versions",
+      matchDatasources: ["github-tags"],
+      matchDepNames: ["NixOS/nix-installer"],
+      matchUpdateTypes: ["minor", "patch"],
+    },
+    {
       groupName: "platform/longhorn",
       groupSlug: "platform-longhorn",
       matchDepNames: ["docker.io/longhornio/longhorn-share-manager", "docker.io/longhornio/longhorn-ui", "longhorn"],
