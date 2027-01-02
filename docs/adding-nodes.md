@@ -9,7 +9,7 @@ nixlab add-node box root@192.168.1.30            # a worker
 nixlab add-node box root@192.168.1.30 --master --disk /dev/nvme0n1
 ```
 
-`add-node` adds the node to `vars.nix` (with the address you reach it at as its fixed `address`), then installs it like Step 3 below: boot the machine into any Linux with SSH first (Step 2). `--dry-run` shows the entry without changing anything. Once it's installed, it commits `vars.nix` and `hosts/<name>/` and pushes them (`--no-commit`: you do). The steps below are the same, by hand.
+`add-node` adds the node to `vars.nix` (with the address you reach it at as its fixed `address`, and `--disk`, `/dev/sda` unless you say: check it with `lsblk` first), then installs it like Step 3 below: boot the machine into any Linux with SSH first (Step 2). It's for a cluster: in a lab of one machine (`profile = "single"`) it refuses and points at `nixlab grow` ([below](#from-one-machine-to-a-cluster)). `--dry-run` shows the entry without changing anything. Once it's installed, it commits `vars.nix` and `hosts/<name>/` and pushes them (`--no-commit`: you do). The steps below are the same, by hand.
 
 ## Size follows vars.nix
 
@@ -28,7 +28,8 @@ A lab on one machine (`profile = "single"`, with or without Kubernetes) grows in
 # vars.nix
 profile = "cluster";
 kubernetes.enable = true;
-nodes.box2 = { hostname = "box2"; master = false; address = "192.168.1.31"; };  # then install it
+nodes.box2 = { hostname = "box2"; master = false; disk = "/dev/sda"; address = "192.168.1.31"; };  # then install it
+# and the cluster's service addresses: metallbPool, gateway.address, dns.address, vpn.address (below)
 ```
 
 or let the helper make the change and install the new machine:

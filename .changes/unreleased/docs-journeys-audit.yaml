@@ -1,0 +1,22 @@
+kind: Docs
+body: |-
+  **Every user journey the docs describe, followed step by step against the code:**
+    - growing one machine into a cluster: the `vars.nix` example gives the
+      new machine its `disk` (without one it doesn't build) and names the
+      service addresses it needs; `nixlab add-node` says its default disk
+      (`/dev/sda`) and that a lab of one machine grows with `nixlab grow`
+      instead (Getting Started, Adding Nodes);
+    - turning Kubernetes back on moves catalog apps without a `runtime` of
+      their own onto it, their data carried by per-app backups to S3, not
+      left native (Without Kubernetes, Getting Started);
+    - an existing NixOS machine: how to put the age key on it yourself
+      (Coming From Your Own Flake);
+    - the lab's git server: declare yourself as an admin user before
+      turning it on, to push with a login of your own (Without GitHub);
+    - `sso.enable` no longer says it always needs the VPN (Configuration),
+      Kanidm runs natively too (Without Kubernetes), and where a Kanidm
+      user's password is (Single Sign-On);
+    - a disk for a Kubernetes app needs `extraVolumes` and the app's node
+      (Bringing Your Data);
+    - the CLI reference lists `nixlab secrets` `edit`, `add-recipient`,
+      `remove-recipient`, `backup-key`, `split-key` and `sync-hosts`.

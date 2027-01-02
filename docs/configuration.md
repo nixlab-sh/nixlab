@@ -368,7 +368,7 @@ The [App Catalog](./catalog.md)'s Lab-wide column says which ones each app takes
 
 ### `sso.enable`, `sso.clients`
 
-Single sign-on with OpenID Connect at `https://auth.<domain>`, with automatic login over the VPN, for the catalog apps that have it (Nextcloud, Forgejo, Vaultwarden) and the apps in `sso.clients`. Needs the VPN and cert-manager. See [Single Sign-On](./sso.md). For a login in front of one app that has none of its own, use `auth = true` on the app, with `auth.provider` and `auth.allowedEmails` here ([Adding Apps: Requiring a login](./adding-charts.md#requiring-a-login)).
+Single sign-on with OpenID Connect at `https://auth.<domain>`, for the catalog apps that have it (Nextcloud, Forgejo, Vaultwarden) and the apps in `sso.clients`: Authelia by default (a password and a second factor of your own), or Dex (automatic login over the VPN: needs the VPN) or Kanidm (`sso.provider`). On Kubernetes it needs cert-manager. See [Single Sign-On](./sso.md). For a login in front of one app that has none of its own, use `auth = true` on the app, with `auth.provider` and `auth.allowedEmails` here ([Adding Apps: Requiring a login](./adding-charts.md#requiring-a-login)).
 
 ### `statusPage.enable`
 
