@@ -154,7 +154,7 @@ The lab's own git server: this repository hosted on one of its nodes, in a Forge
 - **`gitServer.renovate.timeoutMinutes`**: How long a run may take before it's stopped (the next one carries on).
   <br>*positive integer, meaning &gt;0*, default `60`
 <a id="gitServer.webPort"></a>
-- **`gitServer.webPort`**: Its Forgejo itself on its node (the web UI, the API, pushes): the gateway's way in, open to the lab's nodes only (their addresses, nodes.<name>.address), so you reach it through the gateway with its exposure.
+- **`gitServer.webPort`**: Its Forgejo itself on its node (the web UI, the API, pushes): the gateway's way in, open to the lab's nodes only (their addresses, nodes.&lt;name&gt;.address), so you reach it through the gateway with its exposure.
   <br>*16 bit unsigned integer; between 0 and 65535 (both inclusive)*, default `3031`
 
 
