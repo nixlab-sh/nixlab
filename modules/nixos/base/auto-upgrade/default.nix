@@ -188,12 +188,15 @@ in
 
   config.systemd.services = lib.mkMerge [
     {
-      nixos-upgrade.serviceConfig.ExecStopPost = lib.mkIf (nightly && metrics && !gated) (
-        pkgs.writeShellScript "nixlab-upgrade-metrics" ''
+      # (The condition on the whole unit: on its setting alone, a node
+      # without the nightly upgrade still got a nixos-upgrade.service, with
+      # no ExecStart, which nixlab upgrade took for the nightly upgrade.)
+      nixos-upgrade = lib.mkIf (nightly && metrics && !gated) {
+        serviceConfig.ExecStopPost = pkgs.writeShellScript "nixlab-upgrade-metrics" ''
           set -- "$([ "$SERVICE_RESULT" = success ] && echo 1 || echo 0)"
           ${writeMetrics}
-        ''
-      );
+        '';
+      };
     }
     (lib.mkIf gated {
       # The gate, the upgrade (pinned to the commit the gate chose) and the
