@@ -328,9 +328,12 @@ mkVmTest {
         {
           desc = "bob can't make a repository of his own (a workflow there would run on the node's runner), alice, an admin, can";
           succeed = lib.concatStringsSep " && " [
-            "[ \"$(curl -s -o /dev/null -w '%{http_code}' -u bob:test-bob -H 'Content-Type: application/json' -d '{\"name\":\"mine\"}' http://127.0.0.1:3030/api/v1/user/repos)\" = 403 ]"
+            # (Forgejo refuses it with a 500 or a 403, by version: never a 201.)
+            "[ \"$(curl -s -o /dev/null -w '%{http_code}' -u bob:test-bob -H 'Content-Type: application/json' -d '{\"name\":\"mine\"}' http://127.0.0.1:3030/api/v1/user/repos)\" != 201 ]"
+            "! curl -sf http://127.0.0.1:3030/api/v1/repos/bob/mine >/dev/null"
             "curl -s -u bob:test-bob http://127.0.0.1:3030/api/v1/user | jq -e '.login == \"bob\"'"
             "curl -sf -u alice:test-alice -H 'Content-Type: application/json' -d '{\"name\":\"mine\"}' http://127.0.0.1:3030/api/v1/user/repos >/dev/null"
+            "curl -sf http://127.0.0.1:3030/api/v1/repos/alice/mine >/dev/null"
           ];
         }
         {
