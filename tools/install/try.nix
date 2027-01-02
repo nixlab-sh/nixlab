@@ -218,6 +218,15 @@ pkgs.writeShellApplication {
       exit 1
     fi
 
+    # Its first apps come from Argo CD's first sync, minutes after the
+    # machine is up: wait for them, so Uptime Kuma is really running when
+    # this says so, and chapter 1's wait is for Vaultwarden alone.
+    echo "nixlab try: up; waiting for its first apps (Argo CD's first sync: a few minutes, the first time)..."
+    for _ in $(seq 120); do
+      curl -fsk -o /dev/null --resolve "uptime-kuma.${domain}:8443:127.0.0.1" "https://uptime-kuma.${domain}:8443/" && break
+      sleep 5
+    done
+
     echo
     echo "Up. On your machine (add these to /etc/hosts, pointed at 127.0.0.1, to open them in a browser):"
     echo "  127.0.0.1  uptime-kuma.${domain} vaultwarden.${domain}"
