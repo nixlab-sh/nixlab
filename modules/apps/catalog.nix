@@ -300,7 +300,12 @@ let
     ) (lib.filterAttrs (_: nixlabLib.handover.onKube) (cat.volumesOf name app));
   transport = vars.backups.apps.enable && vars.backups.appsRepository != null;
 
-  inherit (cat) nixosOf imageNixosOf volumesOf;
+  inherit (cat)
+    nixosOf
+    imageNixosOf
+    volumesOf
+    nativePathsOf
+    ;
   # The apps on Kubernetes as their NixOS images, by name (once for the lab):
   # the configuration each image boots and its tag, which the render's
   # Deployment (fallbackImage) and the nodes building it (mkNixlab) share.
@@ -1082,6 +1087,8 @@ in
     nixosOf
     imageNixosOf
     volumesOf
+    # (lib/build/apps-data.nix: the Kubernetes apps' native directories.)
+    nativePathsOf
     ;
   # For the tests (the parity harness, tests/parity.nix): an app's settings
   # as its entry's sides get them, and its Kubernetes side's arguments.
