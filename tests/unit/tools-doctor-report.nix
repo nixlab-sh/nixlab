@@ -70,6 +70,13 @@ in
               clusterSshKey = "ssh-ed25519 AAAAFAKEPUBLICKEY ci@test";
               myApiToken = "sk_live_FAKETOKENVALUE123456";
               normalSetting = "keep-me-visible";
+              adminPassword =
+                "multiLineFakeSecret42";
+              apiTokens = {
+                one = "nestedFakeValue77";
+                more = [ "listFakeValue88" ];
+              };
+              afterSetting = "still-visible";
             }
       VARS
             export NIXLAB_SSH=${ssh}/bin/fake-ssh
@@ -93,13 +100,19 @@ in
         '';
       }
       {
-        desc = "vars.nix: every secret-ish value redacted, a plain one kept";
+        desc = "vars.nix: every secret-ish value redacted (one past its own line too, whole), a plain one kept";
         succeed = ''
           grep -c 'clusterSshKey = <redacted>;' out.txt >/dev/null
           grep -c 'myApiToken = <redacted>;' out.txt >/dev/null
           grep -c 'normalSetting = "keep-me-visible";' out.txt >/dev/null
           ! grep -q AAAAFAKEPUBLICKEY out.txt
           ! grep -q sk_live_FAKETOKENVALUE123456 out.txt
+          grep -c 'adminPassword = <redacted>;' out.txt >/dev/null
+          grep -c 'apiTokens = <redacted>;' out.txt >/dev/null
+          grep -c 'afterSetting = "still-visible";' out.txt >/dev/null
+          ! grep -q multiLineFakeSecret42 out.txt
+          ! grep -q nestedFakeValue77 out.txt
+          ! grep -q listFakeValue88 out.txt
         '';
       }
       {
